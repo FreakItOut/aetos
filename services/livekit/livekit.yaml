@@ -1,0 +1,26 @@
+# Nexus — LiveKit SFU (lokale Entwicklung / Single-Node)
+#
+# Start:  docker compose -f infra/docker-compose.yml --profile rtc up -d
+#         (bzw. pnpm infra:rtc)
+#
+# ACHTUNG: Das `keys`-Secret ist ein reiner DEV-PLATZHALTER. In Produktion
+# MUSS es aus einem Secret-Store kommen (z. B. Vault/SSM/K8s-Secret) und
+# identisch mit LIVEKIT_API_SECRET der API sein. Niemals echte Secrets
+# einchecken.
+
+port: 7880
+
+rtc:
+  # TCP-Fallback für Clients hinter restriktiven Firewalls.
+  tcp_port: 7881
+  # UDP-Medienbereich (muss 1:1 zum Compose-Portmapping passen).
+  port_range_start: 50000
+  port_range_end: 50100
+  # Lokal ohne NAT: keine externe IP ermitteln.
+  use_external_ip: false
+
+keys:
+  devkey: 'devsecret-nexus-livekit-change-me-32bytes'
+
+logging:
+  level: info

@@ -1,0 +1,113 @@
+# Nexus — lokale Entwicklungs-Infrastruktur
+#
+#   docker compose -f infra/docker-compose.yml up -d                     # nur Postgres + Redis (Default)
+#   docker compose -f infra/docker-compose.yml --profile storage up -d   # + SeaweedFS S3 (Datei-Anhänge)
+#   docker compose -f infra/docker-compose.yml --profile edge    up -d   # + Caddy (TLS-Reverse-Proxy für Web+API)
+#   docker compose -f infra/docker-compose.yml --profile rtc     up -d   # + LiveKit SFU (Phase 4)
+#
+# Die Zugangsdaten hier sind reine Dev-Defaults. Für den Betrieb: .env mit
+# starken Secrets verwenden (siehe .env.example).
+
+name: nexus
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus-dev-password
+      POSTGRES_DB: nexus
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nexus -d nexus']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # S3-kompatibler Objektspeicher für verschlüsselte Datei-Chunks.
+  # MinIO-Images sind hier nicht ziehbar (Docker Hub denied, Quay 401), daher
+  # SeaweedFS als S3-Gateway. Nur mit `--profile storage` starten; der Chat
+  # läuft ohne S3. Bucket-Anlage: `scripts/storage-init.mjs` (via infra:storage).
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    profiles: ['storage']
+    restart: unless-stopped
+    # S3-Gateway hört standardmäßig auf 8333 (Host mappt 9000 → S3-API).
+    command: ['server', '-dir=/data', '-s3', '-s3.config=/etc/seaweedfs/s3.json']
+    ports:
+      - '9000:8333' # S3 API (App nutzt S3_ENDPOINT=http://localhost:9000)
+      - '9333:9333' # Master/Admin
+    volumes:
+      - seaweeddata:/data
+      - ../services/storage/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8333/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ['edge']
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../apps/web/dist:/srv/web:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - postgres
+
+  # Phase 4 — Sprachchat/Screen-Sharing. Voraussetzung: services/livekit/livekit.yaml
+  # enthält KEYS, die mit apps/api (.env) übereinstimmen.
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    profiles: ['rtc']
+    restart: unless-stopped
+    command: ['--config', '/etc/livekit.yaml']
+    environment:
+      # Advertisierte Node-IP. LiveKit liest `--node-ip` aus `$NODE_IP`.
+      # Auf Docker Desktop (Windows) MUSS hier die Host-LAN-IP stehen, sonst
+      # erhält der Client nur Container-/Hairpin-Kandidaten und ICE scheitert.
+      # `pnpm infra:rtc` ermittelt/setzt LIVEKIT_NODE_IP automatisch.
+      NODE_IP: ${LIVEKIT_NODE_IP:-}
+    ports:
+      - '7880:7880'
+      - '7881:7881'
+      - '50000-50100:50000-50100/udp'
+    volumes:
+      - ../services/livekit/livekit.yaml:/etc/livekit.yaml:ro
+
+  # Hinweis: coturn ist bewusst NICHT im Default-/RTC-Stack — der LiveKit-
+  # TCP-Fallback (7881) deckt restriktive Netze lokal ab. Für Produktion ist
+  # ein eigener TURN-Server mit `use-auth-secret`/`external-ip`/TLS dokumentiert
+  # (siehe docs/ARCHITECTURE.md §8.5); services/turn/ bleibt als Referenz.
+
+volumes:
+  pgdata: {}
+  redisdata: {}
+  seaweeddata: {}
+  caddydata: {}
+  caddyconfig: {}

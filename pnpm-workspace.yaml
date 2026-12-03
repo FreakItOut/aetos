@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm >= 10 blockt Lifecycle-Skripte von Dependencies; diese dürfen bauen.
+allowBuilds:
+  esbuild: true
+  "@node-rs/argon2": true

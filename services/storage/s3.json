@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "nexus",
+      "credentials": [{ "accessKey": "nexus", "secretKey": "nexus-dev-minio-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

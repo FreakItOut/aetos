@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nexus Server Control Center",
+  "version": "0.5.2",
+  "identifier": "com.nexus.servercontrol",
+  "build": {
+    "beforeDevCommand": {
+      "script": "pnpm --filter @nexus/manager prepare:dev && pnpm --filter @nexus/manager dev",
+      "cwd": "../../.."
+    },
+    "beforeBuildCommand": {
+      "script": "pnpm --filter @nexus/web build && pnpm manager:bundle && pnpm --filter @nexus/manager build",
+      "cwd": "../../.."
+    },
+    "devUrl": "http://localhost:5174",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Nexus Server Control Center",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "backgroundColor": "#0b0f14"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "targets": ["nsis"],
+    "category": "Utility",
+    "shortDescription": "Nexus-Server lokal installieren und steuern",
+    "longDescription": "Nexus Server Control Center: Docker/WSL2-Setup, Server-Konfiguration, Start/Stop, Health, Logs und Client-Kopplung.",
+    "resources": { "../server/": "server/" },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVDQUZDOUJCQzZFOTNEQkEKUldTNlBlbkd1OG12WERIcVZzc2hiaEQ3N0NOU01RUis2V0RMU3dPTEJ1SUNncmRJdmF6MmQ1d2sK",
+      "endpoints": ["https://updates.example.com/manager/latest.json"],
+      "dangerousInsecureTransportProtocol": false
+    }
+  }
+}

@@ -1,0 +1,127 @@
+import { Children, isValidElement, useCallback, useState, type ReactNode } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import rehypeHighlight from 'rehype-highlight';
+import 'highlight.js/styles/github-dark.css';
+import { Button } from '../components/ui';
+import { isAllowedImageSource, isSafeExternalUrl } from './media';
+
+/** Markdown + GFM + Syntax-Highlighting; Code-Blöcke mit Copy-Button. */
+export function MessageMarkdown({ content }: { content: string }): ReactNode {
+  return (
+    <div className="prose-nexus space-y-2 break-words text-sm leading-relaxed text-zinc-100">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeHighlight]}
+        components={MARKDOWN_COMPONENTS}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
+const MARKDOWN_COMPONENTS: Components = {
+  pre({ children }) {
+    return <CodeBlock>{children}</CodeBlock>;
+  },
+  a({ href, children, ...rest }) {
+    return (
+      <a
+        {...rest}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+      >
+        {children}
+      </a>
+    );
+  },
+  code({ className, children, ...rest }) {
+    const isBlock =
+      typeof className === 'string' && (className.includes('language-') || className.includes('hljs'));
+    if (isBlock) {
+      return (
+        <code {...rest} className={className}>
+          {children}
+        </code>
+      );
+    }
+    return (
+      <code {...rest} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.85em] text-zinc-100">
+        {children}
+      </code>
+    );
+  },
+  table({ children }) {
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-xs">{children}</table>
+      </div>
+    );
+  },
+  img({ src, alt }) {
+    const source = typeof src === 'string' ? src : undefined;
+    // Externe Bilder NICHT laden (IP-/Tracking-Leak) — nur Platzhalter + Link.
+    if (!isAllowedImageSource(source)) {
+      return (
+        <span className="my-1 inline-flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-xs text-zinc-400">
+          🖼️ {alt !== undefined && alt !== '' ? alt : 'Externes Bild'}
+          {source !== undefined && isSafeExternalUrl(source) ? (
+            <>
+              {' — '}
+              <a
+                href={source}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+              >
+                extern öffnen
+              </a>
+            </>
+          ) : null}
+        </span>
+      );
+    }
+    return <img src={source} alt={alt ?? ''} loading="lazy" className="my-1 max-w-full rounded-lg" />;
+  },
+};
+
+function extractText(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return extractText(node.props.children);
+  return '';
+}
+
+function CodeBlock({ children }: { children?: ReactNode }): ReactNode {
+  const [copied, setCopied] = useState(false);
+
+  const codeChild = Children.toArray(children).find(
+    (child) => isValidElement(child) && child.type === 'code',
+  );
+  const codeText = extractText(codeChild ?? children).replace(/\n$/, '');
+
+  const copy = useCallback(async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(codeText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard kann blockiert sein.
+    }
+  }, [codeText]);
+
+  return (
+    <div className="group relative my-2 overflow-hidden rounded-lg border border-white/10 bg-zinc-950/80">
+      <div className="absolute right-2 top-2 z-10 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+        <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => void copy()} aria-label="Code kopieren">
+          {copied ? 'Kopiert ✓' : 'Kopieren'}
+        </Button>
+      </div>
+      <pre className="overflow-x-auto p-3 pr-20 font-mono text-xs leading-relaxed text-zinc-100">{children}</pre>
+    </div>
+  );
+}

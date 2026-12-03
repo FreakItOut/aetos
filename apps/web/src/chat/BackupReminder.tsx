@@ -1,0 +1,81 @@
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+
+/** Wird nach einem frisch eingerichteten E2EE-Setup gesetzt. */
+export const BACKUP_REMINDER_KEY = 'nexus.onboarding.backupReminder';
+export const BACKUP_REMINDER_PENDING = 'show';
+export const BACKUP_REMINDER_DISMISSED = 'dismissed';
+
+function storage(): Storage | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Nach neuem Setup einmalig zur Sicherung erinnern. */
+export function markBackupReminderPending(): void {
+  try {
+    storage()?.setItem(BACKUP_REMINDER_KEY, BACKUP_REMINDER_PENDING);
+  } catch {
+    // Ignorieren — Erinnerung ist optional.
+  }
+}
+
+export function dismissBackupReminder(): void {
+  try {
+    storage()?.setItem(BACKUP_REMINDER_KEY, BACKUP_REMINDER_DISMISSED);
+  } catch {
+    // Ignorieren.
+  }
+}
+
+/**
+ * Dezenter, dismissbarer Hinweis nach dem ersten Setup: ein Backup kann nur
+ * von einem entsperrten Gerät eingespielt werden.
+ */
+export function BackupReminder(): ReactNode {
+  const [visible, setVisible] = useState(() => {
+    try {
+      return storage()?.getItem(BACKUP_REMINDER_KEY) === BACKUP_REMINDER_PENDING;
+    } catch {
+      return false;
+    }
+  });
+
+  if (!visible) return null;
+
+  return (
+    <div
+      data-testid="backup-reminder"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-400/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-100/90 sm:px-4"
+    >
+      <p className="min-w-0 flex-1 leading-relaxed">
+        <span className="font-semibold">Backup einrichten:</span> Sichere deine Chat-Schlüssel,
+        damit du bei Gerätewechsel oder Verlust wieder an deine Verläufe kommst.
+      </p>
+      <div className="flex shrink-0 items-center gap-1">
+        <Link
+          to="/settings"
+          className="focus-ring rounded-lg border border-indigo-400/20 bg-indigo-500/15 px-2.5 py-1 font-medium text-indigo-100 transition hover:bg-indigo-500/25"
+        >
+          Einstellungen → Sicherung
+        </Link>
+        <button
+          type="button"
+          aria-label="Backup-Erinnerung schließen"
+          title="Nicht mehr anzeigen"
+          className="focus-ring grid size-7 place-items-center rounded-lg text-indigo-200/70 hover:bg-white/10 hover:text-indigo-100"
+          onClick={() => {
+            dismissBackupReminder();
+            setVisible(false);
+          }}
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}

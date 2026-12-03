@@ -1,0 +1,260 @@
+name: Manager (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manager-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+  TURBO_TELEMETRY_DISABLED: '1'
+  NEXUS_MANAGER_UPDATE_URL: ${{ vars.NEXUS_MANAGER_UPDATE_URL }}
+
+jobs:
+  build:
+    name: Windows-Build (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      NEXUS_UPDATE_PUBLIC_KEY: ${{ vars.NEXUS_UPDATE_PUBLIC_KEY }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      # Der Public Key wird zur Build-Zeit per option_env! in den Manager
+      # eingebettet. Ein Release ohne (gültigen) Key wäre nicht update-fähig.
+      - name: Update-Public-Key prüfen
+        run: |
+          $key = $env:NEXUS_UPDATE_PUBLIC_KEY
+          if ([string]::IsNullOrWhiteSpace($key)) {
+            Write-Output "::error title=NEXUS_UPDATE_PUBLIC_KEY fehlt::Setze die Repository-Variable vars.NEXUS_UPDATE_PUBLIC_KEY (32 Byte Ed25519, base64). Ohne eingebetteten Public Key kann der Manager keine Updates verifizieren."
+            exit 1
+          }
+          $key = $key.Trim()
+          try {
+            $bytes = [Convert]::FromBase64String($key)
+          } catch {
+            Write-Output "::error title=Ungültiger NEXUS_UPDATE_PUBLIC_KEY::Der Wert ist kein gültiges Base64. Erzeuge ihn mit 'node scripts/sign-update.mjs --init'."
+            exit 1
+          }
+          if ($bytes.Length -ne 32) {
+            Write-Output "::error title=Ungültiger NEXUS_UPDATE_PUBLIC_KEY::Der Public Key muss exakt 32 Byte (Ed25519, base64) lang sein; erhalten: $($bytes.Length) Byte."
+            exit 1
+          }
+          "NEXUS_UPDATE_PUBLIC_KEY=$key" >> $env:GITHUB_ENV
+          Write-Output "Update-Public-Key geprüft (32 Byte Ed25519, base64)."
+
+      - name: pnpm bereitstellen (Version aus packageManager)
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Node.js 22 bereitstellen
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Corepack aktivieren
+        run: corepack enable
+
+      - name: Rust (stable) installieren
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Abhängigkeiten installieren
+        run: pnpm install --frozen-lockfile
+
+      - name: Updater-Signierung ermitteln
+        id: updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $hasKey = -not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)
+          $hasPassword = -not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
+          $enabled = $hasKey -and $hasPassword
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          if (-not $enabled) {
+            if ($hasKey -xor $hasPassword) {
+              Write-Output "::warning::Nur eines der Tauri-Updater-Secrets ist gesetzt. Benötigt werden TAURI_SIGNING_PRIVATE_KEY und TAURI_SIGNING_PRIVATE_KEY_PASSWORD; Build läuft ohne Updater-Artefakte."
+            } else {
+              Write-Output "::notice::Keine Tauri-Updater-Secrets gesetzt - Manager wird ohne Updater-Signatur/Artefakte gebaut."
+            }
+          }
+
+      - name: Signierungsstatus ermitteln
+        id: signing
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $hasCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)
+          $hasPassword = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)
+          $enabled = $hasCertificate -and $hasPassword
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          if (-not $enabled) {
+            if ($hasCertificate -xor $hasPassword) {
+              Write-Output "::warning::Nur eines der Authenticode-Secrets ist gesetzt. Signierung benötigt WINDOWS_CERTIFICATE_BASE64 und WINDOWS_CERTIFICATE_PASSWORD; der Build läuft unsigniert."
+            } else {
+              Write-Output "::notice::Keine Authenticode-Secrets gesetzt - der Manager-Build wird unsigniert erzeugt."
+            }
+          }
+
+      # PFX nur zur Laufzeit importieren; Zertifikat/Passwort kommen aus Secrets.
+      - name: Authenticode-Zertifikat importieren
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'nexus-authenticode.pfx'
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          $securePassword = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $imported = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $securePassword
+          Remove-Item -LiteralPath $pfxPath -Force
+          $certificate = @($imported) | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+          if (-not $certificate) {
+            throw 'Das PFX enthält kein Zertifikat mit privatem Schlüssel.'
+          }
+          "WINDOWS_CERTIFICATE_SHA1=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
+          Write-Output "Authenticode-Zertifikat importiert (Thumbprint $($certificate.Thumbprint))."
+
+      # beforeBuildCommand baut Web-UI + Server-Bundle und danach die
+      # Manager-UI; NEXUS_UPDATE_PUBLIC_KEY erreicht den Rust-Compiler.
+      # Mit Updater-Secrets entstehen NSIS + .sig; ohne Secrets wird
+      # createUpdaterArtifacts per Config-Override abgeschaltet (kein Fehlschlag).
+      - name: Manager-Installer bauen
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ('${{ steps.updater.outputs.enabled }}' -eq 'true') {
+            pnpm --filter @nexus/manager tauri build
+          } else {
+            # Config-Datei statt Inline-JSON (PowerShell/PNPM-Quoting unter Windows).
+            $configPath = Join-Path $env:RUNNER_TEMP 'manager-no-updater.json'
+            '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Path $configPath -Encoding utf8NoBOM
+            pnpm --filter @nexus/manager tauri build --config $configPath
+          }
+
+      # Signatur vor SHA256SUMS, damit die Checksummen die signierten Bytes abdecken.
+      - name: Manager-Artefakte signieren
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          $releaseDir = 'apps/manager/src-tauri/target/release'
+          $files = @()
+          $portable = Join-Path $releaseDir 'nexus-manager.exe'
+          if (Test-Path -LiteralPath $portable) { $files += Get-Item -LiteralPath $portable }
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/nsis/*-setup.exe') -File -ErrorAction SilentlyContinue
+          $files = @($files | ForEach-Object { $_.FullName } | Sort-Object -Unique)
+          if ($files.Count -eq 0) { throw 'Keine Manager-Artefakte zum Signieren gefunden.' }
+          node scripts/sign-windows.mjs $files
+
+      - name: Signatur prüfen
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          $releaseDir = 'apps/manager/src-tauri/target/release'
+          $files = @()
+          $portable = Join-Path $releaseDir 'nexus-manager.exe'
+          if (Test-Path -LiteralPath $portable) { $files += Get-Item -LiteralPath $portable }
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/nsis/*-setup.exe') -File -ErrorAction SilentlyContinue
+          $files = @($files | ForEach-Object { $_.FullName } | Sort-Object -Unique)
+          if ($files.Count -eq 0) { throw 'Keine Manager-Artefakte zum Prüfen gefunden.' }
+          & ./scripts/verify-windows-signature.ps1 -Path $files
+
+      - name: Updater-Artefakte und latest.json erzeugen
+        if: steps.updater.outputs.enabled == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NEXUS_MANAGER_UPDATE_URL: ${{ vars.NEXUS_MANAGER_UPDATE_URL }}
+        run: |
+          $releaseDir = 'apps/manager/src-tauri/target/release'
+          $setup = Get-ChildItem -Path (Join-Path $releaseDir 'bundle/nsis/*-setup.exe') -File | Select-Object -First 1
+          if (-not $setup) { throw 'Kein NSIS-Installer für das Updater-Artefakt gefunden.' }
+          $config = Get-Content 'apps/manager/src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json
+          $version = $config.version
+          # Authenticode-Signierung (falls aktiv) verändert die EXE; die
+          # Updater-Signatur wird deshalb NACH dem Signieren neu erzeugt.
+          pnpm --filter @nexus/manager tauri signer sign $setup.FullName --app-version $version
+          $sigPath = "$($setup.FullName).sig"
+          if (-not (Test-Path -LiteralPath $sigPath)) { throw "Updater-Signatur fehlt: $sigPath" }
+          $signature = (Get-Content -LiteralPath $sigPath -Raw).Trim()
+          $base = if ([string]::IsNullOrWhiteSpace($env:NEXUS_MANAGER_UPDATE_URL)) {
+            'https://updates.example.com/manager'
+          } else {
+            $env:NEXUS_MANAGER_UPDATE_URL.TrimEnd('/')
+          }
+          $fileName = [Uri]::EscapeDataString($setup.Name)
+          $latest = [ordered]@{
+            version = $version
+            notes = "Nexus Server Control Center $version"
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = [ordered]@{
+              'windows-x86_64' = [ordered]@{
+                signature = $signature
+                url = "$base/$fileName"
+              }
+            }
+          }
+          $latestPath = Join-Path $releaseDir 'latest.json'
+          $json = $latest | ConvertTo-Json -Depth 6
+          [IO.File]::WriteAllText($latestPath, $json, [Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath $latestPath
+          Write-Output "Updater-Artefakt: $($setup.Name) + .sig + latest.json"
+
+      - name: SHA256SUMS.txt erzeugen
+        run: |
+          $releaseDir = 'apps/manager/src-tauri/target/release'
+          $files = @()
+
+          $portable = Join-Path $releaseDir 'nexus-manager.exe'
+          if (Test-Path -LiteralPath $portable) {
+            $files += Get-Item -LiteralPath $portable
+          }
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/nsis/*-setup.exe') -File -ErrorAction SilentlyContinue
+
+          $files = @($files | Sort-Object -Property FullName -Unique)
+          if ($files.Count -eq 0) {
+            throw 'Keine Manager-Artefakte für SHA256SUMS.txt gefunden.'
+          }
+
+          $releaseRoot = (Resolve-Path -LiteralPath $releaseDir).Path
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $relativePath = [IO.Path]::GetRelativePath($releaseRoot, $file.FullName).Replace('\', '/')
+            "$hash  $relativePath"
+          }
+
+          $sumsPath = Join-Path $releaseDir 'SHA256SUMS.txt'
+          $content = ($lines -join "`n") + "`n"
+          [IO.File]::WriteAllText($sumsPath, $content, [Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath $sumsPath
+
+      - name: Manager-Artefakte hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-manager-windows
+          path: |
+            apps/manager/src-tauri/target/release/nexus-manager.exe
+            apps/manager/src-tauri/target/release/bundle/nsis/*-setup.exe
+            apps/manager/src-tauri/target/release/bundle/nsis/*.sig
+            apps/manager/src-tauri/target/release/latest.json
+            apps/manager/src-tauri/target/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

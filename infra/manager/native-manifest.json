@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "name": "node",
+      "version": "22.23.5",
+      "url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-win-x64.zip",
+      "archive": "zip",
+      "sha256": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
+      "executables": {
+        "node": "node-v22.23.5-win-x64/node.exe"
+      }
+    },
+    {
+      "name": "postgres",
+      "version": "17.12",
+      "url": "https://get.enterprisedb.com/postgresql/postgresql-17.12-2-windows-x64-binaries.zip",
+      "archive": "zip",
+      "sha256": "520c8c6f19abb3b31fa83ec5e486e2f769eedd7593d94e60a7cda8a5bfb4df91",
+      "remove": ["pgsql/pgAdmin 4", "pgsql/StackBuilder"],
+      "executables": {
+        "initdb": "pgsql/bin/initdb.exe",
+        "pg_ctl": "pgsql/bin/pg_ctl.exe",
+        "pg_isready": "pgsql/bin/pg_isready.exe",
+        "createdb": "pgsql/bin/createdb.exe",
+        "psql": "pgsql/bin/psql.exe",
+        "pg_dump": "pgsql/bin/pg_dump.exe",
+        "pg_restore": "pgsql/bin/pg_restore.exe"
+      }
+    },
+    {
+      "name": "seaweedfs",
+      "version": "4.55",
+      "url": "https://github.com/seaweedfs/seaweedfs/releases/download/4.55/windows_amd64.zip",
+      "archive": "zip",
+      "sha256": "12dac2e97997aafb423e9cca3e4d6c9420eacac0291470c7a8b720b6c621f3f2",
+      "executables": {
+        "weed": "weed.exe"
+      }
+    },
+    {
+      "name": "livekit",
+      "version": "1.13.11",
+      "url": "https://github.com/livekit/livekit/releases/download/v1.13.11/livekit_1.13.11_windows_amd64.zip",
+      "archive": "zip",
+      "sha256": "5d071ea43339f0140d24a66f0b2ff8a7bf6c4d0dceb19b30abca835670213667",
+      "executables": {
+        "livekit-server": "livekit-server.exe"
+      }
+    },
+    {
+      "name": "garnet",
+      "version": "2.2.14",
+      "url": "https://github.com/microsoft/garnet/releases/download/v2.2.14/win-x64-based-readytorun.zip",
+      "archive": "zip",
+      "sha256": "8d7a99ab34fce4ecdb6c63b54db03407fd442ac083514c752fe98328897e384a",
+      "executables": {
+        "GarnetServer": "net10.0/GarnetServer.exe"
+      }
+    },
+    {
+      "name": "caddy",
+      "version": "2.11.9",
+      "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip",
+      "archive": "zip",
+      "sha512": "98753d5d42650383d00619ac70917a217141f9e92314185bf6c1b8b439cfcfdf8393da0ebb4675c8cb3b23d29a19aabe99dc5aca64fa1bfc3a1ba22509b06871",
+      "executables": {
+        "caddy": "caddy.exe"
+      }
+    }
+  ]
+}

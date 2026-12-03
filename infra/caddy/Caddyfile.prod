@@ -1,0 +1,70 @@
+# Nexus ÔÇö Produktions-Edge (Caddy 2)
+#
+# Erwartet die Domains per Umgebung:
+#   NEXUS_APP_DOMAIN = app.example.com     (SPA + API + WebSocket)
+#   NEXUS_RTC_DOMAIN = rtc.example.com     (LiveKit SFU, WebSocket)
+#   ACME_EMAIL       = admin@example.com   (Let's Encrypt Kontakt)
+#
+# Automatisches HTTPS via ACME (kein local_certs). Daten unter /data persistieren.
+{
+	email {$ACME_EMAIL}
+}
+
+{$NEXUS_APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://{$NEXUS_RTC_DOMAIN} https://{$NEXUS_APP_DOMAIN}; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+		-Server
+	}
+
+	# Sourcemaps nie ausliefern (kein Quellcode-Leak).
+	@maps path *.map
+	respond @maps 404
+
+	# API (REST)
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# WebSocket-Gateway (Ticket-Auth im ersten Frame)
+	handle /ws* {
+		reverse_proxy api:8080
+	}
+
+	handle /healthz* {
+		reverse_proxy api:8080
+	}
+
+	handle /readyz* {
+		reverse_proxy api:8080
+	}
+
+	# Same-origin presigned S3-URLs (Bucket nexus-files, Pfad bleibt erhalten).
+	handle /nexus-files/* {
+		reverse_proxy seaweedfs:8333
+	}
+
+	# Web-App (SPA-Fallback auf index.html)
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# LiveKit SFU: Clients verbinden per wss:// auf Port 443 (HTTP-API 7880 intern).
+{$NEXUS_RTC_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	reverse_proxy livekit:7880
+}

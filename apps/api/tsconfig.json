@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // DOM-Typen sind NUR wegen des Imports von @nexus/crypto in den
+    // Integrationstests nötig (IndexedDB-API des Key-Stores). Der API-Code
+    // selbst läuft Node-only und nutzt keine Browser-Globals.
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src", "test", "drizzle.config.ts", "tsup.config.ts"]
+}

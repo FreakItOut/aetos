@@ -1,0 +1,59 @@
+# Nexus Server Control Center — Compose-Override (statisch).
+#
+# Wird zusätzlich zu infra/docker-compose.prod.yml und der generierten
+# docker-compose.runtime.yml geladen. Alle Werte kommen aus <dataDir>/.env.
+
+services:
+  caddy:
+    # Keine Abhängigkeit zu livekit: bei livekit.enabled=false läuft der
+    # Service mit replicas 0; Caddy startet trotzdem (SPA/API unabhängig).
+    depends_on: !override
+      api:
+        condition: service_healthy
+    volumes: !override
+      # Vom Manager generierte Caddyfile (Modus local/lan/public/tailscale).
+      - '${NEXUS_DATA_DIR}/Caddyfile:/etc/caddy/Caddyfile:ro'
+      # Web-UI aus dem Bundle (apps/web/index.html + assets).
+      - '${NEXUS_DATA_DIR}/apps/web:/srv/web:ro'
+      # Tailscale-Zertifikat (nur vorhanden/nutzbar im tailscale-Modus).
+      - '${NEXUS_DATA_DIR}/certs:/certs:ro'
+      - 'caddydata:/data'
+      - 'caddyconfig:/config'
+
+  api:
+    environment:
+      NODE_ENV: ${NEXUS_NODE_ENV:-production}
+      NEXUS_MANAGER_TOKEN: ${NEXUS_MANAGER_TOKEN}
+      PUBLIC_API_URL: ${NEXUS_PUBLIC_URL}
+      WEB_ORIGINS: ${NEXUS_WEB_ORIGINS}
+      WEBAUTHN_RP_ID: ${NEXUS_RP_ID}
+      WEBAUTHN_ORIGINS: ${NEXUS_PUBLIC_URL}
+      LIVEKIT_URL: ${NEXUS_LIVEKIT_URL}
+      SESSION_COOKIE_NAME: ${NEXUS_COOKIE_NAME}
+      SESSION_COOKIE_INSECURE: ${NEXUS_COOKIE_INSECURE}
+      # LAN/Tailscale/Public: same-origin presigns über Caddy (/nexus-files/*).
+      S3_PUBLIC_ENDPOINT: ${NEXUS_S3_PUBLIC_ENDPOINT:-}
+
+  migrate:
+    # Nur DB-Zugang; bewusst KEINE komplette .env/kein Manager-Token.
+    environment: !override
+      NODE_ENV: development
+      DATABASE_URL: postgres://nexus:${POSTGRES_PASSWORD}@postgres:5432/nexus
+
+  storage-init:
+    # Nur S3-Zugang (kein Manager-Token, keine DB).
+    environment: !override
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_REGION: us-east-1
+      S3_BUCKET: ${S3_BUCKET:-nexus-files}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_FORCE_PATH_STYLE: 'true'
+
+  livekit:
+    volumes: !override
+      - '${NEXUS_DATA_DIR}/livekit.yaml:/etc/livekit.yaml:ro'
+    environment:
+      # TURN nur im public-Modus (local/lan: kein NAT, keine TURN-Ports).
+      LIVEKIT_TURN_ENABLED: ${NEXUS_TURN_ENABLED:-false}
+      NODE_IP: ${NEXUS_NODE_IP:-}

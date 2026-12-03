@@ -1,0 +1,1 @@
+ALTER TABLE "message_envelopes" ADD COLUMN "prekey_message" "bytea";

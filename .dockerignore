@@ -1,0 +1,58 @@
+# Build-Context für Produktions-Images (Repo-Root) — schlank und ohne Secrets.
+
+# Dependencies / Build-Artefakte
+**/node_modules
+**/dist
+**/build
+**/.turbo
+**/*.tsbuildinfo
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen
+
+# Tests / E2E / Reports
+**/test
+**/tests
+**/e2e
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+playwright-report
+blob-report
+test-results
+coverage
+apps/api/vitest.config.ts
+
+# VCS / Editor / OS
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Env & Secrets (niemals ins Image)
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+keys/
+*.b64
+updater/
+*.key
+infra/data/
+
+# Logs / temporäre Dateien
+*.log
+tmp
+.tmp
+temp
+**/.cache
+
+# Doku / Beispiel-Dateien (nicht für den Build nötig)
+docs
+*.md
+!apps/api/README.md

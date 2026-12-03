@@ -1,0 +1,251 @@
+name: Desktop (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_localhost:
+        description: 'Lokales Testartefakt mit http://localhost:8080/api/v1 bauen (NICHT ausliefern)'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  build:
+    name: Windows-Build (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      NEXUS_API_URL: ${{ vars.NEXUS_API_URL }}
+      ALLOW_LOCALHOST: ${{ inputs.allow_localhost }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      # Release-Konfiguration: Tag-Builds benötigen zwingend eine echte
+      # Produktions-API. Nur ein manueller Dispatch darf mit allow_localhost
+      # bewusst ein lokales Testartefakt erzeugen.
+      - name: API-Basis-URL prüfen
+        id: api
+        run: |
+          $isVersionTag = $env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF -like 'refs/tags/v*'
+          $allowLocalhost = $env:ALLOW_LOCALHOST -eq 'true'
+          $url = $env:NEXUS_API_URL
+          $artifactSuffix = ''
+
+          if ([string]::IsNullOrWhiteSpace($url)) {
+            if ($isVersionTag) {
+              Write-Output "::error title=NEXUS_API_URL fehlt::Tag-Build $env:GITHUB_REF benötigt vars.NEXUS_API_URL (https://<host>/api/v1). Es wird kein Artefakt erzeugt."
+              exit 1
+            }
+            if (-not $allowLocalhost) {
+              Write-Output "::error title=NEXUS_API_URL fehlt::vars.NEXUS_API_URL ist nicht gesetzt. Setze die Repository-Variable oder starte den Workflow mit allow_localhost=true für ein lokales Testartefakt."
+              exit 1
+            }
+            $url = 'http://localhost:8080/api/v1'
+            $strict = '0'
+            $artifactSuffix = '-localhost'
+            Write-Output "::warning title=Lokales Testartefakt::allow_localhost=true: Es wird gegen $url gebaut. Dieses Artefakt ist NICHT für die Auslieferung geeignet."
+          } else {
+            $url = $url.Trim()
+            if ($url -notmatch '^https://[^/\s]+(?:/[^/\s]+)*/api/v1/?$') {
+              Write-Output "::error title=Ungültige NEXUS_API_URL::Die URL muss absolut, HTTPS und auf /api/v1 enden, z. B. https://nexus.example.com/api/v1 (erhalten: $url)."
+              exit 1
+            }
+            try {
+              $uri = [Uri]$url
+            } catch {
+              Write-Output "::error title=Ungültige NEXUS_API_URL::Die URL ist nicht parsebar: $url"
+              exit 1
+            }
+            $isLocalhost = $uri.Host -in @('localhost', '127.0.0.1', '::1', '[::1]') -or $uri.Host.EndsWith('.localhost')
+            if ($isLocalhost -or -not [string]::IsNullOrEmpty($uri.UserInfo)) {
+              Write-Output "::error title=Ungültige NEXUS_API_URL::localhost und Zugangsdaten in der URL sind für ein Release nicht zulässig. Für lokale Tests: workflow_dispatch mit allow_localhost=true."
+              exit 1
+            }
+            $url = $url.TrimEnd('/')
+            $strict = '1'
+          }
+
+          "api_url=$url" >> $env:GITHUB_OUTPUT
+          "artifact_suffix=$artifactSuffix" >> $env:GITHUB_OUTPUT
+          "VITE_API_URL=$url" >> $env:GITHUB_ENV
+          "TAURI_RELEASE=$strict" >> $env:GITHUB_ENV
+          Write-Output "VITE_API_URL=$url (TAURI_RELEASE=$strict, Artefakt-Suffix='$artifactSuffix')"
+
+      - name: pnpm bereitstellen (Version aus packageManager)
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Node.js 22 bereitstellen
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Corepack aktivieren
+        run: corepack enable
+
+      - name: Rust (stable) installieren
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Abhängigkeiten installieren
+        run: pnpm install --frozen-lockfile
+
+      - name: Signierungsstatus ermitteln
+        id: signing
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $hasCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)
+          $hasPassword = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)
+          $enabled = $hasCertificate -and $hasPassword
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          if (-not $enabled) {
+            if ($hasCertificate -xor $hasPassword) {
+              Write-Output "::warning::Nur eines der Authenticode-Secrets ist gesetzt. Für eine Signierung werden WINDOWS_CERTIFICATE_BASE64 und WINDOWS_CERTIFICATE_PASSWORD benötigt; der Build läuft unsigniert."
+            } else {
+              Write-Output "::notice::Keine Authenticode-Secrets gesetzt - der Build wird unsigniert erzeugt."
+            }
+          }
+
+      # PFX nur zur Laufzeit importieren; das Zertifikat und das Passwort
+      # stammen ausschließlich aus Secrets und landen nicht im Repository.
+      - name: Authenticode-Zertifikat importieren
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'nexus-authenticode.pfx'
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+
+          $securePassword = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $imported = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $securePassword
+          Remove-Item -LiteralPath $pfxPath -Force
+          $certificate = @($imported) | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+          if (-not $certificate) {
+            throw 'Das PFX enthält kein Zertifikat mit privatem Schlüssel.'
+          }
+
+          $thumbprint = $certificate.Thumbprint
+          $configPath = Join-Path $env:RUNNER_TEMP 'nexus-tauri-authenticode.json'
+          @{ bundle = @{ windows = @{
+                certificateThumbprint = $thumbprint
+                timestampUrl = 'http://timestamp.digicert.com'
+              } } } |
+            ConvertTo-Json -Compress -Depth 6 |
+            Set-Content -LiteralPath $configPath -Encoding utf8 -NoNewline
+
+          "TAURI_AUTHENTICODE_CONFIG=$configPath" >> $env:GITHUB_ENV
+          "WINDOWS_CERTIFICATE_SHA1=$thumbprint" >> $env:GITHUB_ENV
+          Write-Output "Authenticode-Zertifikat importiert (Thumbprint $thumbprint)."
+
+      # Ohne Secrets bleibt der Build unsigniert und erfolgreich.
+      - name: Desktop-Build (unsigniert)
+        if: steps.signing.outputs.enabled != 'true'
+        env:
+          VITE_API_URL: ${{ steps.api.outputs.api_url }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm desktop:build
+
+      # Das Signatur-JSON wird als temporäre Datei übergeben (dieselbe
+      # `--config`-Semantik wie ein Inline-JSON, aber ohne Shell-Quoting).
+      - name: Desktop-Build (Authenticode-signiert)
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          VITE_API_URL: ${{ steps.api.outputs.api_url }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm --filter @nexus/desktop exec node scripts/build.mjs --config "$env:TAURI_AUTHENTICODE_CONFIG"
+
+      # Tauri signiert die EXE bereits vor dem Bundling. Dieser Schritt signiert
+      # nur, was noch keine gültige Signatur hat (z. B. falls Tauri-Signing
+      # fehlschlug) und prüft danach alle Artefakte.
+      - name: Artefakte nachsignieren (signtool)
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          $releaseDir = 'apps/desktop/src-tauri/target/release'
+          $files = @()
+          $portable = Join-Path $releaseDir 'nexus-desktop.exe'
+          if (Test-Path -LiteralPath $portable) { $files += Get-Item -LiteralPath $portable }
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/nsis/*.exe') -File -ErrorAction SilentlyContinue
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/msi/*.msi') -File -ErrorAction SilentlyContinue
+          $files = @($files | ForEach-Object { $_.FullName } | Sort-Object -Unique)
+          if ($files.Count -eq 0) { throw 'Keine Desktop-Artefakte zum Signieren gefunden.' }
+          node scripts/sign-windows.mjs --skip-if-signed $files
+
+      - name: Signatur prüfen
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          $releaseDir = 'apps/desktop/src-tauri/target/release'
+          $files = @()
+          $portable = Join-Path $releaseDir 'nexus-desktop.exe'
+          if (Test-Path -LiteralPath $portable) { $files += Get-Item -LiteralPath $portable }
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/nsis/*.exe') -File -ErrorAction SilentlyContinue
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/msi/*.msi') -File -ErrorAction SilentlyContinue
+          $files = @($files | ForEach-Object { $_.FullName } | Sort-Object -Unique)
+          if ($files.Count -eq 0) { throw 'Keine Desktop-Artefakte zum Prüfen gefunden.' }
+          & ./scripts/verify-windows-signature.ps1 -Path $files
+
+      - name: SHA256SUMS.txt erzeugen
+        run: |
+          $releaseDir = 'apps/desktop/src-tauri/target/release'
+          $files = @()
+
+          $portable = Join-Path $releaseDir 'nexus-desktop.exe'
+          if (Test-Path -LiteralPath $portable) {
+            $files += Get-Item -LiteralPath $portable
+          }
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/nsis/*.exe') -File -ErrorAction SilentlyContinue
+          $files += Get-ChildItem -Path (Join-Path $releaseDir 'bundle/msi/*.msi') -File -ErrorAction SilentlyContinue
+
+          $files = @($files | Sort-Object -Property FullName -Unique)
+          if ($files.Count -eq 0) {
+            throw 'Keine Desktop-Artefakte für SHA256SUMS.txt gefunden.'
+          }
+
+          $releaseRoot = (Resolve-Path -LiteralPath $releaseDir).Path
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $relativePath = [IO.Path]::GetRelativePath($releaseRoot, $file.FullName).Replace('\', '/')
+            "$hash  $relativePath"
+          }
+
+          $sumsPath = Join-Path $releaseDir 'SHA256SUMS.txt'
+          $content = ($lines -join "`n") + "`n"
+          [IO.File]::WriteAllText($sumsPath, $content, [Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath $sumsPath
+
+      - name: Desktop-Artefakte hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-desktop-windows${{ steps.api.outputs.artifact_suffix }}
+          path: |
+            apps/desktop/src-tauri/target/release/nexus-desktop.exe
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

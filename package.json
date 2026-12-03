@@ -1,0 +1,49 @@
+{
+  "name": "nexus",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:storage": "docker compose -f infra/docker-compose.yml --profile storage up -d && node scripts/storage-init.mjs",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:edge": "docker compose -f infra/docker-compose.yml --profile edge up -d",
+    "infra:rtc": "node scripts/infra-rtc.mjs",
+    "deploy:check": "node scripts/deploy-check.mjs",
+    "test:deploy-check": "node --test scripts/deploy-check.test.mjs",
+    "db:generate": "pnpm --filter @nexus/api db:generate",
+    "db:migrate": "pnpm --filter @nexus/api db:migrate",
+    "keys:generate": "pnpm --filter @nexus/api keys:generate",
+    "test:integration": "pnpm --filter @nexus/api test:integration",
+    "test:e2e": "node scripts/e2e.mjs",
+    "e2e": "pnpm test:e2e",
+    "verify:all": "node scripts/verify.mjs",
+    "desktop:dev": "pnpm --filter @nexus/desktop app:dev",
+    "desktop:build": "pnpm --filter @nexus/desktop app:build",
+    "manager:dev": "pnpm --filter @nexus/manager dev",
+    "manager:build": "pnpm --filter @nexus/manager build",
+    "manager:bundle": "node scripts/manager-bundle.mjs",
+    "manager:tauri": "pnpm --filter @nexus/manager tauri"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.10",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.1",
+    "turbo": "^2.11.13",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

@@ -1,0 +1,47 @@
+# Nexus — Edge-Konfiguration (lokale Entwicklung)
+#
+# Caddy terminiert TLS für lokale Entwicklung und liefert die Web-App unter
+# derselben Origin wie die API aus (Same-Origin → kein CORS nötig).
+# "tls internal" erzeugt eine lokale CA; Zertifikat einmalig mit
+#   caddy trust
+# bzw. dem Root-CA-Export aus dem Caddy-Container vertrauen.
+
+{
+	local_certs
+}
+
+https://localhost {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss: https:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+		-Server
+	}
+
+	# API (REST)
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# WebSocket-Gateway (Ticket-Auth im ersten Frame)
+	handle /ws* {
+		reverse_proxy api:8080
+	}
+
+	handle /healthz* {
+		reverse_proxy api:8080
+	}
+
+	# Web-App (SPA-Fallback auf index.html)
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}

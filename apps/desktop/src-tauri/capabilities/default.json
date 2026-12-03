@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Basis-Fähigkeiten der Nexus-Desktop-App (Core, Deep-Link-Events).",
+  "windows": ["main"],
+  "permissions": ["core:default", "deep-link:default"]
+}

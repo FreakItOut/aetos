@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+
+# Builds
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Env & Secrets
+.env
+.env.*
+!.env.example
+!.env.production.example
+.env.production
+*.pem
+*.key
+*.pfx
+*.p12
+# Update-Signing (Keypair liegt unter %USERPROFILE%\.nexus\update-signing)
+keys/
+*.b64
+# Tauri-Updater-Keypair (außerhalb des Repos: %USERPROFILE%\.nexus\updater)
+updater/
+*.key
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Test & Coverage
+coverage/
+playwright-report/
+blob-report/
+test-results/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Tauri / Rust
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/manager/src-tauri/target/
+apps/manager/src-tauri/gen/
+
+# Manager: generiertes Server-Bundle (Build-Hook)
+apps/manager/server/
+
+# Infra-Volumes (falls lokal ohne Docker-Volumes gearbeitet wird)
+infra/data/

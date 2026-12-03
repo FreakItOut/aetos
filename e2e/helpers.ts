@@ -1,0 +1,319 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+/** E2EE-Passphrase (min. 12 Zeichen, wie im Frontend gefordert). */
+export const E2EE_PASSPHRASE_PREFIX = 'E2E-passphrase-';
+
+export interface TestUser {
+  context: BrowserContext;
+  page: Page;
+  handle: string;
+  displayName: string;
+  passphrase: string;
+  /** Login-Passwort des Accounts (für Geräte-Umzug/Neu-Login). */
+  password: string;
+}
+
+function randomSuffix(): string {
+  return randomBytes(4).toString('hex');
+}
+
+/**
+ * Registriert einen frischen Nutzer über die UI und schließt die
+ * E2EE-Ersteinrichtung ab (Schlüssel-Upload inklusive). Erst danach ist das
+ * Chat-Layout sichtbar.
+ */
+export async function registerUser(browser: Browser, label: string): Promise<TestUser> {
+  const suffix = randomSuffix();
+  const handle = `e2etest${label}${suffix}`.toLowerCase();
+  const displayName = `E2E ${label.toUpperCase()} ${suffix}`;
+  const passphrase = `${E2EE_PASSPHRASE_PREFIX}${suffix}`;
+  const password = `pw-${suffix}`;
+
+  const context = await browser.newContext({
+    baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
+    permissions: ['microphone', 'camera'],
+  });
+  const page = await context.newPage();
+
+  await page.goto('/register');
+  await expect(page.getByRole('heading', { name: 'Konto erstellen' })).toBeVisible();
+  await page.getByLabel('Handle', { exact: true }).fill(handle);
+  await page.getByLabel('Anzeigename', { exact: true }).fill(displayName);
+  await page.getByLabel(/^Passwort/).fill(password);
+  await page.getByRole('button', { name: 'Registrieren', exact: true }).click();
+
+  // E2EE-Ersteinrichtung. Argon2id + Key-Upload dürfen einige Sekunden dauern.
+  await expect(
+    page.getByRole('heading', { name: 'Ende-zu-Ende-Verschlüsselung einrichten' }),
+  ).toBeVisible({ timeout: 45_000 });
+  await page.getByLabel('Passphrase', { exact: true }).fill(passphrase);
+  await page.getByLabel('Passphrase bestätigen', { exact: true }).fill(passphrase);
+  await page.getByRole('button', { name: 'Einrichten', exact: true }).click();
+
+  // Chat-Shell ist erst nach erfolgreichem Bootstrap/Key-Upload sichtbar.
+  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(`@${handle}`)).toBeVisible();
+
+  return { context, page, handle, displayName, passphrase, password };
+}
+
+/**
+ * Meldet einen bestehenden Account in einem frischen Browser-Context an
+ * (frischer Storage = neues Gerät) und richtet dort eine neue E2EE-Identität
+ * mit eigener Geräte-Passphrase ein.
+ */
+export async function loginUser(
+  browser: Browser,
+  account: { handle: string; displayName: string; password: string },
+  devicePassphrase: string,
+): Promise<TestUser> {
+  const context = await browser.newContext({
+    baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
+    permissions: ['microphone', 'camera'],
+  });
+  const page = await context.newPage();
+
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible();
+  await page.getByLabel('Handle', { exact: true }).fill(account.handle);
+  await page.getByLabel('Passwort', { exact: true }).fill(account.password);
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+
+  // Frischer Context → E2EE-Setup mit neuer Geräteidentität.
+  await expect(
+    page.getByRole('heading', { name: 'Ende-zu-Ende-Verschlüsselung einrichten' }),
+  ).toBeVisible({ timeout: 45_000 });
+  await page.getByLabel('Passphrase', { exact: true }).fill(devicePassphrase);
+  await page.getByLabel('Passphrase bestätigen', { exact: true }).fill(devicePassphrase);
+  await page.getByRole('button', { name: 'Einrichten', exact: true }).click();
+  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 120_000 });
+
+  return {
+    context,
+    page,
+    handle: account.handle,
+    displayName: account.displayName,
+    passphrase: devicePassphrase,
+    password: account.password,
+  };
+}
+
+/** Entsperrt eine nach Reload gesperrte E2EE-Sitzung. */
+export async function unlockE2EE(page: Page, passphrase: string): Promise<void> {
+  await expect(page.getByTestId('e2ee-passphrase')).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId('e2ee-passphrase').fill(passphrase);
+  await page.getByTestId('e2ee-submit').click();
+  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 120_000 });
+}
+
+/** Öffnet Einstellungen → Chat-Schlüssel. */
+export async function openSettings(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'Einstellungen' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole('heading', { name: 'Chat-Schlüssel' })).toBeVisible();
+}
+
+/** Zurück zur Chat-Shell (von den Einstellungen). */
+export async function goToChat(page: Page): Promise<void> {
+  if (
+    await page
+      .getByRole('heading', { name: 'Einstellungen' })
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await page.getByRole('link', { name: 'Zurück' }).click();
+  }
+  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 45_000 });
+}
+
+/** SFrame-Badge + verschlüsselter Medien-Hinweis, mit präziser Fehlermeldung. */
+export async function expectSFrame(page: Page): Promise<void> {
+  const overlay = page.getByTestId('call-overlay');
+  const badge = page.getByTestId('call-sframe');
+  try {
+    await expect(badge).toBeVisible({ timeout: 45_000 });
+  } catch (cause) {
+    const text = (await overlay.count()) > 0 ? await overlay.innerText().catch(() => '') : '';
+    const normalized = text.replace(/\s+/g, ' ').trim().slice(0, 400);
+    const detail = text.includes('SFrame-E2EE konnte nicht aktiviert werden')
+      ? 'UI meldet: „SFrame-E2EE konnte nicht aktiviert werden“ (session.e2eeEnabled=false).'
+      : `Overlay-Text: ${normalized}`;
+    throw new Error(`SFrame-Badge fehlt – Media-E2EE ist nicht aktiv. ${detail}`, { cause });
+  }
+  await expect(badge).toContainText('E2EE (SFrame)');
+  await expect(overlay).toContainText('Medien sind Ende-zu-Ende-verschlüsselt (SFrame)');
+  await expect(overlay).toContainText('der SFU sieht nur Chiffrat');
+}
+
+/** Liest den Call-Key-Fingerprint ohne zu warten; null solange „Key —“. */
+async function tryReadCallKeyFingerprint(page: Page): Promise<string | null> {
+  const element = page.getByTestId('call-key-fp');
+  if ((await element.count()) === 0) return null;
+  const text = (await element.innerText().catch(() => '')).trim();
+  const match = /^Key ([0-9a-f]{8})$/i.exec(text);
+  return match?.[1]?.toLowerCase() ?? null;
+}
+
+/**
+ * Pollt, bis alle Beteiligten denselben Call-Key-Fingerprint sehen.
+ * Die Key-Aushandlung kann nach der Sender-Key-Distribution noch einige
+ * Sekunden brauchen (Settle/Retry); bei Timeout stehen alle Werte im Fehler.
+ * `notEqualTo` erzwingt eine Rotation (neuer Key nach Owner-Leave).
+ */
+export async function expectSameCallKeyFingerprints(
+  pages: Record<string, Page>,
+  timeoutMs: number,
+  options: { notEqualTo?: string } = {},
+): Promise<string> {
+  const format = (values: Record<string, string | null>): string =>
+    Object.entries(values)
+      .map(([name, value]) => `${name}=${value ?? '—'}`)
+      .join(', ');
+
+  const deadline = Date.now() + timeoutMs;
+  let values: Record<string, string | null> = {};
+  let reason = 'noch nicht gelesen';
+
+  while (Date.now() < deadline) {
+    const entries = await Promise.all(
+      Object.entries(pages).map(
+        async ([name, page]) => [name, await tryReadCallKeyFingerprint(page)] as const,
+      ),
+    );
+    values = Object.fromEntries(entries);
+    const list = entries.map(([, value]) => value);
+
+    if (list.every((value): value is string => value !== null)) {
+      if (new Set(list).size === 1) {
+        if (options.notEqualTo === undefined || list[0] !== options.notEqualTo) {
+          return list[0] as string;
+        }
+        reason = `Call-Key noch nicht rotiert (alter Key ${options.notEqualTo})`;
+      } else {
+        reason =
+          options.notEqualTo === undefined
+            ? 'Call-Key-Fingerprints unterschiedlich'
+            : `Call-Key-Fingerprints unterschiedlich (alter Key ${options.notEqualTo})`;
+      }
+    } else {
+      reason = 'Call-Key-Fingerprint noch nicht verfügbar';
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  throw new Error(`${reason}: ${format(values)} (nach ${timeoutMs} ms)`);
+}
+
+/** Liest User-IDs zu Handles aus der E2E-Datenbank (für den Owner-Rang). */
+export function fetchUserIds(handles: string[]): Record<string, string> {
+  const container = process.env['E2E_POSTGRES_CONTAINER'] ?? 'nexus-postgres-1';
+  const database = process.env['E2E_DATABASE'] ?? 'nexus_e2e';
+  const list = handles.map((handle) => `'${handle.replace(/'/g, "''")}'`).join(', ');
+  const sql = `select handle, id from users where handle in (${list})`;
+  const output = execFileSync(
+    'docker',
+    ['exec', container, 'psql', '-U', 'nexus', '-d', database, '-tA', '-F', '|', '-c', sql],
+    { encoding: 'utf8' },
+  ).trim();
+
+  const ids: Record<string, string> = {};
+  for (const line of output.split(/\r?\n/)) {
+    const [handle, id] = line.split('|');
+    if (handle !== undefined && id !== undefined) ids[handle] = id;
+  }
+  return ids;
+}
+
+/** Sammelt SFrame-Entschlüsselungsfehler aus der Browser-Konsole. */
+export function collectDecryptionErrors(page: Page, label: string, sink: string[]): void {
+  page.on('console', (message) => {
+    if (message.type() !== 'error' && message.type() !== 'warning') return;
+    const text = message.text();
+    if (/InvalidKey|Decryption failed/i.test(text)) sink.push(`${label}: ${text}`);
+  });
+}
+
+/** Strenge Assertion: keine SFrame-Entschlüsselungsfehler im gesammelten Fenster. */
+export function expectNoDecryptionErrors(sink: string[], context: string): void {
+  expect(sink, `${context}: ${sink.join(' | ')}`).toEqual([]);
+}
+
+/** Legt als `sender` eine DM mit `recipient` an und wartet auf den Composer. */
+export async function createDm(sender: TestUser, recipient: TestUser): Promise<void> {
+  await sender.page.getByTestId('conversation-create').click();
+  await sender.page.getByTestId('conversation-dm').click();
+  await sender.page.getByTestId('conversation-handles').fill(recipient.handle);
+  await sender.page.getByTestId('conversation-submit').click();
+  await expect(sender.page.getByTestId('message-input')).toBeVisible({ timeout: 45_000 });
+}
+
+/** Legt als `creator` eine Gruppe mit allen übergebenen Handles an. */
+export async function createGroup(
+  creator: TestUser,
+  members: TestUser[],
+  title: string,
+): Promise<void> {
+  await creator.page.getByTestId('conversation-create').click();
+  await creator.page.getByRole('button', { name: 'Gruppe', exact: true }).click();
+  await creator.page
+    .getByTestId('conversation-handles')
+    .fill(members.map((member) => member.handle).join(', '));
+  await creator.page.getByLabel(/^Titel/).fill(title);
+  await creator.page.getByTestId('conversation-submit').click();
+  await expect(creator.page.getByTestId('message-input')).toBeVisible({ timeout: 45_000 });
+}
+
+/** Öffnet eine Konversation in der Seitenleiste anhand ihres Anzeigenamens. */
+export async function openConversation(page: Page, title: string): Promise<void> {
+  const item = page.locator('aside li button').filter({ hasText: title }).first();
+  await expect(item).toBeVisible({ timeout: 45_000 });
+  await item.click();
+  await expect(page.getByTestId('message-input')).toBeVisible({ timeout: 20_000 });
+}
+
+/** Öffnet die bereits vorhandene DM in der Seitenleiste. */
+export async function openDm(page: Page, otherDisplayName: string): Promise<void> {
+  await openConversation(page, otherDisplayName);
+}
+
+export async function sendMessage(page: Page, body: string): Promise<void> {
+  await page.getByTestId('message-input').fill(body);
+  await page.getByTestId('message-send').click();
+  await expect(page.getByText(body, { exact: true })).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * DB-Gegenprobe: Klartext darf in `message_envelopes` nicht auftauchen
+ * (weder im Ciphertext noch im Header), es muss aber mindestens ein Envelope
+ * für die Nachricht existieren.
+ */
+export function assertNoPlaintextEnvelope(token: string): void {
+  const container = process.env['E2E_POSTGRES_CONTAINER'] ?? 'nexus-postgres-1';
+  const database = process.env['E2E_DATABASE'] ?? 'nexus_e2e';
+  const sql =
+    `select count(*) as total, ` +
+    `count(*) filter (where position(convert_to('${token}', 'UTF8') in ciphertext) > 0 ` +
+    `or coalesce(header, '') like '%${token}%') as leaks ` +
+    `from message_envelopes`;
+  const output = execFileSync(
+    'docker',
+    ['exec', container, 'psql', '-U', 'nexus', '-d', database, '-tA', '-F', '|', '-c', sql],
+    { encoding: 'utf8' },
+  ).trim();
+
+  const [totalRaw, leaksRaw] = output.split('|');
+  const total = Number(totalRaw);
+  const leaks = Number(leaksRaw);
+  expect(Number.isFinite(total)).toBe(true);
+  expect(total).toBeGreaterThan(0);
+  expect(leaks).toBe(0);
+}
+
+/** Schließt beide Browser-Kontexte (auch bei Fehlschlägen). */
+export async function closeUsers(...users: TestUser[]): Promise<void> {
+  await Promise.all(users.map((user) => user.context.close().catch(() => undefined)));
+}

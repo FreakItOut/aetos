@@ -1,0 +1,313 @@
+# Nexus — Produktions-Stack (Single-Host, Docker Compose)
+#
+#   cp .env.production.example .env.production && $EDITOR .env.production
+#   corepack pnpm deploy:check
+#   corepack pnpm --filter @nexus/web build
+#   docker compose --env-file .env.production -f infra/docker-compose.prod.yml build api
+#   docker compose --env-file .env.production -f infra/docker-compose.prod.yml up -d
+#
+# Nur diese Host-Ports werden veröffentlicht:
+#   80/tcp, 443/tcp (Caddy) · 7881/tcp · 50000-50100/udp (RTC) ·
+#   3478/udp (TURN) · 50101-50200/udp (TURN-Relay)
+# Optional TURN-TLS: 5349/tcp (siehe docs/DEPLOYMENT.md).
+
+name: nexus-prod
+
+x-api-environment: &api-environment
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: '8080'
+  TRUST_PROXY: 'true'
+  LOG_LEVEL: info
+  # Öffentliche Origin der API (ohne /api/v1): die API leitet daraus die
+  # WebSocket-URL wss://app.<domain>/ws ab. REST liegt unter /api/v1/*.
+  PUBLIC_API_URL: https://app.${NEXUS_DOMAIN}
+  WEB_ORIGINS: https://app.${NEXUS_DOMAIN},tauri://localhost,http://tauri.localhost
+  WEBAUTHN_RP_ID: app.${NEXUS_DOMAIN}
+  WEBAUTHN_RP_NAME: Nexus
+  WEBAUTHN_ORIGINS: https://app.${NEXUS_DOMAIN}
+  SESSION_COOKIE_NAME: __Host-nexus_refresh
+  SESSION_COOKIE_INSECURE: 'false'
+  DATABASE_URL: postgres://nexus:${POSTGRES_PASSWORD}@postgres:5432/nexus
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+  S3_ENDPOINT: http://seaweedfs:8333
+  # Presigned URLs für Browser/Clients: same-origin über Caddy.
+  S3_PUBLIC_ENDPOINT: https://app.${NEXUS_DOMAIN}
+  S3_REGION: us-east-1
+  S3_BUCKET: ${S3_BUCKET:-nexus-files}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+  S3_FORCE_PATH_STYLE: 'true'
+  LIVEKIT_URL: wss://rtc.${NEXUS_DOMAIN}
+  LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+  LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+  LIVEKIT_TOKEN_TTL_SECONDS: '600'
+  JWT_PRIVATE_KEY_JWK: ${JWT_PRIVATE_KEY_JWK}
+  JWT_PUBLIC_KEY_JWK: ${JWT_PUBLIC_KEY_JWK}
+  SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY}
+  RATE_LIMIT_DISABLED: 'false'
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    security_opt:
+      - 'no-new-privileges:true'
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: nexus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nexus -d nexus']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    security_opt:
+      - 'no-new-privileges:true'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD}', '--appendonly', 'yes']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # S3-kompatibler Objektspeicher; Credentials kommen aus .env.production und
+  # werden als Compose-Config (JSON) in den Container gemountet.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    restart: unless-stopped
+    security_opt:
+      - 'no-new-privileges:true'
+    command: ['server', '-dir=/data', '-s3', '-s3.config=/etc/seaweedfs/s3.json']
+    volumes:
+      - seaweeddata:/data
+    configs:
+      - source: seaweed_s3_config
+        target: /etc/seaweedfs/s3.json
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8333/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Einmalige Bucket-Anlage (idempotent); nutzt die AWS-SDK-Deps des API-Images.
+  storage-init:
+    image: nexus-api:prod
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: 'no'
+    security_opt:
+      - 'no-new-privileges:true'
+    env_file:
+      - path: ../.env.production
+        required: false
+    environment:
+      <<: *api-environment
+    command:
+      - node
+      - -e
+      - |
+        const { S3Client, HeadBucketCommand, CreateBucketCommand } = require('@aws-sdk/client-s3');
+        const client = new S3Client({
+          endpoint: process.env.S3_ENDPOINT,
+          region: process.env.S3_REGION || 'us-east-1',
+          forcePathStyle: (process.env.S3_FORCE_PATH_STYLE || 'true') !== 'false',
+          credentials: {
+            accessKeyId: process.env.S3_ACCESS_KEY,
+            secretAccessKey: process.env.S3_SECRET_KEY,
+          },
+          requestChecksumCalculation: 'WHEN_REQUIRED',
+          responseChecksumValidation: 'WHEN_REQUIRED',
+        });
+        const bucket = process.env.S3_BUCKET || 'nexus-files';
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        (async () => {
+          for (let attempt = 0; attempt < 30; attempt += 1) {
+            try {
+              await client.send(new HeadBucketCommand({ Bucket: bucket }));
+              console.log(`[storage] Bucket "$${bucket}" existiert bereits.`);
+              return;
+            } catch (error) {
+              const missing =
+                error?.$$metadata?.httpStatusCode === 404 ||
+                error?.name === 'NotFound' ||
+                error?.name === 'NoSuchBucket';
+              if (missing) {
+                try {
+                  await client.send(new CreateBucketCommand({ Bucket: bucket }));
+                  console.log(`[storage] Bucket "$${bucket}" angelegt (privat).`);
+                  return;
+                } catch (createError) {
+                  if (
+                    createError?.name === 'BucketAlreadyOwnedByYou' ||
+                    createError?.name === 'BucketAlreadyExists'
+                  ) {
+                    console.log(`[storage] Bucket "$${bucket}" existiert bereits.`);
+                    return;
+                  }
+                  throw createError;
+                }
+              }
+              await sleep(1_000);
+            }
+          }
+          throw new Error(`S3-Endpoint $${process.env.S3_ENDPOINT} ist nicht erreichbar.`);
+        })().catch((error) => {
+          console.error('[storage] Initialisierung fehlgeschlagen:', error?.message ?? error);
+          process.exit(1);
+        });
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
+  # Einmalige Migrationen; API startet erst nach erfolgreichem Abschluss.
+  migrate:
+    image: nexus-api:prod
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: 'no'
+    security_opt:
+      - 'no-new-privileges:true'
+    env_file:
+      - path: ../.env.production
+        required: false
+    environment:
+      <<: *api-environment
+      MIGRATIONS_DIR: /app/drizzle
+    command: ['node', 'dist/migrate.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: nexus-api:prod
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop:
+      - 'ALL'
+    env_file:
+      - path: ../.env.production
+        required: false
+    environment:
+      <<: *api-environment
+    expose:
+      - '8080'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop:
+      - 'ALL'
+    cap_add:
+      - 'NET_BIND_SERVICE'
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      NEXUS_APP_DOMAIN: app.${NEXUS_DOMAIN}
+      NEXUS_RTC_DOMAIN: rtc.${NEXUS_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - ../apps/web/dist:/srv/web:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop:
+      - 'ALL'
+    command: ['--config', '/etc/livekit.yaml']
+    environment:
+      # Keys werden vom Image aus --keys/$LIVEKIT_KEYS gelesen.
+      LIVEKIT_KEYS: '${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}'
+      LIVEKIT_TURN_DOMAIN: turn.${NEXUS_DOMAIN}
+      # Explizite Node-IP (NAT/Cloud) optional; use_external_ip ermittelt sonst.
+      NODE_IP: ${NODE_IP:-}
+    ports:
+      - '7881:7881/tcp'
+      - '50000-50100:50000-50100/udp'
+      - '3478:3478/udp'
+      # TURN-Relay (konfigurierter Bereich aus livekit.prod.yaml).
+      - '50101-50200:50101-50200/udp'
+      # Optional TLS-TURN: - '5349:5349/tcp' (Zertifikate siehe docs/DEPLOYMENT.md)
+    volumes:
+      - ../services/livekit/livekit.prod.yaml:/etc/livekit.yaml:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:7880/ || exit 1']
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+
+configs:
+  seaweed_s3_config:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "nexus-prod",
+            "credentials": [
+              { "accessKey": "${S3_ACCESS_KEY}", "secretKey": "${S3_SECRET_KEY}" }
+            ],
+            "actions": ["Admin", "Read", "Write"]
+          }
+        ]
+      }
+
+volumes:
+  pgdata: {}
+  redisdata: {}
+  seaweeddata: {}
+  caddydata: {}
+  caddyconfig: {}

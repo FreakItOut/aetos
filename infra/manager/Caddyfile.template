@@ -1,0 +1,64 @@
+# Nexus Server Control Center — automatisch generierte Caddyfile.
+# Modus: __MODE__
+# Diese Datei wird bei "writeConfig" überschrieben.
+
+__GLOBAL__
+__SITE_ADDRESS__ {
+__TLS__	encode zstd gzip
+
+	header {
+__HSTS__		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' ws: wss: https:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+		-Server
+	}
+
+	# PWA-Manifest: korrekter MIME-Typ, sonst liefert Caddy text/plain.
+	header /manifest.webmanifest Content-Type "application/manifest+json"
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	handle /ws* {
+		reverse_proxy api:8080
+	}
+
+	handle /healthz* {
+		reverse_proxy api:8080
+	}
+
+	handle /readyz* {
+		reverse_proxy api:8080
+	}
+
+	# LiveKit-Signaling über denselben Host (LAN: kein rtc.-DNS nötig).
+	handle /rtc* {
+		reverse_proxy livekit:7880
+	}
+
+	# Same-origin presigned S3-URLs (Bucket nexus-files, Pfad bleibt erhalten).
+	handle /nexus-files/* {
+		reverse_proxy seaweedfs:8333
+	}
+
+	# Keine Sourcemaps/Manifeste ausliefern.
+	handle /package.json {
+		respond 404
+	}
+
+	@maps path *.map
+	handle @maps {
+		respond 404
+	}
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+__RTC_SITE__

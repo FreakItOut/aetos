@@ -1,0 +1,106 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nächtlicher Lauf (UTC). Bewusst kein PR-Trigger: der Lauf startet die
+    # komplette Docker-Infrastruktur und dauert deutlich länger als die CI.
+    - cron: '0 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  e2e:
+    name: Browser-E2E (Docker + Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: pnpm bereitstellen (Version aus packageManager)
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Node.js 22 bereitstellen
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Corepack aktivieren
+        run: corepack enable
+
+      - name: Abhängigkeiten installieren
+        run: pnpm install --frozen-lockfile
+
+      - name: Playwright-Browser installieren
+        run: pnpm exec playwright install --with-deps chromium
+
+      # LiveKit muss die IP des Runners bewerben, sonst sieht der Browser nur
+      # Container-/Hairpin-Kandidaten (ICE schlägt fehl). `pickLanIp` aus
+      # scripts/infra-rtc.mjs wählt die primäre Host-IPv4; `hostname -I` ist
+      # der Fallback, falls die Schnittstellen-Erkennung nichts findet.
+      - name: LiveKit-Node-IP ermitteln
+        run: |
+          set -euo pipefail
+          IP="$(node --input-type=module -e "import { pickLanIp } from './scripts/infra-rtc.mjs'; process.stdout.write(pickLanIp() ?? '');" 2>/dev/null || true)"
+          if [ -z "$IP" ]; then
+            IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+          fi
+          if [ -z "$IP" ]; then
+            echo "::error::Keine Host-IPv4 ermittelt; LIVEKIT_NODE_IP kann nicht gesetzt werden."
+            exit 1
+          fi
+          echo "LIVEKIT_NODE_IP=$IP" >> "$GITHUB_ENV"
+          echo "LiveKit Node-IP: $IP"
+
+      # Die Skripte sind idempotent; scripts/e2e.mjs ruft sie später erneut auf.
+      - name: Infrastruktur starten
+        run: |
+          set -euo pipefail
+          pnpm infra:up
+          pnpm infra:storage
+          pnpm infra:rtc
+          docker compose -f infra/docker-compose.yml --profile storage --profile rtc ps
+
+      - name: Browser-E2E-Tests
+        run: pnpm test:e2e
+
+      # scripts/e2e.mjs legt API-/Web-Logs unter /tmp/nexus-e2e-* ab. Vor dem
+      # Upload in den Workspace kopieren, damit der Artefakt-Pfad relativ bleibt.
+      - name: Server-Logs einsammeln
+        if: failure()
+        run: |
+          mkdir -p e2e-artifacts
+          shopt -s nullglob
+          for dir in /tmp/nexus-e2e-*; do
+            cp -R "$dir" e2e-artifacts/
+          done
+
+      - name: Playwright-Berichte und Logs hochladen
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+            e2e-artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Infrastruktur stoppen
+        if: always()
+        continue-on-error: true
+        run: docker compose -f infra/docker-compose.yml --profile storage --profile rtc down -v
