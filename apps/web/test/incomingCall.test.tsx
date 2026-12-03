@@ -132,12 +132,21 @@ function Harness(): ReactNode {
       <span data-testid="call-status">{callState.status}</span>
       <span data-testid="call-notice">{callState.notice ?? ''}</span>
       <span data-testid="outgoing">{callState.outgoingCall?.call.id ?? ''}</span>
+      <span data-testid="can-end-all">{callState.canEndCallForAll ? 'yes' : 'no'}</span>
+      {callState.canEndCallForAll ? (
+        <button type="button" data-testid="end-for-all" onClick={() => void callState.endCallForAll()}>
+          Für alle beenden
+        </button>
+      ) : null}
       <button
         type="button"
         data-testid="start-outgoing"
         onClick={() => void callState.startOutgoingCall(call().conversationId)}
       >
         Anrufen
+      </button>
+      <button type="button" data-testid="leave-call" onClick={() => void callState.endCall()}>
+        Verlassen
       </button>
       {callState.incomingCall !== null ? (
         <IncomingCallCard
@@ -159,6 +168,8 @@ function emit(message: WsServerMessage): void {
     mocks.state.listener?.(message);
   });
 }
+
+let activeSession: ReturnType<typeof makeSession>;
 
 beforeEach(() => {
   mocks.state.listener = null;
@@ -213,9 +224,11 @@ beforeEach(() => {
     },
   ];
   mocks.loadCallModules.mockResolvedValue({
-    CallSession: { connect: mocks.connect.mockResolvedValue(makeSession()) },
+    CallSession: { connect: mocks.connect },
     livekit: { RoomEvent: ROOM_EVENTS },
   });
+  activeSession = makeSession();
+  mocks.connect.mockReset().mockResolvedValue(activeSession);
 });
 
 afterEach(() => {
@@ -331,5 +344,111 @@ describe('Ausgehender Anruf', () => {
     expect(screen.getByTestId('call-notice').textContent).toContain('Anruf abgelehnt');
     expect(screen.getByTestId('outgoing').textContent).toBe('');
     expect(mocks.rtcToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('Verlassen: 1:1 vs. Gruppe', () => {
+  async function joinActiveCall(): Promise<void> {
+    render(<Harness />);
+    emit({ type: 'call.invite', call: call() });
+    fireEvent.click(screen.getByTestId('incoming-accept'));
+    await waitFor(() => expect(screen.getByTestId('call-status').textContent).toBe('active'));
+  }
+
+  function useGroupConversation(): void {
+    mocks.conversations = [
+      {
+        id: call().conversationId,
+        kind: 'group',
+        title: 'Team',
+        keyEpoch: 0,
+        createdAt: new Date().toISOString(),
+        members: [
+          { userId: 'me', displayName: 'Ich' },
+          { userId: '33333333-3333-4333-8333-333333333333', displayName: 'Alice' },
+        ],
+      },
+    ];
+  }
+
+  function addRemoteParticipant(): void {
+    const room = activeSession.room as { remoteParticipants: Map<string, unknown> };
+    room.remoteParticipants.set('alice:device-1', {});
+  }
+
+  it('1:1: Verlassen beendet den Anruf über die API', async () => {
+    await joinActiveCall();
+
+    fireEvent.click(screen.getByTestId('leave-call'));
+
+    await waitFor(() => expect(mocks.endCall).toHaveBeenCalledWith(call().id, 'ended'));
+    await waitFor(() => expect(screen.getByTestId('call-status').textContent).toBe('idle'));
+    expect(activeSession.disconnect).toHaveBeenCalled();
+  });
+
+  it('Gruppe mit verbleibendem Teilnehmer: nur lokal, kein API-end', async () => {
+    useGroupConversation();
+    await joinActiveCall();
+    addRemoteParticipant();
+
+    fireEvent.click(screen.getByTestId('leave-call'));
+
+    await waitFor(() => expect(screen.getByTestId('call-status').textContent).toBe('idle'));
+    expect(mocks.endCall).not.toHaveBeenCalled();
+    expect(activeSession.disconnect).toHaveBeenCalled();
+  });
+
+  it('Gruppe als letzter Teilnehmer: räumt den Call per API-end auf', async () => {
+    useGroupConversation();
+    await joinActiveCall();
+
+    fireEvent.click(screen.getByTestId('leave-call'));
+
+    await waitFor(() => expect(mocks.endCall).toHaveBeenCalledWith(call().id, 'ended'));
+    await waitFor(() => expect(screen.getByTestId('call-status').textContent).toBe('idle'));
+    expect(activeSession.disconnect).toHaveBeenCalled();
+  });
+
+  it('„Für alle beenden“: nur Gruppen-Initiator, ruft API-end', async () => {
+    useGroupConversation();
+    mocks.answerCall.mockResolvedValue(
+      call({ state: 'active', initiatorUserId: 'me', initiatorName: 'Ich' }),
+    );
+    await joinActiveCall();
+
+    expect(screen.getByTestId('can-end-all').textContent).toBe('yes');
+    fireEvent.click(screen.getByTestId('end-for-all'));
+
+    await waitFor(() => expect(mocks.endCall).toHaveBeenCalledWith(call().id, 'ended'));
+    await waitFor(() => expect(screen.getByTestId('call-status').textContent).toBe('idle'));
+    expect(mocks.endCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('„Für alle beenden“ ist für Nicht-Initiator in Gruppen unsichtbar', async () => {
+    useGroupConversation();
+    await joinActiveCall();
+    expect(screen.getByTestId('can-end-all').textContent).toBe('no');
+    expect(screen.queryByTestId('end-for-all')).toBeNull();
+  });
+
+  it('„Für alle beenden“ ist in 1:1-Anrufen unsichtbar', async () => {
+    mocks.answerCall.mockResolvedValue(
+      call({ state: 'active', initiatorUserId: 'me', initiatorName: 'Ich' }),
+    );
+    await joinActiveCall();
+    expect(screen.getByTestId('can-end-all').textContent).toBe('no');
+    expect(screen.queryByTestId('end-for-all')).toBeNull();
+  });
+
+  it('call.ended vom Server schließt den lokalen Call weiterhin', async () => {
+    await joinActiveCall();
+
+    emit({ type: 'call.ended', callId: call().id, reason: 'ended' });
+
+    await waitFor(() => expect(screen.getByTestId('call-status').textContent).toBe('idle'));
+    expect(activeSession.disconnect).toHaveBeenCalled();
+    // Server hat bereits beendet — kein zusätzliches API-end nötig.
+    expect(mocks.endCall).not.toHaveBeenCalled();
+    expect(screen.getByTestId('call-notice').textContent).toContain('Anruf beendet');
   });
 });

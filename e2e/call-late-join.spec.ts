@@ -103,12 +103,25 @@ test.describe('Late-Join + SFrame-Rekey', () => {
       // Kein Key-Change beim Late-Join → keine Decryption-Fehler erlaubt.
       expectNoDecryptionErrors(decryptionErrors, 'Decryption-Fehler im Late-Join-Call');
 
-      // „Verlassen" beendet den Gruppen-Call für alle (API /end → call.ended);
-      // Carols Ende muss auch bei Alice und Bob ankommen.
+      // Carol verlässt die Gruppe: nur ihr Gerät trennt sich, Alice + Bob
+      // bleiben verbunden; der Leave-Rekey muss für sie greifen.
       await carol.page.getByTestId('call-leave').click();
       await expect(carol.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
-      await expect(alice.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
+      await expectParticipantCount(alice.page, 2);
+      await expectParticipantCount(bob.page, 2);
+      await expectSFrame(alice.page);
+      await expectSFrame(bob.page);
+      await expect(alice.page.getByTestId('remote-screen')).toHaveCount(0, { timeout: 45_000 });
+
+      // Bob verlässt ebenfalls nur lokal: Alice bleibt als letzte Teilnehmerin.
+      await bob.page.getByTestId('call-leave').click();
       await expect(bob.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
+      await expectParticipantCount(alice.page, 1);
+      await expect(alice.page.getByTestId('call-overlay')).toBeVisible();
+
+      // Letzte Teilnehmerin verlässt → jetzt wird der Call serverseitig beendet.
+      await alice.page.getByTestId('call-leave').click();
+      await expect(alice.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
     } finally {
       await closeUsers(alice, bob, carol);
     }

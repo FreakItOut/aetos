@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.3.1] – 2026-12-04
+
+### Behoben
+
+- Ausgehender Anruf: Der Anrufer erhielt kein `call.updated(active)`/`call.ended`
+  und blieb auf „Klingelt …“. Der Initiator-Ausschluss gilt jetzt nur noch beim
+  Invite.
+- Gruppenanruf: „Verlassen“ beendet nicht mehr den gesamten Anruf. Der letzte
+  Teilnehmer räumt serverseitig auf; der Initiator kann „Für alle beenden“.
+- Presence-Integrationstest stabilisiert (längere Frist, gezieltes Wiederholen).
 ## [0.3.0 / 0.6.0] – 2026-12-03
 
 ### Hinzugefügt

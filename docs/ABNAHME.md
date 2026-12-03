@@ -525,3 +525,14 @@ Fern-Anrufe ueber PC/Laptop.
 - **CI-Fix:** Unique-Verletzung bei parallelen Geräte-Logins wird jetzt ueber die
   Cause-Kette erkannt (23505) und als Upsert behandelt; SDK-Backup-Test mit
   30-s-Timeout.
+### 10.13 Call-Fix und E2E-Abnahme (04.12.2026)
+
+- **Caller-Fix:** `call.updated`/`call.ended` schliessen das Initiator-Geraet nicht
+  mehr aus; der Anrufer wechselt nach dem Annehmen auf "Verbunden".
+- **Gruppen-Leave:** 1:1 beendet fuer beide; in Gruppen trennt "Verlassen" nur
+  lokal, der letzte Teilnehmer raeumt auf, der Initiator hat "Fuer alle beenden".
+- **E2E:** Playwright mit Desktop- und Mobile-Projekt; Suche, Entwuerfe, PWA,
+  Benachrichtigungen, Call-Panel und Legacy-Call-Specs gruen (12/12 bzw. 5/5).
+- **Client 0.3.1** gebaut/installiert, Web-Dist ausgerollt; 333 Web-Tests gruen.
+- **CI:** Quality gruen (SDK-Timeout, Geraete-Race behoben); Integration nach
+  Presence-Stabilisierung erneut geprueft.

@@ -105,6 +105,9 @@ export interface UseCallResult {
   ringtoneMuted: boolean;
   /** Ausgehender Anruf, der auf Annahme wartet (Status `ringing`). */
   outgoingCall: OutgoingCallState | null;
+  /** Initiator in einer Gruppe: „Für alle beenden" anbieten. */
+  canEndCallForAll: boolean;
+  endCallForAll(): Promise<void>;
   startCall(conversationId: string): Promise<void>;
   /** Neuer Anruf: erst `invite`, Medienstart folgt bei `call.updated`/active. */
   startOutgoingCall(conversationId: string): Promise<void>;
@@ -255,6 +258,7 @@ export function useCall(): UseCallResult {
   const [incomingRemainingMs, setIncomingRemainingMs] = useState(0);
   const [ringtoneMuted, setRingtoneMuted] = useState(false);
   const [outgoingCall, setOutgoingCall] = useState<OutgoingCallState | null>(null);
+  const [activeCall, setActiveCall] = useState<CallSummary | null>(null);
 
   const statusRef = useRef<CallStatus>('idle');
   statusRef.current = status;
@@ -262,12 +266,16 @@ export function useCall(): UseCallResult {
   incomingRef.current = incomingCall;
   const outgoingRef = useRef<OutgoingCallState | null>(null);
   outgoingRef.current = outgoingCall;
+  const activeCallRef = useRef<CallSummary | null>(null);
+  activeCallRef.current = activeCall;
   const ringtoneMutedRef = useRef(false);
   ringtoneMutedRef.current = ringtoneMuted;
   /** Signalisierter Call, dessen Medien wir gerade verbunden haben. */
   const activeCallIdRef = useRef<string | null>(null);
   const conversationsRef = useRef<ConversationSummary[]>(conversations);
   conversationsRef.current = conversations;
+  const conversationIdRef = useRef<string | null>(null);
+  conversationIdRef.current = conversationId;
   const chatRef = useRef(chat);
   chatRef.current = chat;
   /** Aktueller WS-/SW-Handler (stabile Subscription, frische Closure). */
@@ -387,8 +395,10 @@ export function useCall(): UseCallResult {
       ringtone.stop();
       incomingRef.current = null;
       outgoingRef.current = null;
+      activeCallRef.current = null;
       setIncomingCall(null);
       setOutgoingCall(null);
+      setActiveCall(null);
       setIncomingRemainingMs(0);
       setStatus(next);
       setError(message);
@@ -1144,15 +1154,22 @@ export function useCall(): UseCallResult {
           if (open !== null) {
             activeCallIdRef.current = open.id;
             setConversationId(nextConversationId);
+            let joinedCall: CallSummary = open;
             if (open.state === 'ringing' && hasCallApi('answerCall')) {
               try {
-                await apiClient.answerCall(open.id);
+                joinedCall = await apiClient.answerCall(open.id);
               } catch {
                 // Läuft bereits aktiv (Race) → direkter Beitritt.
               }
             }
+            activeCallRef.current = joinedCall;
+            setActiveCall(joinedCall);
             await startCall(nextConversationId);
-            if ((statusRef.current as CallStatus) === 'error') activeCallIdRef.current = null;
+            if ((statusRef.current as CallStatus) === 'error') {
+              activeCallIdRef.current = null;
+              activeCallRef.current = null;
+              setActiveCall(null);
+            }
             return;
           }
           setConversationId(null);
@@ -1196,16 +1213,24 @@ export function useCall(): UseCallResult {
     setError(null);
     setNotice(null);
     try {
-      await apiClient.answerCall(call.id);
+      const answered = await apiClient.answerCall(call.id);
       activeCallIdRef.current = call.id;
+      activeCallRef.current = answered;
+      setActiveCall(answered);
       const select = chatRef.current.selectConversation;
       if (typeof select === 'function') {
         select.call(chatRef.current, call.conversationId);
       }
       await startCall(call.conversationId);
-      if (statusRef.current === 'error') activeCallIdRef.current = null;
+      if ((statusRef.current as CallStatus) === 'error') {
+        activeCallIdRef.current = null;
+        activeCallRef.current = null;
+        setActiveCall(null);
+      }
     } catch (cause) {
       activeCallIdRef.current = null;
+      activeCallRef.current = null;
+      setActiveCall(null);
       setNotice(callFailureMessage(cause, 'Anruf konnte nicht angenommen werden.'));
     }
   }, [declineIncomingCall, dismissIncomingCall, startCall]);
@@ -1288,14 +1313,30 @@ export function useCall(): UseCallResult {
     const outgoing = outgoingRef.current;
     const activeId = activeCallIdRef.current;
     const session = sessionRef.current;
+
+    // Gruppe: „Verlassen" trennt nur dieses Gerät (kein API-`end`), damit die
+    // übrigen Teilnehmer im Call bleiben und die Leave-Key-Rotation greift.
+    // 1:1 beendet den Anruf weiterhin für beide Seiten.
+    const activeConversationId = conversationIdRef.current;
+    const conversation =
+      conversationsRef.current.find((item) => item.id === activeConversationId) ??
+      callConversationRef.current;
+    const isGroupCall = conversation?.kind === 'group';
+    // Letzter Gruppen-Teilnehmer? Dann serverseitig aufräumen (sonst bleibt der
+    // Call `active` und blockiert neue Anrufe). Bei verbleibenden Remotes nur
+    // lokal trennen — die Key-Rotation läuft dort weiter.
+    const remoteCount = session?.room.remoteParticipants.size ?? 0;
+    const endActiveForAll = activeId !== null && (!isGroupCall || remoteCount === 0);
+
     resetCallState('idle', null);
     setConversationId(null);
 
     // Signalisierung best-effort beenden (UI ist bereits geschlossen).
     if (hasCallApi('endCall')) {
       if (outgoing !== null) {
+        // Ausgehendes Klingeln abbrechen — auch in Gruppen, damit es aufhört.
         void apiClient.endCall(outgoing.call.id, 'cancelled').catch(() => undefined);
-      } else if (activeId !== null) {
+      } else if (activeId !== null && endActiveForAll) {
         void apiClient.endCall(activeId, 'ended').catch(() => undefined);
       }
     }
@@ -1309,6 +1350,34 @@ export function useCall(): UseCallResult {
     }
     endingRef.current = false;
   }, [resetCallState]);
+
+  /** Gruppe: Initiator kann den Call für alle beenden (API-`end`). */
+  const endCallForAll = useCallback(async (): Promise<void> => {
+    const call = activeCallRef.current;
+    if (call === null) return;
+    // Server-Ende nicht doppelt auslösen, wenn parallel `call.ended` eintrifft.
+    if (activeCallIdRef.current === call.id) activeCallIdRef.current = null;
+    if (hasCallApi('endCall')) {
+      try {
+        await apiClient.endCall(call.id, 'ended');
+      } catch {
+        // Lokal trotzdem verlassen; Server-Sweep/Ende räumt ggf. nach.
+      }
+    }
+    await endCall();
+  }, [endCall]);
+
+  const activeConversation =
+    conversationId === null
+      ? null
+      : (conversations.find((item) => item.id === conversationId) ??
+        callConversationRef.current);
+  const canEndCallForAll =
+    status === 'active' &&
+    activeConversation?.kind === 'group' &&
+    activeCall !== null &&
+    ownerUserId !== null &&
+    activeCall.initiatorUserId === ownerUserId;
 
   // ── WS-/Push-Signalisierung ────────────────────────────────────────────
 
@@ -1326,6 +1395,8 @@ export function useCall(): UseCallResult {
             outgoingRef.current = null;
             setOutgoingCall(null);
             activeCallIdRef.current = call.id;
+            activeCallRef.current = call;
+            setActiveCall(call);
             statusRef.current = 'idle';
             setStatus('idle');
             setConversationId(call.conversationId);
@@ -1679,6 +1750,8 @@ export function useCall(): UseCallResult {
     incomingRemainingMs,
     ringtoneMuted,
     outgoingCall,
+    canEndCallForAll,
+    endCallForAll,
     startCall,
     startOutgoingCall,
     acceptIncomingCall,

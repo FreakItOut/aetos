@@ -460,6 +460,18 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           </Button>
         </div>
 
+        {call.canEndCallForAll ? (
+          <Button
+            data-testid="call-end-all"
+            variant="subtle"
+            className="w-full px-2 py-1.5 text-xs text-rose-200 hover:bg-rose-500/10"
+            title="Beendet den Anruf für alle Teilnehmer (nur Initiator)"
+            onClick={() => void call.endCallForAll()}
+          >
+            Für alle beenden
+          </Button>
+        ) : null}
+
         <Button
           data-testid="call-leave"
           variant="danger"

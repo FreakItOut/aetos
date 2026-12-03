@@ -77,6 +77,30 @@ describe('CallOverlay ist kein Modal', () => {
   });
 });
 
+describe('CallOverlay „Für alle beenden"', () => {
+  it('zeigt den dezenten Button nur mit canEndCallForAll und ruft endCallForAll', () => {
+    const endCallForAll = vi.fn();
+    render(
+      <CallOverlay
+        call={makeCall({ canEndCallForAll: true, endCallForAll })}
+        title="Team"
+      />,
+    );
+
+    const button = screen.getByTestId('call-end-all');
+    expect(button.textContent).toContain('Für alle beenden');
+    expect(button.getAttribute('title')).toContain('alle Teilnehmer');
+    fireEvent.click(button);
+    expect(endCallForAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('ohne canEndCallForAll (Nicht-Initiator/1:1) kein Button', () => {
+    render(<CallOverlay call={makeCall({ canEndCallForAll: false })} title="Team" />);
+    expect(screen.queryByTestId('call-end-all')).toBeNull();
+    expect(screen.getByTestId('call-leave')).toBeTruthy();
+  });
+});
+
 describe('CallOverlay Remote-Screen-Video', () => {
   it('rendert remote-screen und attached/detached den Track', () => {
     const { track, attach, detach } = videoTrack();

@@ -1,12 +1,21 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { closeUsers, createDm, openDm, registerUser, startCallAndAccept } from './helpers';
+import {
+  closeUsers,
+  createDm,
+  createGroup,
+  joinActiveCall,
+  openConversation,
+  openDm,
+  registerUser,
+  startCallAndAccept,
+} from './helpers';
 
-async function waitForActiveCall(page: Page): Promise<void> {
+async function waitForActiveCall(page: Page, participants = 2): Promise<void> {
   const overlay = page.getByTestId('call-overlay');
   await expect(overlay).toBeVisible({ timeout: 45_000 });
   await expect(overlay.getByText(/Verbunden · /)).toBeVisible({ timeout: 45_000 });
-  await expect(page.getByTestId('participant')).toHaveCount(2, { timeout: 45_000 });
+  await expect(page.getByTestId('participant')).toHaveCount(participants, { timeout: 45_000 });
 }
 
 test.describe('Call-Panel (nicht-modal)', () => {
@@ -25,6 +34,10 @@ test.describe('Call-Panel (nicht-modal)', () => {
       await startCallAndAccept(alice, bob);
       await waitForActiveCall(alice.page);
       await waitForActiveCall(bob.page);
+
+      // 1:1: kein "Für alle beenden" (nur Gruppe + Initiator).
+      await expect(alice.page.getByTestId('call-end-all')).toHaveCount(0);
+      await expect(bob.page.getByTestId('call-end-all')).toHaveCount(0);
 
       const page = alice.page;
       const overlay = page.getByTestId('call-overlay');
@@ -87,6 +100,47 @@ test.describe('Call-Panel (nicht-modal)', () => {
       await expect(bob.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
     } finally {
       await closeUsers(alice, bob);
+    }
+  });
+
+  test('Gruppe: „Für alle beenden“ nur für den Initiator sichtbar', async ({ browser }) => {
+    test.setTimeout(300_000);
+
+    const alice = await registerUser(browser, 'alice');
+    const bob = await registerUser(browser, 'bob');
+    const carol = await registerUser(browser, 'carol');
+
+    try {
+      const title = `E2E Call-Panel ${randomBytes(4).toString('hex')}`;
+      await createGroup(alice, [alice, bob, carol], title);
+      await openConversation(bob.page, title);
+      await openConversation(carol.page, title);
+
+      await startCallAndAccept(alice, bob);
+      await waitForActiveCall(alice.page);
+      await waitForActiveCall(bob.page);
+
+      // Carols Klingel-Karte schließt mit dem ersten answer; sie tritt dem
+      // aktiven Gruppen-Call danach bei.
+      await expect(carol.page.getByTestId('incoming-call')).toHaveCount(0, { timeout: 45_000 });
+      await joinActiveCall(carol);
+      for (const user of [alice, bob, carol]) {
+        await waitForActiveCall(user.page, 3);
+      }
+
+      // Nur der Initiator einer Gruppe sieht „Für alle beenden“.
+      await expect(alice.page.getByTestId('call-end-all')).toBeVisible();
+      await expect(alice.page.getByTestId('call-end-all')).toContainText('Für alle beenden');
+      await expect(bob.page.getByTestId('call-end-all')).toHaveCount(0);
+      await expect(carol.page.getByTestId('call-end-all')).toHaveCount(0);
+
+      // Gruppenweites Ende erreicht alle Teilnehmer.
+      await alice.page.getByTestId('call-end-all').click();
+      for (const user of [alice, bob, carol]) {
+        await expect(user.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
+      }
+    } finally {
+      await closeUsers(alice, bob, carol);
     }
   });
 });
