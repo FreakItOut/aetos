@@ -154,3 +154,41 @@ Get-FileHash .\Nexus-Client-0.2.0-Setup.exe -Algorithm SHA256
 | Handy-Anruf scheitert | Handy nicht im WLAN, oder Tailnet-ACL blockt 51000–51100/50101–50200 |
 | Neues Gerät sieht alten Verlauf nicht | E2EE: Backup auf altem Gerät erstellen und auf neuem einspielen |
 | `Passphrase falsch` und kein Zugang | Auf dem Unlock-Screen „Lokale E2EE-Daten zurücksetzen“ (Verlauf bleibt nur als Ciphertext) |
+
+## 11. Restore-Drill
+
+Task `Nexus Native Restore Drill` läuft monatlich am 1. um 05:00 und arbeitet nur
+in Quartalsmonaten (Jan/Apr/Jul/Okt). Er prüft das neueste Off-site-Backup:
+
+1. SHA256 gegen `.sha256`,
+2. Entschlüsselung mit `offsite-passphrase.txt`,
+3. Archivstruktur (`config.tar.gz`, `db.dump`, `manifest.json`),
+4. `pg_restore --list` auf dem Dump (nur Inhaltsverzeichnis, kein Schreiben in die DB).
+
+Manuell: `powershell -File C:\ProgramData\Nexus\restore-drill.ps1 -Force`.
+Log: `restore-drill.log`; Fehler lösen einen Alarm aus.
+
+## 12. Neustart-Test (nach Windows-Update oder Stromausfall)
+
+Der wichtigste ungetestete Pfad ist ein echter Reboot. Ablauf:
+
+1. Vorher: `readyz` = 200 notieren, Manager geschlossen.
+2. Neu starten und **nicht** manuell eingreifen.
+3. Nach der Anmeldung bis zu 5 Minuten warten (Autostart wartet auf Tailscale).
+4. Prüfen:
+   ```powershell
+   & 'C:\Program Files\Tailscale\tailscale.exe' status
+   curl.exe -sk -o NUL -w "%{http_code}" https://chat.example.com:8443/readyz
+   Get-ScheduledTaskInfo -TaskName 'Nexus Native Watchdog'
+   Get-Content C:\ProgramData\Nexus\watchdog.log -Tail 3
+   ```
+5. Erwartet: Tailscale `Running`, `readyz` 200, Watchdog `NextRunTime` gefüllt,
+   kein `Nexus-Server-Status.txt` auf dem Desktop.
+6. Wenn nicht: `tailscale up` ausführen, Autostart-Task starten, Log prüfen.
+
+## 13. Alarmierung
+
+`alert.json` ist aktiv mit einem ntfy-Topic. Das Topic ist ein Geheimnis
+(Bearer-Capability) und steht nur lokal in der Config, nicht im Repository.
+Handy: ntfy-App installieren und `https://ntfy.sh/<topic>` abonnieren.
+Test: `powershell -File C:\ProgramData\Nexus\alert.ps1 -Title Test -Message Hallo -Level info`.
