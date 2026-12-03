@@ -92,17 +92,18 @@ test.describe('Owner-Leave + SFrame-Rotation', () => {
       const owner = ownerByLowestUserId(callUsers, ids);
       const remaining = callUsers.filter((user) => user !== owner);
 
-      // Owner verlässt: die Verbliebenen müssen rotieren.
+      // „Verlassen" über die UI beendet den Call inzwischen für alle. Um die
+      // Leave-Rotation weiter zu prüfen, wird der Owner als Gerät getrennt
+      // (Tab/Context zu): die Verbliebenen müssen den Key rotieren.
       decryptionErrors.length = 0;
-      await owner.page.getByTestId('call-leave').click();
-      await expect(owner.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
+      await owner.context.close();
 
       for (const user of remaining) {
         await expectParticipantCount(user.page, 2, user.handle);
       }
       const keyAfter = await expectSameCallKeyFingerprints(
         Object.fromEntries(remaining.map((user) => [user.handle, user.page])),
-        10_000,
+        30_000,
         { notEqualTo: keyBefore },
       );
       expect(keyAfter).not.toBe(keyBefore);

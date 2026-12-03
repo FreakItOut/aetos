@@ -80,10 +80,10 @@ test.describe('Call-Panel (nicht-modal)', () => {
         await expect(page.getByTestId('call-collapse')).toBeHidden();
       }
 
-      // Aufräumen: beide verlassen den Call.
+      // Aufräumen: In einer 1:1-DM beendet „Verlassen“ den Call für beide;
+      // das Ende kommt über `call.ended` beim verbleibenden Gerät an.
       await alice.page.getByTestId('call-leave').click();
       await expect(alice.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
-      await bob.page.getByTestId('call-leave').click();
       await expect(bob.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
     } finally {
       await closeUsers(alice, bob);

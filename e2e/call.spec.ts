@@ -119,18 +119,15 @@ test.describe('Sprachcall + Screen-Share', () => {
       // Im nicht-rotierenden Call darf es keine Decryption-Fehler geben.
       expectNoDecryptionErrors(decryptionErrors, 'Decryption-Fehler im 2-Nutzer-Call');
 
-      // Alice verlässt: Bobs Teilnehmerzahl sinkt.
+      // „Verlassen" beendet den 1:1-Call für beide Seiten (API /end →
+      // call.ended). Das Ende muss auch beim verbleibenden Gerät ankommen.
       await alice.page.getByTestId('call-leave').click();
       await expect(alice.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
-      await expect(bob.page.getByTestId('participant')).toHaveCount(1, { timeout: 45_000 });
+      await expect(bob.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
 
-      // Auch nach dem Verlassen bleibt die sichtbare Nachrichtenzahl konstant.
+      // Auch nach dem Beenden bleibt die sichtbare Nachrichtenzahl konstant.
       await alice.page.waitForTimeout(1_500);
       expect(await visibleMessageCount(alice.page)).toBe(messagesBeforeCall);
-
-      // Bob verlässt ebenfalls.
-      await bob.page.getByTestId('call-leave').click();
-      await expect(bob.page.getByTestId('call-overlay')).toHaveCount(0, { timeout: 30_000 });
       await bob.page.waitForTimeout(1_500);
       expect(await visibleMessageCount(bob.page)).toBe(messagesBeforeCall);
     } finally {

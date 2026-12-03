@@ -33,7 +33,6 @@ async function installNotificationProbe(page: Page): Promise<void> {
         return Promise.resolve(Notification.permission);
       },
     });
-    void original;
   });
 }
 
@@ -68,9 +67,7 @@ test.describe('Benachrichtigungs-Einstellungen', () => {
     try {
       // Probe vor dem Reload installieren: sie läuft vor den App-Skripten.
       await installNotificationProbe(alice.page);
-      await alice.page.evaluate(() =>
-        localStorage.setItem('e2e.notify.permission', 'default'),
-      );
+      await alice.page.evaluate(() => localStorage.setItem('e2e.notify.permission', 'default'));
       await alice.page.reload();
       await unlockIfNeeded(alice.page, alice.passphrase);
       await openSettings(alice.page);
@@ -85,9 +82,7 @@ test.describe('Benachrichtigungs-Einstellungen', () => {
 
       // Die Berechtigung wird erst auf Klick angefragt.
       await alice.page.getByTestId('notifications-enable').click();
-      await expect
-        .poll(() => notificationRequestCount(alice.page), { timeout: 10_000 })
-        .toBe(1);
+      await expect.poll(() => notificationRequestCount(alice.page), { timeout: 10_000 }).toBe(1);
       await expect(status).toHaveAttribute('data-permission', 'default');
       await expect(alice.page.getByTestId('notifications-enable')).toBeVisible();
 
