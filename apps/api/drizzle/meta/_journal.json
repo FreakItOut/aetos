@@ -50,6 +50,20 @@
       "when": 1795798424863,
       "tag": "0006_chilly_pixie",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796336730848,
+      "tag": "0007_thick_ares",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796336862081,
+      "tag": "0008_pale_dragon_lord",
+      "breakpoints": true
     }
   ]
 }

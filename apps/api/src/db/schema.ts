@@ -369,6 +369,68 @@ export const messageAttachments = pgTable(
   ],
 );
 
+// ────────────────────────────────────────────────────────────────────────
+// Anrufe & Web-Push (Klingel-Signalisierung)
+// ────────────────────────────────────────────────────────────────────────
+
+export const calls = pgTable(
+  'calls',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    initiatorUserId: uuid('initiator_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Gerät, das den Anruf gestartet hat (vom Push/WS-Echo ausgenommen). */
+    initiatorDeviceId: uuid('initiator_device_id').references(() => devices.id, {
+      onDelete: 'set null',
+    }),
+    state: text('state').notNull().default('ringing'), // ringing | active | ended | missed | declined
+    startedAt: tstz('started_at').notNull().defaultNow(),
+    answeredAt: tstz('answered_at'),
+    endedAt: tstz('ended_at'),
+    endedByUserId: uuid('ended_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    endReason: text('end_reason'),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('calls_conversation_state_idx').on(table.conversationId, table.state),
+    index('calls_initiator_idx').on(table.initiatorUserId, table.startedAt),
+    index('calls_started_idx').on(table.startedAt),
+    // Pro Konversation höchstens ein offener Anruf — auch bei parallelen Invites.
+    uniqueIndex('calls_one_open_per_conversation')
+      .on(table.conversationId)
+      .where(sql`${table.state} IN ('ringing', 'active')`),
+  ],
+);
+
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    deviceId: uuid('device_id').references(() => devices.id, { onDelete: 'set null' }),
+    /** Push-Endpoint des Browser-/OS-Push-Dienstes (eindeutig). */
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    userAgent: text('user_agent'),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+    lastUsedAt: tstz('last_used_at'),
+    failureCount: integer('failure_count').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('push_subscriptions_endpoint_key').on(table.endpoint),
+    index('push_subscriptions_user_idx').on(table.userId),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type AppSettingRow = typeof appSettings.$inferSelect;
 export type DeviceRow = typeof devices.$inferSelect;
@@ -378,3 +440,5 @@ export type DeviceKeyRow = typeof deviceKeys.$inferSelect;
 export type ConversationRow = typeof conversations.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type AttachmentRow = typeof attachments.$inferSelect;
+export type CallRow = typeof calls.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

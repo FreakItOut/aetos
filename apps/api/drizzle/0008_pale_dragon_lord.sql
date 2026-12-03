@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "calls_one_open_per_conversation" ON "calls" USING btree ("conversation_id") WHERE "calls"."state" IN ('ringing', 'active');

@@ -24,6 +24,7 @@ export const ErrorCodes = {
   ACCOUNT_DISABLED: 'account_disabled',
   REGISTRATION_CLOSED: 'registration_closed',
   MANAGER_UNAUTHORIZED: 'manager_unauthorized',
+  SERVICE_UNAVAILABLE: 'service_unavailable',
   INTERNAL: 'internal',
 } as const;
 

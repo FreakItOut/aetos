@@ -354,6 +354,29 @@ export async function registerWsGateway(
         }
         return;
       }
+      case 'call': {
+        for (const connection of registry.all()) {
+          if (!event.userIds.includes(connection.userId)) continue;
+          if (event.excludeDeviceId && connection.deviceId === event.excludeDeviceId) continue;
+          send(connection, {
+            type: event.variant === 'invite' ? 'call.invite' : 'call.updated',
+            call: event.call,
+          });
+        }
+        return;
+      }
+      case 'call-ended': {
+        for (const connection of registry.all()) {
+          if (!event.userIds.includes(connection.userId)) continue;
+          if (event.excludeDeviceId && connection.deviceId === event.excludeDeviceId) continue;
+          send(connection, {
+            type: 'call.ended',
+            callId: event.callId,
+            reason: event.reason,
+          });
+        }
+        return;
+      }
     }
   }
 

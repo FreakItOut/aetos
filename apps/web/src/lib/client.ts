@@ -1,5 +1,11 @@
-import { ApiClient } from '@nexus/sdk';
-import type { DevicePlatform } from '@nexus/protocol';
+import { ApiClient, ApiError } from '@nexus/sdk';
+import type { CallSummary, DevicePlatform } from '@nexus/protocol';
+import {
+  callResponseSchema,
+  callsResponseSchema,
+  pushPublicKeyResponseSchema,
+  pushSubscribeResponseSchema,
+} from '@nexus/protocol';
 import { getOrCreateInstallId } from './install';
 import { getServerUrl, SERVER_CHANGED_EVENT } from './server-url';
 
@@ -80,13 +86,238 @@ export function apiClientOptions(): ApiClientOptionsArg & { deviceInstallId: str
   };
 }
 
+// ── Anrufe + Web Push (REST) ─────────────────────────────────────────────
+//
+// Die Methoden leben bewusst hier (nicht im SDK): Der SDK-Client gibt seinen
+// In-Memory-Access-Token nicht heraus. Für die neuen, typisierten Endpunkte
+// holen wir den Token einmalig über den bestehenden Refresh-Cookie-Flow
+// (`apiClient.refresh()`) und cachen ihn bis kurz vor Ablauf. 401 → genau ein
+// Refresh + Retry, wie im SDK. Fehler werden als `ApiError` weitergereicht.
+
+export interface PushSubscriptionInput {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  userAgent?: string | undefined;
+}
+
+/** Typisierte Zusatz-API für Klingel-Signalisierung und Web Push. */
+export interface CallsApi {
+  inviteCall(conversationId: string): Promise<CallSummary>;
+  answerCall(callId: string): Promise<CallSummary>;
+  /** Die API akzeptiert (noch) keinen Grund; „Besetzt" nutzt denselben Aufruf. */
+  declineCall(callId: string): Promise<CallSummary>;
+  endCall(callId: string, reason?: string): Promise<CallSummary>;
+  callHistory(options?: { limit?: number; before?: string }): Promise<CallSummary[]>;
+  pushPublicKey(): Promise<string>;
+  subscribePush(subscription: PushSubscriptionInput): Promise<void>;
+  unsubscribePush(endpoint: string): Promise<void>;
+}
+
+interface ResponseParser<T> {
+  safeParse(value: unknown): { success: true; data: T } | { success: false; error?: unknown };
+}
+
+let callTokenCache: { token: string; expiresAt: number } | null = null;
+
+/** Nur für Tests/Serverwechsel: Token-Cache der Zusatz-API verwerfen. */
+export function resetCallApiTokenCache(): void {
+  callTokenCache = null;
+}
+
+async function refreshCallToken(client: ApiClient): Promise<string> {
+  const bundle = await client.refresh();
+  callTokenCache = {
+    token: bundle.accessToken.token,
+    expiresAt: Date.parse(bundle.accessToken.expiresAt),
+  };
+  return bundle.accessToken.token;
+}
+
+async function callAccessToken(client: ApiClient): Promise<string> {
+  if (callTokenCache !== null && Date.now() < callTokenCache.expiresAt - 30_000) {
+    return callTokenCache.token;
+  }
+  return refreshCallToken(client);
+}
+
+async function toCallApiError(response: Response): Promise<ApiError> {
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // kein JSON-Body
+  }
+  if (typeof body === 'object' && body !== null) {
+    const error = (body as { error?: unknown }).error;
+    if (typeof error === 'object' && error !== null) {
+      const { code, message, details, requestId } = error as {
+        code?: unknown;
+        message?: unknown;
+        details?: unknown;
+        requestId?: unknown;
+      };
+      if (typeof code === 'string' && typeof message === 'string') {
+        return new ApiError(
+          response.status,
+          code,
+          message,
+          details,
+          typeof requestId === 'string' ? requestId : undefined,
+        );
+      }
+    }
+  }
+  return new ApiError(
+    response.status,
+    'internal_error',
+    `Unerwarteter HTTP-Status ${response.status}.`,
+  );
+}
+
+async function requestCallApi<T>(
+  client: ApiClient,
+  schema: ResponseParser<T>,
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+  retried = false,
+): Promise<T> {
+  let token: string;
+  try {
+    token = await callAccessToken(client);
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause;
+    throw new ApiError(401, 'unauthorized', 'Keine gültige Session.');
+  }
+
+  const { method = 'GET', body } = init;
+  const headers: Record<string, string> = {
+    accept: 'application/json',
+    authorization: `Bearer ${token}`,
+  };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+
+  let response: Response;
+  try {
+    response = await globalThis.fetch(`${client.baseUrl}${path}`, {
+      method,
+      headers,
+      credentials: 'include',
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (cause) {
+    throw new ApiError(0, 'network_error', 'Server nicht erreichbar.', {
+      cause: cause instanceof Error ? cause.message : String(cause),
+    });
+  }
+
+  if (response.status === 401 && !retried) {
+    callTokenCache = null;
+    try {
+      await refreshCallToken(client);
+    } catch {
+      throw await toCallApiError(response);
+    }
+    return requestCallApi(client, schema, path, init, true);
+  }
+
+  if (!response.ok) throw await toCallApiError(response);
+
+  let json: unknown = undefined;
+  if (response.status !== 204) {
+    try {
+      json = await response.json();
+    } catch (cause) {
+      throw new ApiError(500, 'internal_error', 'Antwort ist kein gültiges JSON.', {
+        cause: cause instanceof Error ? cause.message : String(cause),
+      });
+    }
+  }
+
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    throw new ApiError(500, 'internal_error', 'Unerwartete Antwortstruktur.');
+  }
+  return parsed.data;
+}
+
+function callsApiFor(client: ApiClient): CallsApi {
+  const conversationPath = (conversationId: string): string =>
+    `/conversations/${encodeURIComponent(conversationId)}/calls/invite`;
+  const callPath = (callId: string, action: string): string =>
+    `/calls/${encodeURIComponent(callId)}/${action}`;
+
+  return {
+    async inviteCall(conversationId) {
+      const response = await requestCallApi(client, callResponseSchema, conversationPath(conversationId), {
+        method: 'POST',
+      });
+      return response.call;
+    },
+    async answerCall(callId) {
+      const response = await requestCallApi(client, callResponseSchema, callPath(callId, 'answer'), {
+        method: 'POST',
+      });
+      return response.call;
+    },
+    async declineCall(callId) {
+      const response = await requestCallApi(client, callResponseSchema, callPath(callId, 'decline'), {
+        method: 'POST',
+      });
+      return response.call;
+    },
+    async endCall(callId, reason) {
+      const response = await requestCallApi(client, callResponseSchema, callPath(callId, 'end'), {
+        method: 'POST',
+        body: reason !== undefined && reason.trim() !== '' ? { reason: reason.trim() } : {},
+      });
+      return response.call;
+    },
+    async callHistory(options = {}) {
+      const params = new URLSearchParams();
+      if (options.limit !== undefined) params.set('limit', String(options.limit));
+      if (options.before !== undefined) params.set('before', options.before);
+      const query = params.toString();
+      const response = await requestCallApi(
+        client,
+        callsResponseSchema,
+        `/calls${query !== '' ? `?${query}` : ''}`,
+      );
+      return response.calls;
+    },
+    async pushPublicKey() {
+      const response = await requestCallApi(client, pushPublicKeyResponseSchema, '/push/public-key');
+      return response.publicKey;
+    },
+    async subscribePush(subscription) {
+      await requestCallApi(client, pushSubscribeResponseSchema, '/push/subscribe', {
+        method: 'POST',
+        body: {
+          endpoint: subscription.endpoint,
+          keys: subscription.keys,
+          ...(subscription.userAgent !== undefined ? { userAgent: subscription.userAgent } : {}),
+        },
+      });
+    },
+    async unsubscribePush(endpoint) {
+      await requestCallApi(client, pushSubscribeResponseSchema, '/push/subscribe', {
+        method: 'DELETE',
+        body: { endpoint },
+      });
+    },
+  };
+}
+
+/** Gemeinsamer Client inklusive Anruf-/Push-Methoden. */
+export type NexusApiClient = ApiClient & CallsApi;
+
 /**
  * Erzeugt den gemeinsamen Client. Injizierbarer Konstruktor für Tests.
  */
 export function createApiClient(
   ApiClientCtor: typeof ApiClient = ApiClient,
-): ApiClient {
-  return new ApiClientCtor(apiClientOptions());
+): NexusApiClient {
+  const client = new ApiClientCtor(apiClientOptions());
+  return Object.assign(client, callsApiFor(client));
 }
 
 /**
@@ -98,10 +329,11 @@ export function createApiClient(
  * Importeure sehen die neue Instanz). Der In-Memory-Token gehört zum alten
  * Server, daher lädt die UI nach dem Wechsel bewusst neu.
  */
-export let apiClient = createApiClient();
+export let apiClient: NexusApiClient = createApiClient();
 
 /** Erzeugt den gemeinsamen Client neu (z. B. nach Serverwechsel). */
-export function reinitializeApiClient(): ApiClient {
+export function reinitializeApiClient(): NexusApiClient {
+  resetCallApiTokenCache();
   apiClient = createApiClient();
   return apiClient;
 }

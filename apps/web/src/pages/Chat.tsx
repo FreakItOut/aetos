@@ -20,6 +20,8 @@ import { TypingIndicator } from '../chat/TypingIndicator';
 import { conversationTitle } from '../chat/conversationSort';
 import { canStartCall } from '../call/callState';
 import { CallLoadingNotice, CallOverlayBoundary } from '../call/CallOverlayBoundary';
+import { IncomingCallCard } from '../call/IncomingCallCard';
+import { CallHistoryPanel } from '../call/CallHistoryPanel';
 import { useCall } from '../call/useCall';
 import { useMessageNotifications } from '../notifications/useMessageNotifications';
 import { useCallNotifications } from '../notifications/useCallNotifications';
@@ -76,6 +78,8 @@ function ChatShell(): ReactNode {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
+  /** Globale Anrufhistorie (Sidebar-Button). */
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const navigate = useNavigate();
   const conversation = conv.conversation;
@@ -108,10 +112,22 @@ function ChatShell(): ReactNode {
     call.conversationId === conversationId
       ? call.status === 'active'
         ? `Im Gespräch · ${call.durationLabel}`
-        : call.status === 'connecting'
-          ? 'Verbinde …'
-          : null
+        : call.status === 'ringing'
+          ? 'Klingelt …'
+          : call.status === 'connecting'
+            ? 'Verbinde …'
+            : null
       : null;
+  const callBusy = call.status !== 'idle' && call.status !== 'error';
+  const callNotice = call.notice;
+  const clearCallNotice = call.clearNotice;
+
+  // Kurzer Hinweis (z. B. „Anruf abgelehnt") blendet sich nach einigen Sekunden aus.
+  useEffect(() => {
+    if (callActive || callNotice === null) return;
+    const timer = setTimeout(clearCallNotice, 6000);
+    return () => clearTimeout(timer);
+  }, [callActive, callNotice, clearCallNotice]);
 
   // Drawer per Escape schließen (beendet bewusst keinen Call).
   useEffect(() => {
@@ -299,6 +315,14 @@ function ChatShell(): ReactNode {
             >
               Nutzer
             </Link>
+            <button
+              type="button"
+              data-testid="call-history-open"
+              className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
+              onClick={() => setHistoryOpen(true)}
+            >
+              Anrufe
+            </button>
             <Link
               to="/settings"
               className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
@@ -336,7 +360,9 @@ function ChatShell(): ReactNode {
                 onOpenSafetyNumber={() => setSafetyOpen(true)}
                 onRename={(title) => void chat.updateConversationTitle(conversation.id, title)}
                 onStartCall={
-                  conversationId !== null ? () => void call.startCall(conversationId) : undefined
+                  conversationId !== null
+                    ? () => void call.startOutgoingCall(conversationId)
+                    : undefined
                 }
                 callLabel={callLabel}
                 callDisabled={!canStartCall(call.status, conversationId)}
@@ -523,6 +549,57 @@ function ChatShell(): ReactNode {
 
       {safetyOpen && conversationId !== null ? (
         <SafetyNumberDialog conversationId={conversationId} onClose={() => setSafetyOpen(false)} />
+      ) : null}
+
+      {/* Kurzer Hinweis, wenn kein Call-Panel mehr sichtbar ist (z. B. abgelehnt). */}
+      {!callActive && call.notice !== null ? (
+        <div
+          data-testid="call-notice"
+          className="fixed inset-x-3 top-3 z-50 mx-auto w-auto max-w-sm sm:inset-x-auto sm:left-4 sm:top-4 sm:mx-0"
+        >
+          <Alert tone="info">
+            <div className="flex items-start justify-between gap-2">
+              <span>{call.notice}</span>
+              <button
+                type="button"
+                className="focus-ring shrink-0 rounded px-1 text-xs"
+                aria-label="Hinweis schließen"
+                onClick={call.clearNotice}
+              >
+                ✕
+              </button>
+            </div>
+          </Alert>
+        </div>
+      ) : null}
+
+      {call.incomingCall !== null ? (
+        <IncomingCallCard
+          incoming={call.incomingCall}
+          remainingMs={call.incomingRemainingMs}
+          muted={call.ringtoneMuted}
+          busy={callBusy}
+          onAccept={() => void call.acceptIncomingCall()}
+          onDecline={(busy) => void call.declineIncomingCall({ busy })}
+          onToggleMute={call.toggleRingtoneMuted}
+        />
+      ) : null}
+
+      {historyOpen ? (
+        <CallHistoryPanel
+          myUserId={myUserId}
+          conversations={chat.conversations}
+          onClose={() => setHistoryOpen(false)}
+          onOpenConversation={(id) => {
+            selectConversation(id);
+            setHistoryOpen(false);
+          }}
+          onRedial={(id) => {
+            selectConversation(id);
+            setHistoryOpen(false);
+            void call.startOutgoingCall(id);
+          }}
+        />
       ) : null}
     </div>
   );

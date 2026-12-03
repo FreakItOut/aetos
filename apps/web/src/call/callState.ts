@@ -3,7 +3,7 @@
  * Mute, Screen-Share-Toggle, Qualitäts-Mapping, Dauerformat, Startbarkeit.
  */
 
-export type CallStatus = 'idle' | 'connecting' | 'active' | 'error';
+export type CallStatus = 'idle' | 'ringing' | 'connecting' | 'active' | 'error';
 export type CallQuality = 'excellent' | 'good' | 'poor' | 'unknown';
 export type ScreenShareMode = 'off' | 'text' | 'motion';
 

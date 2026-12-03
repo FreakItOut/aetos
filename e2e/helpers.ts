@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 /** E2EE-Passphrase (min. 12 Zeichen, wie im Frontend gefordert). */
 export const E2EE_PASSPHRASE_PREFIX = 'E2E-passphrase-';
@@ -20,6 +20,66 @@ function randomSuffix(): string {
 }
 
 /**
+ * Viewport/Touch/UA des laufenden Playwright-Projekts. `browser.newContext()`
+ * erbt die `use`-Optionen des Projekts nicht automatisch — ohne diese Werte
+ * würden die Mobile-Tests in einem Desktop-Kontext laufen.
+ */
+function projectContextOptions(): NonNullable<Parameters<Browser['newContext']>[0]> {
+  const use = test.info().project.use;
+  return {
+    ...(use.viewport !== undefined ? { viewport: use.viewport } : {}),
+    ...(use.isMobile !== undefined ? { isMobile: use.isMobile } : {}),
+    ...(use.hasTouch !== undefined ? { hasTouch: use.hasTouch } : {}),
+    ...(use.deviceScaleFactor !== undefined ? { deviceScaleFactor: use.deviceScaleFactor } : {}),
+    ...(use.userAgent !== undefined ? { userAgent: use.userAgent } : {}),
+  } as NonNullable<Parameters<Browser['newContext']>[0]>;
+}
+
+/** Mobile (< `lg`): Konversations-Sidebar ist ein Drawer außerhalb des Viewports. */
+function isMobileLayout(page: Page): boolean {
+  const viewport = page.viewportSize();
+  return viewport !== null && viewport.width < 1024;
+}
+
+/**
+ * Öffnet auf Mobile den Sidebar-Drawer, damit Konversationsliste, Filter und
+ * Einstellungen-Link bedienbar sind. Auf Desktop ist das ein No-op.
+ */
+export async function ensureSidebar(page: Page): Promise<void> {
+  if (!isMobileLayout(page)) return;
+  const sidebar = page.locator('aside[aria-label="Seitenleiste"]');
+  await expect(sidebar).toBeAttached();
+  const box = await sidebar.boundingBox();
+  if (box !== null && box.x >= 0) return;
+
+  const opener = page.getByRole('button', { name: 'Seitenleiste öffnen' }).first();
+  await expect(opener).toBeVisible({ timeout: 15_000 });
+  await opener.click();
+  await expect
+    .poll(async () => (await sidebar.boundingBox())?.x ?? -1, { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(0);
+}
+
+/**
+ * Schließt auf Mobile den Sidebar-Drawer nach dem Anlegen einer Konversation
+ * (der Dialog schließt den Drawer nicht selbst). Auf Desktop ein No-op.
+ */
+export async function closeSidebar(page: Page): Promise<void> {
+  if (!isMobileLayout(page)) return;
+  const sidebar = page.locator('aside[aria-label="Seitenleiste"]');
+  const box = await sidebar.boundingBox();
+  if (box === null || box.x < 0) return;
+
+  // Die Auswahl einer Konversation startet bereits die Schließ-Animation;
+  // Escape ist dort ein No-op. Bei offenem Drawer (nach Konversation anlegen)
+  // schließt der globale Escape-Handler ihn zuverlässig.
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(async () => (await sidebar.boundingBox())?.x ?? 0, { timeout: 10_000 })
+    .toBeLessThan(0);
+}
+
+/**
  * Registriert einen frischen Nutzer über die UI und schließt die
  * E2EE-Ersteinrichtung ab (Schlüssel-Upload inklusive). Erst danach ist das
  * Chat-Layout sichtbar.
@@ -34,6 +94,7 @@ export async function registerUser(browser: Browser, label: string): Promise<Tes
   const context = await browser.newContext({
     baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
     permissions: ['microphone', 'camera'],
+    ...projectContextOptions(),
   });
   const page = await context.newPage();
 
@@ -53,7 +114,10 @@ export async function registerUser(browser: Browser, label: string): Promise<Tes
   await page.getByRole('button', { name: 'Einrichten', exact: true }).click();
 
   // Chat-Shell ist erst nach erfolgreichem Bootstrap/Key-Upload sichtbar.
-  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId('conversation-create')).toBeAttached({ timeout: 120_000 });
+  // Mobile: Drawer öffnen, damit Handle + Konversationsliste sichtbar/bedienbar sind.
+  await ensureSidebar(page);
+  await expect(page.getByTestId('conversation-create')).toBeVisible();
   await expect(page.getByText(`@${handle}`)).toBeVisible();
 
   return { context, page, handle, displayName, passphrase, password };
@@ -72,6 +136,7 @@ export async function loginUser(
   const context = await browser.newContext({
     baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
     permissions: ['microphone', 'camera'],
+    ...projectContextOptions(),
   });
   const page = await context.newPage();
 
@@ -88,7 +153,9 @@ export async function loginUser(
   await page.getByLabel('Passphrase', { exact: true }).fill(devicePassphrase);
   await page.getByLabel('Passphrase bestätigen', { exact: true }).fill(devicePassphrase);
   await page.getByRole('button', { name: 'Einrichten', exact: true }).click();
-  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId('conversation-create')).toBeAttached({ timeout: 120_000 });
+  await ensureSidebar(page);
+  await expect(page.getByTestId('conversation-create')).toBeVisible();
 
   return {
     context,
@@ -105,11 +172,13 @@ export async function unlockE2EE(page: Page, passphrase: string): Promise<void> 
   await expect(page.getByTestId('e2ee-passphrase')).toBeVisible({ timeout: 45_000 });
   await page.getByTestId('e2ee-passphrase').fill(passphrase);
   await page.getByTestId('e2ee-submit').click();
-  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 120_000 });
+  // Mobile: Chat-Shell liegt hinter dem geschlossenen Drawer; Attached genügt.
+  await expect(page.getByTestId('conversation-create')).toBeAttached({ timeout: 120_000 });
 }
 
 /** Öffnet Einstellungen → Chat-Schlüssel. */
 export async function openSettings(page: Page): Promise<void> {
+  await ensureSidebar(page);
   await page.getByRole('link', { name: 'Einstellungen' }).first().click();
   await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible({
     timeout: 30_000,
@@ -127,7 +196,12 @@ export async function goToChat(page: Page): Promise<void> {
   ) {
     await page.getByRole('link', { name: 'Zurück' }).click();
   }
-  await expect(page.getByTestId('conversation-create')).toBeVisible({ timeout: 45_000 });
+  // Leerer Chat (keine Konversation ausgewählt) oder direkt der Composer.
+  await expect(
+    page
+      .getByTestId('message-input')
+      .or(page.getByRole('heading', { name: 'Wähle eine Konversation' })),
+  ).toBeVisible({ timeout: 45_000 });
 }
 
 /** SFrame-Badge + verschlüsselter Medien-Hinweis, mit präziser Fehlermeldung. */
@@ -244,11 +318,13 @@ export function expectNoDecryptionErrors(sink: string[], context: string): void 
 
 /** Legt als `sender` eine DM mit `recipient` an und wartet auf den Composer. */
 export async function createDm(sender: TestUser, recipient: TestUser): Promise<void> {
+  await ensureSidebar(sender.page);
   await sender.page.getByTestId('conversation-create').click();
   await sender.page.getByTestId('conversation-dm').click();
   await sender.page.getByTestId('conversation-handles').fill(recipient.handle);
   await sender.page.getByTestId('conversation-submit').click();
   await expect(sender.page.getByTestId('message-input')).toBeVisible({ timeout: 45_000 });
+  await closeSidebar(sender.page);
 }
 
 /** Legt als `creator` eine Gruppe mit allen übergebenen Handles an. */
@@ -257,6 +333,7 @@ export async function createGroup(
   members: TestUser[],
   title: string,
 ): Promise<void> {
+  await ensureSidebar(creator.page);
   await creator.page.getByTestId('conversation-create').click();
   await creator.page.getByRole('button', { name: 'Gruppe', exact: true }).click();
   await creator.page
@@ -265,19 +342,45 @@ export async function createGroup(
   await creator.page.getByLabel(/^Titel/).fill(title);
   await creator.page.getByTestId('conversation-submit').click();
   await expect(creator.page.getByTestId('message-input')).toBeVisible({ timeout: 45_000 });
+  await closeSidebar(creator.page);
 }
 
 /** Öffnet eine Konversation in der Seitenleiste anhand ihres Anzeigenamens. */
 export async function openConversation(page: Page, title: string): Promise<void> {
-  const item = page.locator('aside li button').filter({ hasText: title }).first();
+  await ensureSidebar(page);
+  const item = page
+    .locator('aside[aria-label="Seitenleiste"] li button')
+    .filter({ hasText: title })
+    .first();
   await expect(item).toBeVisible({ timeout: 45_000 });
   await item.click();
   await expect(page.getByTestId('message-input')).toBeVisible({ timeout: 20_000 });
+  await closeSidebar(page);
 }
 
 /** Öffnet die bereits vorhandene DM in der Seitenleiste. */
 export async function openDm(page: Page, otherDisplayName: string): Promise<void> {
   await openConversation(page, otherDisplayName);
+}
+
+/**
+ * Startet einen Call über die Invite-Signalisierung und nimmt ihn auf der
+ * Gegenseite an. Der Caller wechselt erst bei `call.updated` (active) in den
+ * verbundenen Zustand — deshalb warten die Specs anschließend aufs Overlay.
+ */
+export async function startCallAndAccept(caller: TestUser, callee: TestUser): Promise<void> {
+  await caller.page.getByTestId('call-start').click();
+  await expect(callee.page.getByTestId('incoming-call')).toBeVisible({ timeout: 45_000 });
+  await callee.page.getByTestId('incoming-accept').click();
+}
+
+/**
+ * Tritt einem bereits klingelnden/aktiven Call bei (409-Pfad des Servers).
+ * Wird für Gruppen-Mitglieder genutzt, deren Klingel-Karte mit dem ersten
+ * `answer` geschlossen wurde.
+ */
+export async function joinActiveCall(user: TestUser): Promise<void> {
+  await user.page.getByTestId('call-start').click();
 }
 
 export async function sendMessage(page: Page, body: string): Promise<void> {

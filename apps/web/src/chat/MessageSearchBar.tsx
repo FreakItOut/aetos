@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from '../components/ui';
 
 /**
@@ -25,6 +25,20 @@ export function MessageSearchBar({
 }): ReactNode {
   const safeIndex = total === 0 ? 0 : Math.min(Math.max(currentIndex, 0), total - 1);
   const counter = total === 0 ? '0 Treffer' : `${safeIndex + 1} von ${total}`;
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Ctrl/Cmd+K fokussiert die (bereits geöffnete) Nachrichtensuche.
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'Escape') {
@@ -46,6 +60,7 @@ export function MessageSearchBar({
         🔍
       </span>
       <input
+        ref={inputRef}
         data-testid="message-search-input"
         type="search"
         value={query}

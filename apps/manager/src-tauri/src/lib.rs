@@ -12,6 +12,7 @@ mod compose_override;
 mod elevation;
 pub mod firewall;
 pub mod health;
+mod health_actions;
 mod http;
 mod install;
 mod livekit_config;
@@ -31,6 +32,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
 
+use health_actions::{ops_actions_status, run_ops_action};
 use model::{
     CreateAdminResult, EnvProbe, Pairing, PrepareResult, ServerConfig, ServiceStatus,
     WriteConfigResult,
@@ -832,6 +834,8 @@ pub fn run() {
             apply_firewall,
             remove_firewall,
             system_health,
+            ops_actions_status,
+            run_ops_action,
             tailscale_status,
             install_tailscale,
             tailscale_cert,

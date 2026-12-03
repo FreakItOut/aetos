@@ -55,12 +55,14 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-/** Postgres "unique_violation" */
-export function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === '23505'
-  );
+/**
+ * Postgres "unique_violation".
+ *
+ * Drizzle verpackt Treiberfehler in `DrizzleQueryError` (`cause`), daher muss
+ * die Cause-Kette geprüft werden — sonst werden 23505-Races nicht erkannt.
+ */
+export function isUniqueViolation(error: unknown, depth = 0): boolean {
+  if (typeof error !== 'object' || error === null || depth > 5) return false;
+  if ((error as { code?: unknown }).code === '23505') return true;
+  return isUniqueViolation((error as { cause?: unknown }).cause, depth + 1);
 }

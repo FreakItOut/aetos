@@ -489,3 +489,39 @@ Fern-Anrufe ueber PC/Laptop.
   Desktop-Client 0.2.0 gebaut/installiert (Tailnet-Default), `/api/v1/me` 200.
 - **Deployment:** Web-Dist (relative API-URL) unter `C:\ProgramData\Nexus\apps\web`
   ausgerollt; `readyz` 200.
+### 10.11 Sicherheits- und Betriebsrunde (03.12.2026)
+
+- **Registrierung geschlossen:** `app_settings.registrationOpen=false` gesetzt und
+  verifiziert (POST /auth/register → 403 `registration_closed`, kein Konto angelegt).
+  Neue Nutzer nur noch ueber den Manager anlegen.
+- **Push-Alarmierung aktiv:** ntfy-Topic in `alert.json` (Thema nur lokal, nicht im
+  Repo). Testnachricht wurde zugestellt (`alert.log`: "Alarm versendet").
+- **Git-Remote:** privates Repo `FreakItOut/nexus-chat`, Branch `main` gepusht.
+  GitHub-CI laeuft bei jedem Push.
+- **Ops-Skripte versioniert:** `scripts/ops/` (Watchdog, Zertifikat, Backup,
+  Off-site, Restore-Drill, Alert, Autostart-Wrapper).
+- **Restore-Drill:** `restore-drill.ps1` + Task `Nexus Native Restore Drill`
+  (monatlich, aktiv Jan/Apr/Jul/Okt). Erster Lauf verifiziert: Hash, tar,
+  `pg_restore --list` fuer `nexus-20261203T080921Z` erfolgreich.
+- **Runbook:** Neustart-Test, Restore-Drill und Alarmierung dokumentiert.
+### 10.12 Anrufe, Push und Komfort (03.12.2026)
+
+- **Backend:** `calls` + `push_subscriptions` (Migrationen 0007/0008),
+  Invite/Answer/Decline/End/Historie, Timeout 60 s -> missed, WS-Events
+  `call.invite`/`call.updated`/`call.ended`, Web Push mit automatisch erzeugten
+  VAPID-Keys. 134 API-Unit-Tests, 63 Integrationstests.
+- **Client 0.3.0:** Klingel-Karte mit Countdown/Klingelton, Annehmen/Ablehnen/
+  Besetzt, Anrufhistorie mit Zurueckrufen, Web-Push-Karte in den Einstellungen,
+  Service-Worker-Push, Sprung zur Antwort, Ungelesen-Trenner, Bild-/PDF-/Text-
+  Vorschau, Drag & Drop und Paste im Composer. 43 Dateien / 324 Tests.
+- **Manager 0.6.0:** Wartungsaktionen (Backup, Off-site, Restore-Drill,
+  Alarmtest, Watchdog, Zertifikat) mit Whitelist-Command; Log-Suche, Level-
+  Filter, Kopieren/Export. 101 Tests, 6 Rust-Action-Tests.
+- **Betrieb:** Registrierung geschlossen (403 verifiziert), ntfy-Alarme aktiv
+  (Test zugestellt), privates Git-Repo + CI, Restore-Drill automatisiert.
+- **Deployment:** API-Runtime inkl. Migrationen eingespielt (`calls`,
+  `push_subscriptions` vorhanden), Web-Dist ausgerollt, Client 0.3.0 und
+  Manager 0.6.0 installiert; `readyz` 200, `/me` 200.
+- **CI-Fix:** Unique-Verletzung bei parallelen Geräte-Logins wird jetzt ueber die
+  Cause-Kette erkannt (23505) und als Upsert behandelt; SDK-Backup-Test mit
+  30-s-Timeout.

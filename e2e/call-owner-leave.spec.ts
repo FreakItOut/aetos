@@ -8,8 +8,10 @@ import {
   expectSameCallKeyFingerprints,
   expectSFrame,
   fetchUserIds,
+  joinActiveCall,
   openConversation,
   registerUser,
+  startCallAndAccept,
   type TestUser,
 } from './helpers';
 
@@ -32,6 +34,8 @@ function ownerByLowestUserId(participants: TestUser[], ids: Record<string, strin
 }
 
 test.describe('Owner-Leave + SFrame-Rotation', () => {
+  test.skip(({ isMobile }) => isMobile === true, 'Gruppen-Call mit Screen-Share ist Desktop-only.');
+
   test('Owner verlässt den Call → Rotation, Late-Join und Medien bleiben intakt', async ({
     browser,
   }) => {
@@ -54,15 +58,21 @@ test.describe('Owner-Leave + SFrame-Rotation', () => {
       await openConversation(carol.page, groupTitle);
       await openConversation(dave.page, groupTitle);
 
-      // Alice/Bob/Carol starten den Call gemeinsam; Dave ist noch nicht dabei.
-      // Gemeinsamer Start lässt die Rank-Wait-Election den niedrigsten Rang
-      // (unser Owner-Kriterium) deterministisch den Key erzeugen.
-      await Promise.all(
-        [alice, bob, carol].map((user) => user.page.getByTestId('call-start').click()),
-      );
+      // Alice lädt ein, Bob nimmt an. Carol tritt danach dem aktiven Call bei;
+      // Dave joint später als echter Late-Join.
+      await startCallAndAccept(alice, bob);
+      await expect(alice.page.getByTestId('call-overlay')).toContainText('Verbunden', {
+        timeout: 45_000,
+      });
+      await expect(bob.page.getByTestId('call-overlay')).toContainText('Verbunden', {
+        timeout: 45_000,
+      });
+      // Klingel-Karte von Carol schließt mit dem ersten answer.
+      await expect(carol.page.getByTestId('incoming-call')).toHaveCount(0, { timeout: 45_000 });
+      await joinActiveCall(carol);
       for (const user of [alice, bob, carol]) {
         await expect(user.page.getByTestId('call-overlay')).toBeVisible({ timeout: 45_000 });
-        await expect(user.page.getByTestId('call-overlay')).toContainText('Im Gespräch', {
+        await expect(user.page.getByTestId('call-overlay')).toContainText('Verbunden', {
           timeout: 45_000,
         });
       }
@@ -109,9 +119,9 @@ test.describe('Owner-Leave + SFrame-Rotation', () => {
       );
 
       // Dave joint spät in den bereits rotierten Call.
-      await dave.page.getByTestId('call-start').click();
+      await joinActiveCall(dave);
       await expect(dave.page.getByTestId('call-overlay')).toBeVisible({ timeout: 45_000 });
-      await expect(dave.page.getByTestId('call-overlay')).toContainText('Im Gespräch', {
+      await expect(dave.page.getByTestId('call-overlay')).toContainText('Verbunden', {
         timeout: 45_000,
       });
 

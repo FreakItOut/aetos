@@ -7,8 +7,10 @@ import {
   expectNoDecryptionErrors,
   expectSameCallKeyFingerprints,
   expectSFrame,
+  joinActiveCall,
   openConversation,
   registerUser,
+  startCallAndAccept,
 } from './helpers';
 
 async function expectParticipantCount(page: Page, count: number): Promise<void> {
@@ -16,6 +18,8 @@ async function expectParticipantCount(page: Page, count: number): Promise<void> 
 }
 
 test.describe('Late-Join + SFrame-Rekey', () => {
+  test.skip(({ isMobile }) => isMobile === true, 'Gruppen-Call mit Screen-Share ist Desktop-only.');
+
   test('Carol joint nach >10 s in einen laufenden Gruppen-Call, teilt den Bildschirm und geht', async ({
     browser,
   }) => {
@@ -35,9 +39,8 @@ test.describe('Late-Join + SFrame-Rekey', () => {
       await openConversation(bob.page, groupTitle);
       await openConversation(carol.page, groupTitle);
 
-      // Alice + Bob starten den Call; Carol ist noch nicht dabei.
-      await alice.page.getByTestId('call-start').click();
-      await bob.page.getByTestId('call-start').click();
+      // Alice lädt ein, Bob nimmt an; Carol ist noch nicht dabei.
+      await startCallAndAccept(alice, bob);
 
       await expect(alice.page.getByTestId('call-overlay')).toBeVisible({ timeout: 45_000 });
       await expect(bob.page.getByTestId('call-overlay')).toBeVisible({ timeout: 45_000 });
@@ -49,8 +52,8 @@ test.describe('Late-Join + SFrame-Rekey', () => {
       // Join-Grace abwarten (>10 s), damit Carol sicher ein Late-Join ist.
       await alice.page.waitForTimeout(11_000);
 
-      // Carol joint spät → SFrame-Rekey für alle drei.
-      await carol.page.getByTestId('call-start').click();
+      // Carol tritt dem bereits aktiven Call bei → SFrame-Rekey für alle drei.
+      await joinActiveCall(carol);
       await expect(carol.page.getByTestId('call-overlay')).toBeVisible({ timeout: 45_000 });
 
       await expectParticipantCount(alice.page, 3);

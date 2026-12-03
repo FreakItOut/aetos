@@ -55,6 +55,11 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
       <span className="inline-block size-1.5 animate-pulse rounded-full bg-emerald-400" />
       Verbunden · {call.durationLabel}
     </Badge>
+  ) : status === 'ringing' ? (
+    <Badge tone="brand">
+      <span className="inline-block size-1.5 animate-pulse rounded-full bg-indigo-300" />
+      Klingelt …
+    </Badge>
   ) : status === 'connecting' ? (
     <Badge>
       <Spinner /> Warte auf Verbindung
@@ -81,9 +86,11 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             <p className="truncate text-[10px] text-zinc-400">
               {active
                 ? `Verbunden · ${call.durationLabel}`
-                : status === 'connecting'
-                  ? 'Warte auf Verbindung'
-                  : 'Fehler'}
+                : status === 'ringing'
+                  ? 'Klingelt …'
+                  : status === 'connecting'
+                    ? 'Warte auf Verbindung'
+                    : 'Fehler'}
             </p>
           </div>
           {call.sframe ? (

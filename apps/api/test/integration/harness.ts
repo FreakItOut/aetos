@@ -31,7 +31,7 @@ export const integrationEnabled = Boolean(DATABASE_URL && REDIS_URL);
 const TRUNCATE_SQL = `
   TRUNCATE TABLE
     audit_log, app_settings, totp_recovery_codes, message_attachments, message_envelopes,
-    messages, attachments, conversation_members, conversations,
+    messages, attachments, calls, push_subscriptions, conversation_members, conversations,
     sessions, devices, device_keys, one_time_prekeys, webauthn_credentials, users
   RESTART IDENTITY CASCADE
 `;

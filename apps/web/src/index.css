@@ -82,6 +82,22 @@
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950;
   }
 
+  /* Kurzes Hervorheben einer angesprungenen Nachricht. */
+  .message-highlight {
+    animation: message-highlight 1.8s ease-out;
+  }
+
+  @keyframes message-highlight {
+    0% {
+      background-color: rgb(99 102 241 / 0.28);
+      box-shadow: 0 0 0 1px rgb(129 140 248 / 0.6);
+    }
+    100% {
+      background-color: transparent;
+      box-shadow: 0 0 0 1px rgb(129 140 248 / 0);
+    }
+  }
+
   /* Markdown in Chat-Nachrichten (react-markdown/GFM). */
   .prose-nexus :where(h1, h2, h3, h4) {
     @apply mt-2 mb-1 font-semibold text-zinc-50 first:mt-0;

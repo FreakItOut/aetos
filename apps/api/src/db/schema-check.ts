@@ -19,6 +19,8 @@ export const REQUIRED_SCHEMA_TABLES = [
   'message_envelopes',
   'attachments',
   'message_attachments',
+  'calls',
+  'push_subscriptions',
   'audit_log',
 ] as const;
 

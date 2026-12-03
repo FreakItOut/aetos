@@ -1,4 +1,4 @@
-import type { ChatMessage, ConversationSummary } from '@nexus/protocol';
+import type { CallSummary, ChatMessage, ConversationSummary } from '@nexus/protocol';
 import { RedisChannels } from '../lib/channels';
 import type { RedisClient } from '../redis';
 import type { PresenceData } from '../services/presence-service';
@@ -32,6 +32,22 @@ export type GatewayEvent =
       variant: 'new' | 'updated';
       conversation: ConversationSummary;
       userIds: string[];
+    }
+  | {
+      type: 'call';
+      variant: 'invite' | 'updated';
+      call: CallSummary;
+      /** Alle aktiven Mitglieder; die Zustellung filtert lokal nach Gerät. */
+      userIds: string[];
+      /** Initiator-Gerät bekommt kein Echo (andere Geräte des Nutzers schon). */
+      excludeDeviceId: string | null;
+    }
+  | {
+      type: 'call-ended';
+      callId: string;
+      reason: string;
+      userIds: string[];
+      excludeDeviceId: string | null;
     };
 
 interface EventBusHandlers {
@@ -108,7 +124,10 @@ export class EventBus {
     try {
       await this.publisher.publish(RedisChannels.gateway, JSON.stringify(event));
     } catch (error) {
-      this.log.error({ err: error, type: event.type }, 'Gateway-Event konnte nicht publiziert werden');
+      this.log.error(
+        { err: error, type: event.type },
+        'Gateway-Event konnte nicht publiziert werden',
+      );
     }
   }
 

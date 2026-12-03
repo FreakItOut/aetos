@@ -1,6 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { Alert, Button, Spinner } from '../components/ui';
 import { clearDraft, readDraft, writeDraft } from './drafts';
+import { formatFileSize } from './timeFormat';
 import type { ChatMessageView } from './messageModel';
 import type { SendFileStage } from '../hooks/useConversation';
 
@@ -11,6 +20,38 @@ const STAGE_LABELS: Record<SendFileStage, string> = {
   sending: 'Nachricht wird gesendet …',
   done: 'Fertig',
 };
+
+/** Obergrenze pro Anhang (wie im bisherigen Upload-Pfad, hier nur sichtbar geprüft). */
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+/** Offensichtliche ausführbare Dateien nicht per Chat verteilen. */
+const BLOCKED_EXTENSIONS = new Set([
+  'exe',
+  'msi',
+  'bat',
+  'cmd',
+  'com',
+  'scr',
+  'ps1',
+  'vbs',
+  'jar',
+  'app',
+  'dll',
+]);
+
+/** Liefert eine sichtbare Fehlermeldung oder `null`, wenn die Datei ok ist. */
+export function attachmentValidationError(file: File): string | null {
+  if (file.size <= 0) return 'Datei ist leer.';
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    return `Datei ist zu groß (max. ${formatFileSize(MAX_ATTACHMENT_BYTES)}).`;
+  }
+  const dot = file.name.lastIndexOf('.');
+  const extension = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : '';
+  if (BLOCKED_EXTENSIONS.has(extension)) {
+    return 'Dieser Dateityp ist aus Sicherheitsgründen nicht erlaubt.';
+  }
+  return null;
+}
 
 export function Composer({
   conversationId,
@@ -48,11 +89,15 @@ export function Composer({
   const [fileStage, setFileStage] = useState<SendFileStage | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [retryFile, setRetryFile] = useState<File | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const dragDepthRef = useRef(0);
 
   const loadedConversationRef = useRef<string | null>(null);
   const wasEditingRef = useRef(false);
+
+  const canAttach = disabled !== true && editing === null;
 
   // Konversationswechsel: Entwurf wiederherstellen. Während Edit hat der
   // Edit-Text Vorrang (kein Überschreiben des Entwurfs).
@@ -87,6 +132,20 @@ export function Composer({
     element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
   }, [text]);
 
+  // Escape bricht Reply/Edit auch ohne Fokus im Textfeld ab. Dialoge (z. B.
+  // die Bildvorschau) behalten ihr eigenes Escape-Verhalten.
+  useEffect(() => {
+    if (replyTo === null && editing === null) return;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key !== 'Escape') return;
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]') !== null) return;
+      if (editing !== null) onCancelEdit();
+      else onCancelReply();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [replyTo, editing, onCancelReply, onCancelEdit]);
+
   async function submit(): Promise<void> {
     const body = text;
     if (body.trim() === '' || disabled) return;
@@ -113,41 +172,136 @@ export function Composer({
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+  function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void submit();
     } else if (event.key === 'Escape') {
+      event.stopPropagation();
       if (editing !== null) onCancelEdit();
       else onCancelReply();
     }
   }
 
-  async function upload(file: File): Promise<void> {
+  async function upload(file: File): Promise<boolean> {
     setFileError(null);
     setFileStage('reading');
     try {
       await onSendFile(file, null, (stage) => setFileStage(stage));
       setRetryFile(null);
+      return true;
     } catch (cause) {
       setRetryFile(file);
       setFileError(
         cause instanceof Error && cause.message ? cause.message : 'Anhang-Upload fehlgeschlagen.',
       );
+      return false;
     } finally {
       setFileStage(null);
     }
   }
 
+  async function uploadFiles(files: File[]): Promise<void> {
+    if (!canAttach || files.length === 0) return;
+    const problems = files
+      .map((file) => {
+        const problem = attachmentValidationError(file);
+        return problem === null ? null : `${file.name}: ${problem}`;
+      })
+      .filter((problem): problem is string => problem !== null);
+    if (problems.length > 0) {
+      setRetryFile(null);
+      setFileError(problems.join(' '));
+      return;
+    }
+    for (const file of files) {
+      const ok = await upload(file);
+      if (!ok) return;
+    }
+  }
+
   async function onPickFile(files: FileList | null): Promise<void> {
-    const file = files?.[0];
-    if (!file || disabled) return;
-    await upload(file);
+    const list = files === null ? [] : Array.from(files);
+    if (list.length === 0 || !canAttach) return;
+    await uploadFiles(list);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
+  function hasFilePayload(event: ReactDragEvent<HTMLDivElement>): boolean {
+    const types = event.dataTransfer?.types;
+    return types !== undefined && Array.from(types).includes('Files');
+  }
+
+  function onDragEnter(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!canAttach || !hasFilePayload(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  }
+
+  function onDragOver(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!canAttach || !hasFilePayload(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer !== undefined) event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function onDragLeave(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!hasFilePayload(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  }
+
+  function onDrop(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!hasFilePayload(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    if (!canAttach) {
+      setFileError('Anhänge sind während des Bearbeitens nicht möglich.');
+      return;
+    }
+    const files = event.dataTransfer?.files;
+    if (files === undefined || files.length === 0) return;
+    void uploadFiles(Array.from(files));
+  }
+
+  function onPaste(event: ReactClipboardEvent<HTMLTextAreaElement>): void {
+    let files = Array.from(event.clipboardData?.files ?? []);
+    if (files.length === 0) {
+      files = Array.from(event.clipboardData?.items ?? [])
+        .filter((item) => item.kind === 'file')
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => file !== null);
+    }
+    if (files.length === 0) return;
+    event.preventDefault();
+    if (!canAttach) {
+      setFileError('Anhänge sind während des Bearbeitens nicht möglich.');
+      return;
+    }
+    void uploadFiles(files);
+  }
+
   return (
-    <div className="border-t border-white/5 bg-zinc-950/70 px-3 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] backdrop-blur">
+    <div
+      data-testid="composer-dropzone"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={`relative border-t border-white/5 bg-zinc-950/70 px-3 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] backdrop-blur ${
+        dragActive ? 'ring-2 ring-indigo-400/40 ring-inset' : ''
+      }`}
+    >
+      {dragActive ? (
+        <div
+          data-testid="composer-drop-hint"
+          className="pointer-events-none absolute inset-1.5 z-10 grid place-items-center rounded-xl border-2 border-dashed border-indigo-400/60 bg-zinc-950/85 text-sm font-medium text-indigo-200"
+        >
+          Dateien hier ablegen, um sie anzuhängen
+        </div>
+      ) : null}
+
       {editing !== null ? (
         <div className="mb-2 flex items-center justify-between rounded-lg border-l-2 border-amber-400/60 bg-white/5 px-3 py-1.5 text-xs text-zinc-400">
           <span>Nachricht bearbeiten</span>
@@ -175,7 +329,7 @@ export function Composer({
       ) : null}
 
       {fileStage !== null ? (
-        <div className="mb-2 flex items-center gap-2 text-xs text-zinc-400">
+        <div role="status" aria-live="polite" className="mb-2 flex items-center gap-2 text-xs text-zinc-400">
           <Spinner /> {STAGE_LABELS[fileStage]}
         </div>
       ) : null}
@@ -215,7 +369,7 @@ export function Composer({
           type="button"
           title="Anhang hinzufügen"
           aria-label="Anhang hinzufügen"
-          disabled={disabled === true || fileStage !== null || sending || editing !== null}
+          disabled={!canAttach || fileStage !== null || sending}
           onClick={() => fileInputRef.current?.click()}
           className="px-2.5"
         >
@@ -225,6 +379,7 @@ export function Composer({
         <textarea
           ref={textareaRef}
           data-testid="message-input"
+          aria-label="Nachricht schreiben"
           value={text}
           disabled={disabled === true}
           onChange={(event) => {
@@ -236,6 +391,7 @@ export function Composer({
             }
             onTyping();
           }}
+          onPaste={onPaste}
           onBlur={onStopTyping}
           onKeyDown={onKeyDown}
           placeholder="Nachricht schreiben … (Enter sendet, Shift+Enter = Zeilenumbruch)"

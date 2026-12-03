@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import {
-  ErrorCodes,
-  type PasskeySummary,
-} from '@nexus/protocol';
+import { ErrorCodes, type PasskeySummary } from '@nexus/protocol';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import {
   generateAuthenticationOptions,
@@ -17,7 +14,7 @@ import type { AppConfig } from '../config';
 import type { Db } from '../db/client';
 import { users, webauthnCredentials, type UserRow, type WebauthnCredentialRow } from '../db/schema';
 import { TTL, RedisKeys } from '../lib/channels';
-import { ApiError } from '../lib/errors';
+import { ApiError, isUniqueViolation } from '../lib/errors';
 import type { RequestMeta } from '../lib/request-meta';
 import type { RedisClient } from '../redis';
 import type { AuditService } from './audit-service';
@@ -126,7 +123,7 @@ export class WebauthnService {
         })
         .returning();
     } catch (error) {
-      if (isUniqueViolationError(error)) {
+      if (isUniqueViolation(error)) {
         throw ApiError.conflict('Dieser Passkey ist bereits registriert.');
       }
       throw error;
@@ -159,11 +156,7 @@ export class WebauthnService {
         .select()
         .from(users)
         .where(
-          and(
-            eq(users.handle, handle),
-            eq(users.isDeleted, false),
-            eq(users.isDisabled, false),
-          ),
+          and(eq(users.handle, handle), eq(users.isDeleted, false), eq(users.isDisabled, false)),
         )
         .limit(1);
       if (user) {
@@ -185,9 +178,7 @@ export class WebauthnService {
         ? {
             allowCredentials: allowCredentials.map((credential) => ({
               id: credential.id,
-              ...(credential.transports
-                ? { transports: credential.transports as never }
-                : {}),
+              ...(credential.transports ? { transports: credential.transports as never } : {}),
             })),
           }
         : {}),
@@ -215,7 +206,11 @@ export class WebauthnService {
   ): Promise<{ creation: SessionCreation; user: UserRow }> {
     const raw = await this.deps.redis.getdel(RedisKeys.webauthnLoginChallenge(challengeId));
     if (!raw) {
-      throw new ApiError(ErrorCodes.PASSKEY_ERROR, 400, 'Anmeldung abgelaufen. Bitte erneut versuchen.');
+      throw new ApiError(
+        ErrorCodes.PASSKEY_ERROR,
+        400,
+        'Anmeldung abgelaufen. Bitte erneut versuchen.',
+      );
     }
     let payload: LoginChallengePayload;
     try {
@@ -243,11 +238,7 @@ export class WebauthnService {
       .limit(1);
     if (!user) throw ApiError.unauthorized('Konto nicht verfügbar.');
     if (user.isDisabled) {
-      throw new ApiError(
-        ErrorCodes.ACCOUNT_DISABLED,
-        403,
-        'Dieses Konto wurde deaktiviert.',
-      );
+      throw new ApiError(ErrorCodes.ACCOUNT_DISABLED, 403, 'Dieses Konto wurde deaktiviert.');
     }
 
     const credential: WebAuthnCredential = {
@@ -318,13 +309,4 @@ export class WebauthnService {
       target: passkeyId,
     });
   }
-}
-
-function isUniqueViolationError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === '23505'
-  );
 }

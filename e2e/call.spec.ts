@@ -10,11 +10,12 @@ import {
   openDm,
   registerUser,
   sendMessage,
+  startCallAndAccept,
 } from './helpers';
 
 async function waitForActiveCall(page: Page): Promise<void> {
   await expect(page.getByTestId('call-overlay')).toBeVisible({ timeout: 45_000 });
-  await expect(page.getByTestId('call-overlay').getByText(/Im Gespräch · /)).toBeVisible({
+  await expect(page.getByTestId('call-overlay').getByText(/Verbunden · /)).toBeVisible({
     timeout: 45_000,
   });
   // Teilnehmerliste enthält lokalen + entfernten Teilnehmer.
@@ -27,6 +28,10 @@ async function visibleMessageCount(page: Page): Promise<number> {
 }
 
 test.describe('Sprachcall + Screen-Share', () => {
+  // Fake-Display-Capture ist auf Desktop-Chrome ausgelegt. Das mobile Projekt
+  // prüft das nicht-modale, einklappbare Panel in `call-panel.spec.ts`.
+  test.skip(({ isMobile }) => isMobile === true, 'Screen-Share-Call ist Desktop-only.');
+
   test('Call-Signaling/ICE, Teilnehmer, Mute, Screen-Share und Verlassen', async ({ browser }) => {
     test.setTimeout(300_000);
 
@@ -47,9 +52,8 @@ test.describe('Sprachcall + Screen-Share', () => {
       const messagesBeforeCall = await visibleMessageCount(alice.page);
       expect(messagesBeforeCall).toBe(1);
 
-      // Beide treten demselben LiveKit-Raum bei.
-      await alice.page.getByTestId('call-start').click();
-      await bob.page.getByTestId('call-start').click();
+      // Beide treten demselben LiveKit-Raum bei: Alice lädt ein, Bob nimmt an.
+      await startCallAndAccept(alice, bob);
 
       await waitForActiveCall(alice.page);
       await waitForActiveCall(bob.page);
@@ -67,7 +71,7 @@ test.describe('Sprachcall + Screen-Share', () => {
       expect(await visibleMessageCount(alice.page)).toBe(messagesBeforeCall);
 
       // Dauer läuft weiter.
-      const badge = alice.page.getByTestId('call-overlay').getByText(/Im Gespräch · /);
+      const badge = alice.page.getByTestId('call-overlay').getByText(/Verbunden · /);
       const before = await badge.textContent();
       await alice.page.waitForTimeout(2_200);
       const after = await badge.textContent();

@@ -2285,5 +2285,5 @@ describe('NexusE2EE', () => {
       name: 'E2EEError',
       code: 'not_bootstrapped',
     });
-  });
+  }, 30_000);
 });

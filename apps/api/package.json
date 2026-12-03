@@ -33,6 +33,7 @@
     "livekit-server-sdk": "^2.20.1",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
+    "web-push": "^4.0.0",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
   },
@@ -41,6 +42,7 @@
     "@nexus/sdk": "workspace:*",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
     "drizzle-kit": "^0.31.11",
     "tsup": "^9.0.0",

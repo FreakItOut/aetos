@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   nativeProbe,
   openExternal,
@@ -26,6 +26,13 @@ import {
 import { PairingPanel } from '../components/PairingPanel';
 import { NativePanel } from '../components/NativePanel';
 import { SystemHealthPanel } from '../components/SystemHealthPanel';
+import {
+  LOG_LIMITS,
+  filterLogLines,
+  logLevelCounts,
+  splitLogText,
+  type LogFilterLevel,
+} from '../lib/logs';
 
 const LOG_SERVICES = [
   { id: 'api', label: 'API-Server' },
@@ -71,6 +78,14 @@ export function Dashboard({
   const [logsError, setLogsError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [logTick, setLogTick] = useState(0);
+  const [logLimit, setLogLimit] = useState<number>(200);
+  const [logQuery, setLogQuery] = useState('');
+  const [logLevel, setLogLevel] = useState<LogFilterLevel>('all');
+  const [logErrorsOnly, setLogErrorsOnly] = useState(false);
+  const [logBusy, setLogBusy] = useState(false);
+  const [logNotice, setLogNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(
+    null,
+  );
 
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [pairingError, setPairingError] = useState<string | null>(null);
@@ -110,7 +125,8 @@ export function Dashboard({
 
   useEffect(() => {
     let cancelled = false;
-    void readLogs(logService, 200)
+    setLogBusy(true);
+    void readLogs(logService, logLimit)
       .then((text) => {
         if (!cancelled) {
           setLogs(text);
@@ -119,11 +135,14 @@ export function Dashboard({
       })
       .catch((cause: unknown) => {
         if (!cancelled) setLogsError(cause instanceof Error ? cause.message : 'Logs konnten nicht geladen werden.');
+      })
+      .finally(() => {
+        if (!cancelled) setLogBusy(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [logService, logTick]);
+  }, [logService, logLimit, logTick]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -163,6 +182,70 @@ export function Dashboard({
 
   const native = mode === 'native' || (mode === undefined && nativeRunning);
   const logLabel = LOG_SERVICES.find((service) => service.id === logService)?.label ?? logService;
+
+  const logLines = useMemo(() => splitLogText(logs), [logs]);
+  const filteredLines = useMemo(
+    () =>
+      filterLogLines(logLines, {
+        query: logQuery,
+        level: logLevel,
+        errorsOnly: logErrorsOnly,
+      }),
+    [logLines, logQuery, logLevel, logErrorsOnly],
+  );
+  const filteredText = filteredLines.join('\n');
+  const logCounts = useMemo(() => logLevelCounts(logLines), [logLines]);
+
+  async function copyLogs(): Promise<void> {
+    setLogNotice(null);
+    if (filteredText === '') return;
+    try {
+      const clipboard =
+        typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      if (clipboard !== undefined && typeof clipboard.writeText === 'function') {
+        await clipboard.writeText(filteredText);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = filteredText;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        const copied =
+          typeof document.execCommand === 'function' && document.execCommand('copy');
+        area.remove();
+        if (!copied) throw new Error('Zwischenablage ist nicht verfügbar.');
+      }
+      setLogNotice({ tone: 'success', message: 'Logs kopiert.' });
+    } catch (cause) {
+      setLogNotice({
+        tone: 'error',
+        message: `${cause instanceof Error ? cause.message : 'Kopieren fehlgeschlagen.'} Was tun? Text manuell markieren und kopieren.`,
+      });
+    }
+  }
+
+  function exportLogs(): void {
+    setLogNotice(null);
+    if (filteredText === '') return;
+    try {
+      const blob = new Blob([filteredText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `nexus-${logService}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setLogNotice({ tone: 'success', message: 'Logs exportiert.' });
+    } catch (cause) {
+      setLogNotice({
+        tone: 'error',
+        message: `${cause instanceof Error ? cause.message : 'Export fehlgeschlagen.'} Was tun? Logs markieren und manuell speichern.`,
+      });
+    }
+  }
 
   return (
     <div className="content">
@@ -245,9 +328,12 @@ export function Dashboard({
             )}
           </Card>
 
-          <Card title="Logs" description="Die letzten 200 Zeilen des gewählten Dienstes.">
-            <div className="inline">
-              <label className="field" style={{ flex: '1 1 210px', maxWidth: 320 }}>
+          <Card
+            title="Logs"
+            description={`Die letzten ${logLimit} Zeilen des gewählten Dienstes.`}
+          >
+            <div className="log-toolbar">
+              <label className="field log-field-service">
                 <span className="field-label">Dienst</span>
                 <select
                   className="input"
@@ -262,27 +348,115 @@ export function Dashboard({
                   ))}
                 </select>
               </label>
+              <label className="field log-field-search">
+                <span className="field-label">Suchen</span>
+                <input
+                  className="input"
+                  type="search"
+                  data-testid="logs-search"
+                  placeholder="Text in den Logs …"
+                  value={logQuery}
+                  onChange={(event) => setLogQuery(event.target.value)}
+                />
+              </label>
+              <label className="field log-field-level">
+                <span className="field-label">Level</span>
+                <select
+                  className="input"
+                  data-testid="logs-level"
+                  value={logLevel}
+                  onChange={(event) => setLogLevel(event.target.value as LogFilterLevel)}
+                >
+                  <option value="all">Alle Level</option>
+                  <option value="error">Fehler</option>
+                  <option value="warn">Warnungen</option>
+                  <option value="info">Infos</option>
+                </select>
+              </label>
+              <label className="field log-field-lines">
+                <span className="field-label">Zeilen</span>
+                <select
+                  className="input"
+                  data-testid="logs-lines"
+                  value={logLimit}
+                  onChange={(event) => setLogLimit(Number(event.target.value))}
+                >
+                  {LOG_LIMITS.map((limit) => (
+                    <option key={limit} value={limit}>
+                      {limit === 200 ? '200 (Standard)' : String(limit)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="log-toolbar-actions">
               <Toggle
                 testId="logs-refresh"
                 label="Automatisch aktualisieren"
                 checked={autoRefresh}
                 onChange={setAutoRefresh}
               />
-              <Button variant="secondary" onClick={() => setLogTick((tick) => tick + 1)}>
+              <Toggle
+                testId="logs-errors-only"
+                label="Nur letzte Fehler"
+                checked={logErrorsOnly}
+                onChange={setLogErrorsOnly}
+              />
+              <Button
+                data-testid="logs-refresh-now"
+                variant="secondary"
+                pending={logBusy}
+                onClick={() => setLogTick((tick) => tick + 1)}
+              >
                 Aktualisieren
               </Button>
+              <Button
+                data-testid="logs-copy"
+                variant="ghost"
+                disabled={filteredText === ''}
+                onClick={() => void copyLogs()}
+              >
+                Kopieren
+              </Button>
+              <Button
+                data-testid="logs-export"
+                variant="ghost"
+                disabled={filteredText === ''}
+                onClick={exportLogs}
+              >
+                Exportieren
+              </Button>
             </div>
+
             {logsError !== null ? <Alert>{logsError}</Alert> : null}
+            {logNotice !== null ? (
+              <p
+                className={`log-notice ${logNotice.tone === 'error' ? 'log-notice-error' : 'log-notice-success'}`}
+                data-testid="logs-status"
+                role={logNotice.tone === 'error' ? 'alert' : 'status'}
+              >
+                {logNotice.message}
+              </p>
+            ) : null}
+
             <div className="log-frame">
               <div className="log-frame-bar">
                 <span className="log-dot" />
                 <span className="log-dot" />
                 <span className="log-dot" />
                 <span className="log-frame-title">{logLabel}</span>
-                <span className="log-frame-meta">200 Zeilen</span>
+                <span className="log-frame-meta">
+                  {filteredLines.length} / {logLines.length} Zeilen · {logCounts.error} Fehler ·{' '}
+                  {logCounts.warn} Warnungen
+                </span>
               </div>
               <pre className="log-view" data-testid="logs-view">
-                {logs === '' ? 'Keine Log-Zeilen.' : logs}
+                {filteredText === ''
+                  ? logs === ''
+                    ? 'Keine Log-Zeilen.'
+                    : 'Keine Zeilen für den aktuellen Filter.'
+                  : filteredText}
               </pre>
             </div>
           </Card>

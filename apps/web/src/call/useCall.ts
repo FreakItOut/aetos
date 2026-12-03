@@ -8,7 +8,13 @@ import type {
   Room,
 } from 'livekit-client';
 import type { CallSession } from '@nexus/media';
-import type { ConversationDevice, ConversationSummary, SendMessageRequest } from '@nexus/protocol';
+import type {
+  CallSummary,
+  ConversationDevice,
+  ConversationSummary,
+  SendMessageRequest,
+  WsServerMessage,
+} from '@nexus/protocol';
 import { ApiError, type NexusE2EE } from '@nexus/sdk';
 import { useChat } from '../hooks/useChat';
 import { loadCallModules, type CallMediaModules } from './callModules';
@@ -16,6 +22,14 @@ import { parseCallDiagnostics, type CallDiagnostics } from './callDiagnostics';
 import { apiClient } from '../lib/client';
 import { useAuth } from '../auth/AuthProvider';
 import { useE2EE } from '../e2ee/E2EEProvider';
+import {
+  callConversationTitle,
+  incomingCallRemainingMs,
+  shouldRingForInvite,
+  type IncomingCallState,
+  type OutgoingCallState,
+} from './callSignaling';
+import { ringtone } from './ringtone';
 import e2eeWorkerUrl from 'livekit-client/e2ee-worker?url';
 import workletUrl from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?url';
 import wasmUrl from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
@@ -83,7 +97,21 @@ export interface UseCallResult {
   remoteEncryption: RemoteEncryption;
   /** Best-effort-Verbindungsdiagnose (direkt/Relay + RTT); null wenn unbekannt. */
   diagnostics?: CallDiagnostics | null | undefined;
+  /** Eingehender Anruf (Klingel-UI), solange der Server `ringing` meldet. */
+  incomingCall: IncomingCallState | null;
+  /** Restliche Klingelzeit (60-s-Fenster des Servers). */
+  incomingRemainingMs: number;
+  /** Klingelton stummgeschaltet (nur lokal). */
+  ringtoneMuted: boolean;
+  /** Ausgehender Anruf, der auf Annahme wartet (Status `ringing`). */
+  outgoingCall: OutgoingCallState | null;
   startCall(conversationId: string): Promise<void>;
+  /** Neuer Anruf: erst `invite`, Medienstart folgt bei `call.updated`/active. */
+  startOutgoingCall(conversationId: string): Promise<void>;
+  acceptIncomingCall(): Promise<void>;
+  declineIncomingCall(options?: { busy?: boolean }): Promise<void>;
+  toggleRingtoneMuted(): void;
+  clearNotice(): void;
   endCall(): Promise<void>;
   toggleMic(): Promise<void>;
   setScreenShareMode(mode: 'text' | 'motion' | null): Promise<void>;
@@ -98,6 +126,32 @@ const SCREEN_SOURCE = 'screen_share';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Einheitliche, deutsche Fehlermeldung für Call-REST-Aufrufe. */
+function callFailureMessage(cause: unknown, fallback: string): string {
+  if (cause instanceof ApiError) {
+    if (cause.code === 'network_error') return 'Server nicht erreichbar.';
+    if (cause.status === 403) return 'Du bist kein Mitglied dieser Konversation.';
+    if (cause.status === 503) return 'Anrufe sind auf diesem Server nicht verfügbar.';
+    if (cause.status === 409) return 'Der Anruf ist nicht mehr verfügbar.';
+    return cause.message.trim() !== '' ? cause.message : fallback;
+  }
+  return cause instanceof Error && cause.message.trim() !== '' ? cause.message : fallback;
+}
+
+/** REST-Endpunkt vorhanden? (Tests/ältere Server mocken ihn nicht.) */
+function hasCallApi(name: 'inviteCall' | 'answerCall' | 'declineCall' | 'endCall' | 'callHistory'): boolean {
+  return typeof (apiClient as unknown as Record<string, unknown>)[name] === 'function';
+}
+
+/** Kurzer Hinweis nach einem beendeten Anruf. */
+function callEndNotice(reason: string | null | undefined): string {
+  if (reason === 'declined') return 'Anruf abgelehnt.';
+  if (reason === 'timeout' || reason === 'missed') return 'Anruf verpasst.';
+  if (reason === 'busy') return 'Teilnehmer ist besetzt.';
+  if (reason === 'cancelled') return 'Anruf abgebrochen.';
+  return 'Anruf beendet.';
 }
 
 interface StoredCallKey {
@@ -176,7 +230,8 @@ function participantState(participant: {
 export function useCall(): UseCallResult {
   const { e2ee } = useE2EE();
   const { profile } = useAuth();
-  const { conversations } = useChat();
+  const chat = useChat();
+  const { conversations } = chat;
   const ownerUserId = profile?.user.id ?? null;
 
   const [status, setStatus] = useState<CallStatus>('idle');
@@ -196,9 +251,28 @@ export function useCall(): UseCallResult {
   const [screenEncrypted, setScreenEncrypted] = useState(false);
   const [remoteEncryption, setRemoteEncryption] = useState<RemoteEncryption>('unknown');
   const [diagnostics, setDiagnostics] = useState<CallDiagnostics | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallState | null>(null);
+  const [incomingRemainingMs, setIncomingRemainingMs] = useState(0);
+  const [ringtoneMuted, setRingtoneMuted] = useState(false);
+  const [outgoingCall, setOutgoingCall] = useState<OutgoingCallState | null>(null);
 
   const statusRef = useRef<CallStatus>('idle');
   statusRef.current = status;
+  const incomingRef = useRef<IncomingCallState | null>(null);
+  incomingRef.current = incomingCall;
+  const outgoingRef = useRef<OutgoingCallState | null>(null);
+  outgoingRef.current = outgoingCall;
+  const ringtoneMutedRef = useRef(false);
+  ringtoneMutedRef.current = ringtoneMuted;
+  /** Signalisierter Call, dessen Medien wir gerade verbunden haben. */
+  const activeCallIdRef = useRef<string | null>(null);
+  const conversationsRef = useRef<ConversationSummary[]>(conversations);
+  conversationsRef.current = conversations;
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  /** Aktueller WS-/SW-Handler (stabile Subscription, frische Closure). */
+  const signalHandlerRef = useRef<(message: WsServerMessage) => void>(() => undefined);
+  const notificationHandlerRef = useRef<(data: unknown) => void>(() => undefined);
   const sessionRef = useRef<CallSession | null>(null);
   const livekitRef = useRef<CallMediaModules['livekit'] | null>(null);
   const startedAtRef = useRef<number | null>(null);
@@ -309,6 +383,13 @@ export function useCall(): UseCallResult {
       detachAllAudio();
       sessionRef.current = null;
       startedAtRef.current = null;
+      activeCallIdRef.current = null;
+      ringtone.stop();
+      incomingRef.current = null;
+      outgoingRef.current = null;
+      setIncomingCall(null);
+      setOutgoingCall(null);
+      setIncomingRemainingMs(0);
       setStatus(next);
       setError(message);
       setNotice(null);
@@ -668,6 +749,55 @@ export function useCall(): UseCallResult {
     ],
   );
 
+  // ── Signalisierung: eingehend ───────────────────────────────────────────
+
+  const dismissIncomingCall = useCallback((message: string | null = null): void => {
+    ringtone.stop();
+    incomingRef.current = null;
+    setIncomingCall(null);
+    setIncomingRemainingMs(0);
+    if (message !== null) setNotice(message);
+  }, []);
+
+  const ringIncomingCall = useCallback((call: CallSummary): void => {
+    if (!shouldRingForInvite(call)) return;
+    if (incomingRef.current?.call.id === call.id) return;
+    if (outgoingRef.current?.call.id === call.id) return;
+    if (activeCallIdRef.current === call.id) return;
+
+    const conversation =
+      conversationsRef.current.find((item) => item.id === call.conversationId) ?? null;
+    const next: IncomingCallState = {
+      call,
+      conversationTitle: callConversationTitle(
+        conversation,
+        ownerUserIdRef.current,
+        call.initiatorName.trim() !== '' ? call.initiatorName : 'Anruf',
+      ),
+      receivedAt: Date.now(),
+    };
+    incomingRef.current = next;
+    setIncomingCall(next);
+    setIncomingRemainingMs(incomingCallRemainingMs(call));
+  }, []);
+
+  const declineIncomingCall = useCallback(
+    async (_options: { busy?: boolean } = {}): Promise<void> => {
+      const current = incomingRef.current;
+      // Ton und Karte sofort weg — der REST-Aufruf darf die UI nicht blockieren.
+      dismissIncomingCall(null);
+      if (current === null) return;
+      if (!hasCallApi('declineCall')) return;
+      try {
+        // Die API kennt (noch) keinen Grund; „Besetzt" nutzt denselben Aufruf.
+        await apiClient.declineCall(current.call.id);
+      } catch (cause) {
+        setNotice(callFailureMessage(cause, 'Anruf konnte nicht abgelehnt werden.'));
+      }
+    },
+    [dismissIncomingCall],
+  );
+
   // ── Start ───────────────────────────────────────────────────────────────
 
   const startCall = useCallback(
@@ -951,6 +1081,149 @@ export function useCall(): UseCallResult {
     [subscribeToSession, refreshDevices, e2ee, ownerUserId, updateKeyFingerprint],
   );
 
+  // ── Signalisierung: ausgehend + Annehmen ────────────────────────────────
+
+  /**
+   * Neuer Anruf: zuerst `invite` (alle Geräte klingeln), Medien starten erst
+   * bei `call.updated`/active. Ist bereits ein Anruf offen (z. B. zweites
+   * Gerät, Gruppe), wird direkt beigetreten (bei `ringing` vorher `answer`).
+   */
+  const startOutgoingCall = useCallback(
+    async (nextConversationId: string): Promise<void> => {
+      if (statusRef.current !== 'idle' && statusRef.current !== 'error') return;
+      if (outgoingRef.current !== null) return;
+      if (!hasCallApi('inviteCall')) {
+        await startCall(nextConversationId);
+        return;
+      }
+
+      setError(null);
+      setNotice(null);
+      statusRef.current = 'ringing';
+      setStatus('ringing');
+      setConversationId(nextConversationId);
+
+      const conversation =
+        conversationsRef.current.find((item) => item.id === nextConversationId) ?? null;
+      const title = callConversationTitle(conversation, ownerUserIdRef.current, 'Sprachchat');
+
+      try {
+        const call = await apiClient.inviteCall(nextConversationId);
+        if (statusRef.current !== 'ringing') {
+          // Während des Invite abgebrochen → serverseitig aufräumen.
+          if (hasCallApi('endCall')) {
+            void apiClient.endCall(call.id, 'cancelled').catch(() => undefined);
+          }
+          return;
+        }
+        outgoingRef.current = { call, conversationTitle: title };
+        setOutgoingCall({ call, conversationTitle: title });
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 409) {
+          // Offener Anruf in dieser Konversation: beitreten statt doppelt starten.
+          let open: CallSummary | null = null;
+          if (hasCallApi('callHistory')) {
+            // Kurz nachfassen: parallele Invites sind ggf. noch nicht sichtbar.
+            for (let attempt = 0; attempt < 3 && open === null; attempt += 1) {
+              if (attempt > 0) await sleep(250);
+              try {
+                const calls = await apiClient.callHistory({ limit: 20 });
+                open =
+                  calls.find(
+                    (item) =>
+                      item.conversationId === nextConversationId &&
+                      (item.state === 'ringing' || item.state === 'active'),
+                  ) ?? null;
+              } catch {
+                open = null;
+              }
+            }
+          }
+          statusRef.current = 'idle';
+          setStatus('idle');
+          if (open !== null) {
+            activeCallIdRef.current = open.id;
+            setConversationId(nextConversationId);
+            if (open.state === 'ringing' && hasCallApi('answerCall')) {
+              try {
+                await apiClient.answerCall(open.id);
+              } catch {
+                // Läuft bereits aktiv (Race) → direkter Beitritt.
+              }
+            }
+            await startCall(nextConversationId);
+            if ((statusRef.current as CallStatus) === 'error') activeCallIdRef.current = null;
+            return;
+          }
+          setConversationId(null);
+          setNotice('In dieser Konversation klingelt oder läuft bereits ein Anruf.');
+          return;
+        }
+
+        // Ältere Server ohne Signalisierung: bestehender Direktstart bleibt.
+        if (cause instanceof ApiError && (cause.status === 404 || cause.status === 405)) {
+          statusRef.current = 'idle';
+          setStatus('idle');
+          setConversationId(null);
+          await startCall(nextConversationId);
+          return;
+        }
+
+        resetCallState(
+          'error',
+          callFailureMessage(cause, 'Anruf konnte nicht gestartet werden.'),
+        );
+      }
+    },
+    [resetCallState, startCall],
+  );
+
+  const acceptIncomingCall = useCallback(async (): Promise<void> => {
+    const current = incomingRef.current;
+    if (current === null) return;
+    if (statusRef.current !== 'idle' && statusRef.current !== 'error') {
+      await declineIncomingCall({ busy: true });
+      return;
+    }
+    if (!hasCallApi('answerCall')) {
+      await declineIncomingCall();
+      setNotice('Anrufe sind auf diesem Server nicht verfügbar.');
+      return;
+    }
+
+    const call = current.call;
+    dismissIncomingCall(null);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiClient.answerCall(call.id);
+      activeCallIdRef.current = call.id;
+      const select = chatRef.current.selectConversation;
+      if (typeof select === 'function') {
+        select.call(chatRef.current, call.conversationId);
+      }
+      await startCall(call.conversationId);
+      if (statusRef.current === 'error') activeCallIdRef.current = null;
+    } catch (cause) {
+      activeCallIdRef.current = null;
+      setNotice(callFailureMessage(cause, 'Anruf konnte nicht angenommen werden.'));
+    }
+  }, [declineIncomingCall, dismissIncomingCall, startCall]);
+
+  const finishOutgoingCall = useCallback(
+    (message: string | null): void => {
+      const hadOutgoing = outgoingRef.current !== null;
+      outgoingRef.current = null;
+      setOutgoingCall(null);
+      if (hadOutgoing || statusRef.current === 'ringing') {
+        resetCallState('idle', null);
+        setConversationId(null);
+      }
+      if (message !== null) setNotice(message);
+    },
+    [resetCallState],
+  );
+
   // ── Key-Watch (parallele Keys / Late-Join-Rotationen) ──────────────────
 
   useEffect(() => {
@@ -1011,9 +1284,22 @@ export function useCall(): UseCallResult {
     endingRef.current = true;
     startGenRef.current += 1;
     startingRef.current = false;
+    ringtone.stop();
+    const outgoing = outgoingRef.current;
+    const activeId = activeCallIdRef.current;
     const session = sessionRef.current;
     resetCallState('idle', null);
     setConversationId(null);
+
+    // Signalisierung best-effort beenden (UI ist bereits geschlossen).
+    if (hasCallApi('endCall')) {
+      if (outgoing !== null) {
+        void apiClient.endCall(outgoing.call.id, 'cancelled').catch(() => undefined);
+      } else if (activeId !== null) {
+        void apiClient.endCall(activeId, 'ended').catch(() => undefined);
+      }
+    }
+
     if (session) {
       try {
         await session.disconnect();
@@ -1023,6 +1309,200 @@ export function useCall(): UseCallResult {
     }
     endingRef.current = false;
   }, [resetCallState]);
+
+  // ── WS-/Push-Signalisierung ────────────────────────────────────────────
+
+  const handleSignalingMessage = useCallback(
+    (message: WsServerMessage): void => {
+      if (message.type === 'call.invite') {
+        ringIncomingCall(message.call);
+        return;
+      }
+
+      if (message.type === 'call.updated') {
+        const call = message.call;
+        if (outgoingRef.current?.call.id === call.id) {
+          if (call.state === 'active') {
+            outgoingRef.current = null;
+            setOutgoingCall(null);
+            activeCallIdRef.current = call.id;
+            statusRef.current = 'idle';
+            setStatus('idle');
+            setConversationId(call.conversationId);
+            void startCall(call.conversationId);
+          } else if (call.state !== 'ringing') {
+            finishOutgoingCall(callEndNotice(call.endReason ?? call.state));
+          }
+          return;
+        }
+
+        if (incomingRef.current?.call.id === call.id) {
+          // Anderes Gerät hat angenommen/abgelehnt → Karte schließen.
+          if (call.state !== 'ringing') dismissIncomingCall(null);
+          return;
+        }
+
+        if (
+          activeCallIdRef.current === call.id &&
+          call.state !== 'active' &&
+          call.state !== 'ringing'
+        ) {
+          activeCallIdRef.current = null;
+          void endCall();
+          setNotice(callEndNotice(call.endReason ?? call.state));
+        }
+        return;
+      }
+
+      if (message.type === 'call.ended') {
+        if (outgoingRef.current?.call.id === message.callId) {
+          finishOutgoingCall(callEndNotice(message.reason));
+          return;
+        }
+        if (incomingRef.current?.call.id === message.callId) {
+          dismissIncomingCall(null);
+          return;
+        }
+        if (activeCallIdRef.current === message.callId) {
+          activeCallIdRef.current = null;
+          void endCall();
+          setNotice(callEndNotice(message.reason));
+        }
+      }
+    },
+    [dismissIncomingCall, endCall, finishOutgoingCall, ringIncomingCall, startCall],
+  );
+  signalHandlerRef.current = handleSignalingMessage;
+
+  /** Service-Worker-Klick: Konversation öffnen, bei `call` Klingel-UI zeigen. */
+  const handleNotificationClick = useCallback(
+    (data: unknown): void => {
+      if (typeof data !== 'object' || data === null) return;
+      const record = data as { type?: unknown; callId?: unknown; conversationId?: unknown };
+      const targetConversationId =
+        typeof record.conversationId === 'string' ? record.conversationId : null;
+      if (targetConversationId !== null) {
+        const select = chatRef.current.selectConversation;
+        if (typeof select === 'function') select.call(chatRef.current, targetConversationId);
+      }
+
+      if (
+        record.type !== 'call' ||
+        typeof record.callId !== 'string' ||
+        targetConversationId === null ||
+        incomingRef.current?.call.id === record.callId ||
+        outgoingRef.current?.call.id === record.callId ||
+        activeCallIdRef.current === record.callId ||
+        !hasCallApi('callHistory')
+      ) {
+        return;
+      }
+
+      const callId = record.callId;
+      void apiClient
+        .callHistory({ limit: 50 })
+        .then((calls) => {
+          const call = calls.find((item) => item.id === callId);
+          if (call !== undefined) ringIncomingCall(call);
+        })
+        .catch(() => undefined);
+    },
+    [ringIncomingCall],
+  );
+  notificationHandlerRef.current = handleNotificationClick;
+
+  // Bestehender WebSocket: keine zweite Verbindung, nur `call.*` mitlesen.
+  useEffect(() => {
+    const subscribe = chat.subscribeEvents;
+    if (typeof subscribe !== 'function') return undefined;
+    return subscribe((message) => signalHandlerRef.current(message));
+  }, [chat.subscribeEvents]);
+
+  // Nach Reload/kaltem Push-Klick: offenen Klingel-Anruf per REST nachladen.
+  useEffect(() => {
+    if (ownerUserId === null || !hasCallApi('callHistory')) return undefined;
+    let cancelled = false;
+    void apiClient
+      .callHistory({ limit: 10 })
+      .then((calls) => {
+        if (cancelled) return;
+        const ringing = calls.find(
+          (call) =>
+            shouldRingForInvite(call) &&
+            call.id !== outgoingRef.current?.call.id &&
+            call.id !== activeCallIdRef.current,
+        );
+        if (ringing !== undefined) ringIncomingCall(ringing);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerUserId, ringIncomingCall]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
+    const onMessage = (event: MessageEvent): void => {
+      const payload = event.data as { type?: unknown; data?: unknown } | null;
+      if (
+        payload === null ||
+        typeof payload !== 'object' ||
+        payload.type !== 'notification-click'
+      ) {
+        return;
+      }
+      notificationHandlerRef.current(payload.data);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+
+  // Countdown: nach 60 s (Server-Timeout) verschwindet die Klingel-UI.
+  useEffect(() => {
+    if (incomingCall === null) {
+      setIncomingRemainingMs(0);
+      return undefined;
+    }
+    const update = (): void => {
+      const remaining = incomingCallRemainingMs(incomingCall.call);
+      setIncomingRemainingMs(remaining);
+      if (remaining <= 0) {
+        ringtone.stop();
+        incomingRef.current = null;
+        setIncomingCall(null);
+      }
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [incomingCall]);
+
+  // Klingelton: startet/stoppt mit Karte bzw. Stummschaltung.
+  useEffect(() => {
+    if (incomingCall === null || ringtoneMuted) {
+      ringtone.stop();
+      return undefined;
+    }
+    void ringtone.start();
+    return () => {
+      ringtone.stop();
+    };
+  }, [incomingCall, ringtoneMuted]);
+
+  const toggleRingtoneMuted = useCallback((): void => {
+    const next = !ringtoneMutedRef.current;
+    ringtoneMutedRef.current = next;
+    setRingtoneMuted(next);
+    if (next) {
+      ringtone.stop();
+    } else if (incomingRef.current !== null) {
+      void ringtone.start();
+    }
+  }, []);
+
+  const clearNotice = useCallback((): void => {
+    setNotice(null);
+  }, []);
 
   const toggleMic = useCallback(async (): Promise<void> => {
     const session = sessionRef.current;
@@ -1195,7 +1675,16 @@ export function useCall(): UseCallResult {
     screenEncrypted,
     remoteEncryption,
     diagnostics,
+    incomingCall,
+    incomingRemainingMs,
+    ringtoneMuted,
+    outgoingCall,
     startCall,
+    startOutgoingCall,
+    acceptIncomingCall,
+    declineIncomingCall,
+    toggleRingtoneMuted,
+    clearNotice,
     endCall,
     toggleMic,
     setScreenShareMode,

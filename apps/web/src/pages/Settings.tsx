@@ -9,6 +9,7 @@ import { apiClient } from '../lib/client';
 import { Alert, Badge, Button, Card, Input } from '../components/ui';
 import { ServerSettings } from '../components/ServerSettings';
 import { NotificationSettings } from '../components/NotificationSettings';
+import { PushSettings } from '../notifications/PushSettings';
 
 export function SettingsPage(): ReactNode {
   const { profile, reloadProfile } = useAuth();
@@ -72,6 +73,8 @@ export function SettingsPage(): ReactNode {
       <ChatKeysCard />
 
       <NotificationSettings />
+
+      <PushSettings />
 
       <ServerSettings variant="settings" />
 

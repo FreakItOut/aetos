@@ -4,11 +4,16 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
-## [Unreleased]
+## [0.3.0 / 0.6.0] – 2026-12-03
 
 ### Hinzugefügt
 
-- **Client 0.2.0**
+- **Client 0.3.0**
+  - Eingehende Anrufe klingeln (Karte, Countdown, Klingelton, Annehmen/Ablehnen/Besetzt).
+  - Anrufhistorie mit Richtung, Status, Dauer und Zurückrufen.
+  - Web Push für Anrufe und Nachrichten bei geschlossenem Tab/gesperrtem Handy.
+  - Sprung zur zitierten Nachricht, Ungelesen-Trenner, „Zu neuen Nachrichten“.
+  - Datei-/Bildvorschau, PDF/Text-Vorschau, Drag & Drop, Einfügen aus der Zwischenablage.
   - Sprachchat als angedocktes Panel (Desktop rechts, mobil unten, einklappbar);
     Chat und Composer bleiben während eines Anrufs bedienbar.
   - Suche in der Konversationsliste und im Nachrichtenverlauf (Trefferzähler,
@@ -20,12 +25,14 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
     API/WebSocket/Medien werden nie gecacht).
   - Call-Hinweis „Handy-Anrufe nur im WLAN“ und Verbindungsdiagnose im Panel.
   - Klarere Onboarding-Hinweise zu Backup/Import und Gerätewechsel.
-- **Manager 0.5.2**
+- **Manager 0.6.0**
   - Systemzustand-Panel: TLS-Restlaufzeit, Tailscale, Backup-Alter (lokal und
     off-site), Datenträger, Watchdog, `readyz`-Latenz.
   - HTTP/3-Firewallregel (`Nexus Native HTTPS UDP`, UDP 8443) für Tailnet, LAN
     und Public.
   - Korrekter MIME-Typ für `manifest.webmanifest` (PWA-Installation).
+  - Wartungsaktionen im Systemzustand (Backup, Off-site, Restore-Drill, Alarmtest, Watchdog, Zertifikat).
+  - Log-Suche, Level-Filter, Kopieren und Export.
 - **Betrieb**
   - Wöchentliche Zertifikatserneuerung (nur bei < 25 Tagen Restlaufzeit).
   - Watchdog-Wiederholung korrigiert (unbegrenzt alle 5 Minuten).
@@ -34,6 +41,9 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
   - Verschlüsseltes Off-site-Backup (AES-256/PBKDF2) auf separates Laufwerk,
     inkl. Verifikation und Aufbewahrung.
   - Runbook, Tailscale-ACL-Empfehlung und Signing-Optionen dokumentiert.
+  - Registrierung geschlossen; neue Konten nur über den Manager.
+  - Push-Alarmierung (ntfy) aktiv, Restore-Drill automatisiert.
+  - Git-Repository mit Remote und GitHub-CI.
 
 ### Geändert
 

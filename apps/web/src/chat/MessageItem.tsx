@@ -22,7 +22,9 @@ export function MessageItem({
   readReceipt,
   highlightQuery = '',
   highlightActive = false,
+  highlighted = false,
   onReply,
+  onJumpToMessage,
   onToggleReaction,
   onEdit,
   onDelete,
@@ -39,7 +41,11 @@ export function MessageItem({
   highlightQuery?: string | undefined;
   /** Ist diese Nachricht der aktuell angesprungene Treffer? */
   highlightActive?: boolean | undefined;
+  /** Kurzzeitig hervorgehoben (Sprung zur Originalnachricht). */
+  highlighted?: boolean | undefined;
   onReply: (message: ChatMessageView) => void;
+  /** Klick auf den Zitat-Block: zur Originalnachricht springen. */
+  onJumpToMessage: (messageId: string) => void;
   onToggleReaction: (targetMessageId: string, emoji: string, action: 'add' | 'remove') => void;
   onEdit: (message: ChatMessageView) => void;
   onDelete: (message: ChatMessageView) => void;
@@ -72,7 +78,10 @@ export function MessageItem({
   const quotedSender = quotedMessage ? memberName(quotedMessage.senderUserId) : null;
 
   return (
-    <div className={`group flex flex-col ${own ? 'items-end' : 'items-start'}`}>
+    <div
+      className={`group flex flex-col ${own ? 'items-end' : 'items-start'} ${highlighted ? 'message-highlight rounded-xl ring-1 ring-indigo-400/40' : ''}`}
+      data-highlighted={highlighted ? 'true' : undefined}
+    >
       {!own ? (
         <p className="mb-0.5 px-1 text-[11px] font-medium text-zinc-400">{senderName}</p>
       ) : null}
@@ -88,14 +97,32 @@ export function MessageItem({
           } ${failed ? 'ring-rose-400/50' : ''}`}
         >
           {quotedMessage ? (
-            <div className="mb-1.5 rounded-lg border-l-2 border-indigo-400/60 bg-black/20 px-2 py-1 text-xs text-zinc-400">
+            <button
+              type="button"
+              data-testid="reply-jump"
+              onClick={() => onJumpToMessage(quotedMessage.id)}
+              aria-label={`Zur Originalnachricht von ${quotedSender ?? 'Unbekannt'} springen`}
+              title="Zur Originalnachricht springen"
+              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-indigo-400/60 bg-black/20 px-2 py-1 text-left text-xs text-zinc-400 transition hover:border-indigo-300 hover:bg-black/30"
+            >
               <p className="font-medium text-zinc-300">{quotedSender}</p>
               <p className="line-clamp-2">
                 {quotedMessage.deleted === true
                   ? 'Nachricht gelöscht'
                   : (quotedMessage.body ?? (quotedMessage.kind === 'file' ? '📎 Anhang' : ''))}
               </p>
-            </div>
+            </button>
+          ) : message.replyToMessageId !== undefined && message.replyToMessageId !== null ? (
+            <button
+              type="button"
+              data-testid="reply-jump"
+              onClick={() => onJumpToMessage(message.replyToMessageId ?? '')}
+              aria-label="Originalnachricht ist nicht geladen — Hinweis anzeigen"
+              title="Originalnachricht ist nicht geladen"
+              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-zinc-500/40 bg-black/20 px-2 py-1 text-left text-xs text-zinc-500 transition hover:bg-black/30"
+            >
+              ↩ Antwort auf eine nicht geladene Nachricht
+            </button>
           ) : null}
 
           {message.deleted === true ? (
@@ -178,16 +205,20 @@ export function MessageItem({
         >
           <Button
             variant="subtle"
+            type="button"
             className="px-1.5 py-1 text-xs"
             title="Antworten"
+            aria-label="Auf Nachricht antworten"
             onClick={() => onReply(message)}
           >
             ↩
           </Button>
           <Button
             variant="subtle"
+            type="button"
             className="px-1.5 py-1 text-xs"
             title="Reagieren"
+            aria-label="Mit 👍 reagieren"
             onClick={() => onToggleReaction(message.id, '👍', 'add')}
           >
             😊
@@ -195,8 +226,10 @@ export function MessageItem({
           {own && message.kind === 'text' && message.deleted !== true ? (
             <Button
               variant="subtle"
+              type="button"
               className="px-1.5 py-1 text-xs"
               title="Bearbeiten"
+              aria-label="Nachricht bearbeiten"
               onClick={() => onEdit(message)}
             >
               ✏️
@@ -205,8 +238,10 @@ export function MessageItem({
           {own && message.deleted !== true ? (
             <Button
               variant="subtle"
+              type="button"
               className="px-1.5 py-1 text-xs"
               title="Löschen"
+              aria-label="Nachricht löschen"
               onClick={() => onDelete(message)}
             >
               🗑️

@@ -334,8 +334,13 @@ export function stackStatus(): Promise<ServiceStatus[]> {
   return call<ServiceStatus[]>('stackStatus');
 }
 
+/** `readLogs` liefert je nach Backend String oder String-Array; hier vereinheitlicht. */
+export function normalizeLogText(value: string | string[]): string {
+  return Array.isArray(value) ? value.join('\n') : value;
+}
+
 export function readLogs(service: string, lines = 200): Promise<string> {
-  return call<string>('readLogs', { service, lines });
+  return call<string | string[]>('readLogs', { service, lines }).then(normalizeLogText);
 }
 
 export function createAdmin(input: { handle: string; password: string }): Promise<void> {
@@ -486,6 +491,42 @@ export function tailscaleCert(): Promise<TailscaleCertResult> {
 /** Liest Zertifikat, Tailscale, Backups, Datenträger, Watchdog und `readyz`. */
 export function systemHealth(): Promise<SystemHealth> {
   return call<SystemHealth>('systemHealth');
+}
+
+// ── Wartungsaktionen ──────────────────────────────────────────────────────
+
+/** Feste Whitelist; das Backend lehnt alles andere ab. */
+export type OpsActionId =
+  | 'backupNow'
+  | 'offsiteBackup'
+  | 'restoreDrill'
+  | 'testAlert'
+  | 'watchdog'
+  | 'certRenew';
+
+export interface OpsActionStatus {
+  action: string;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface OpsActionResult {
+  action: string;
+  ok: boolean;
+  exitCode: number | null;
+  output: string;
+  timedOut: boolean;
+  durationMs: number;
+}
+
+/** Prüft, welche Skripte/Voraussetzungen vorhanden sind (ohne Ausführung). */
+export function opsActionsStatus(): Promise<OpsActionStatus[]> {
+  return call<OpsActionStatus[]>('opsActionsStatus');
+}
+
+/** Führt genau eine freigegebene Aktion aus. */
+export function runOpsAction(action: OpsActionId): Promise<OpsActionResult> {
+  return call<OpsActionResult>('runOpsAction', { action });
 }
 
 // ── Native (ohne Docker) ──────────────────────────────────────────────────

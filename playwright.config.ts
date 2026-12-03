@@ -3,8 +3,14 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * E2E-Konfiguration für Nexus.
  *
- * Ein einziges Projekt: Jeder Test öffnet selbst die benötigten Browser-Kontexte
- * (zwei Nutzer = zwei Kontexte im selben Browser). Die isolierte API (8081) und
+ * Zwei Projekte mit gemeinsamer baseURL:
+ *  - `chromium`: Desktop-Chrome (Layout ab `lg`, Call-Panel als rechte Spalte).
+ *  - `mobile`: Pixel 7 (412×915, Touch, Mobile-Layout, Sidebar als Drawer,
+ *    Call-Panel als einklappbares Bottom-Panel).
+ *
+ * Jeder Test öffnet selbst die benötigten Browser-Kontexte (zwei Nutzer = zwei
+ * Kontexte im selben Browser) und übernimmt dabei die Viewport-/Touch-Optionen
+ * des jeweiligen Projekts (siehe `e2e/helpers.ts`). Die isolierte API (8081) und
  * das Web (5174) startet `scripts/e2e.mjs`; Playwright startet keine Server.
  *
  * `PLAYWRIGHT_CHANNEL=msedge` kann als Ausweichlösung genutzt werden, wenn der
@@ -26,7 +32,7 @@ export default defineConfig({
   outputDir: 'test-results',
   use: {
     baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
-    trace: 'retain-on-failure',
+    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     actionTimeout: 20_000,
@@ -49,6 +55,10 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'mobile',
+      use: { ...devices['Pixel 7'] },
     },
   ],
 });

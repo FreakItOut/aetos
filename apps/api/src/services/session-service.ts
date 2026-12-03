@@ -4,7 +4,7 @@ import { ErrorCodes, type DevicePlatform, type SessionInfo } from '@nexus/protoc
 import type { AppConfig } from '../config';
 import type { Db } from '../db/client';
 import { devices, sessions, users, type DeviceRow, type SessionRow } from '../db/schema';
-import { ApiError } from '../lib/errors';
+import { ApiError, isUniqueViolation } from '../lib/errors';
 import { RedisKeys, TTL } from '../lib/channels';
 import type { RequestMeta } from '../lib/request-meta';
 import {
@@ -390,13 +390,6 @@ export class SessionService {
       .limit(1);
     return row ?? null;
   }
-}
-
-/** PostgreSQL Unique-Verletzung (SQLSTATE 23505). */
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
-  );
 }
 
 function defaultDeviceName(platform: DevicePlatform): string {

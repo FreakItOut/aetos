@@ -149,6 +149,12 @@ const rawEnvSchema = z.object({
   LIVEKIT_API_KEY: z.string().optional(),
   LIVEKIT_API_SECRET: z.string().optional(),
   LIVEKIT_TOKEN_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(600),
+
+  // ── Web Push (Anruf-Benachrichtigungen) ───────────────────────────────
+  /** Fehlen beide Keys, werden sie beim Start erzeugt und in app_settings abgelegt. */
+  NEXUS_VAPID_PUBLIC_KEY: z.string().optional(),
+  NEXUS_VAPID_PRIVATE_KEY: z.string().optional(),
+  NEXUS_VAPID_SUBJECT: z.string().default('mailto:noreply@nexus.local'),
 });
 
 export interface AppConfig {
@@ -205,6 +211,12 @@ export interface AppConfig {
     apiKey: string;
     apiSecret: string;
     tokenTtlSeconds: number;
+  };
+  push: {
+    /** Aus Env oder app_settings; leer = Web Push deaktiviert. */
+    vapidPublicKey: string | undefined;
+    vapidPrivateKey: string | undefined;
+    subject: string;
   };
 }
 
@@ -334,6 +346,11 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
       apiKey: livekitApiKey,
       apiSecret: livekitApiSecret,
       tokenTtlSeconds: raw.LIVEKIT_TOKEN_TTL_SECONDS,
+    },
+    push: {
+      vapidPublicKey: raw.NEXUS_VAPID_PUBLIC_KEY?.trim() || undefined,
+      vapidPrivateKey: raw.NEXUS_VAPID_PRIVATE_KEY?.trim() || undefined,
+      subject: raw.NEXUS_VAPID_SUBJECT.trim() || 'mailto:noreply@nexus.local',
     },
   };
 }

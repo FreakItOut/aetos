@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { systemHealth, type HealthState, type SystemHealth } from '../lib/ipc';
+import {
+  opsActionsStatus,
+  runOpsAction as runOpsActionCommand,
+  systemHealth,
+  type HealthState,
+  type OpsActionId,
+  type OpsActionResult,
+  type OpsActionStatus,
+  type SystemHealth,
+} from '../lib/ipc';
 import {
   HEALTH_THRESHOLD_HINT,
   buildHealthRows,
@@ -12,6 +21,65 @@ import { Alert, Button, Card, LampDot } from './ui';
 
 const ERROR_MESSAGE =
   'Systemzustand konnte nicht gelesen werden. Was tun? Prüfe den Datenordner und versuche es erneut.';
+
+interface OpsActionMeta {
+  id: OpsActionId;
+  label: string;
+  hint: string;
+  confirm: string;
+  warning?: string;
+  dangerous?: boolean;
+}
+
+const OPS_ACTIONS: OpsActionMeta[] = [
+  {
+    id: 'backupNow',
+    label: 'Backup jetzt',
+    hint: 'Erstellt sofort ein lokales Backup über createBackup().',
+    confirm: 'Lokales Backup jetzt erstellen?',
+  },
+  {
+    id: 'offsiteBackup',
+    label: 'Off-site-Backup jetzt',
+    hint: 'Verschlüsselt das neueste lokale Backup und legt es am Off-site-Ziel ab.',
+    confirm:
+      'Off-site-Backup jetzt starten? Das neueste lokale Backup wird verschlüsselt und zum Off-site-Ziel kopiert.',
+  },
+  {
+    id: 'restoreDrill',
+    label: 'Restore-Drill jetzt',
+    hint: 'Prüft das neueste Off-site-Backup (Hash, Archiv, pg_restore). Schreibt nichts in die Datenbank.',
+    confirm:
+      'Restore-Drill jetzt starten? Er prüft das neueste Off-site-Backup und schreibt nichts in die laufende Datenbank.',
+  },
+  {
+    id: 'testAlert',
+    label: 'Alarm testen',
+    hint: 'Sendet einen Testalarm über alert.ps1 (Level info).',
+    confirm: 'Testalarm jetzt senden?',
+  },
+  {
+    id: 'watchdog',
+    label: 'Watchdog jetzt',
+    hint: 'Führt den Watchdog-Lauf jetzt aus und protokolliert das Ergebnis.',
+    confirm: 'Watchdog jetzt ausführen?',
+  },
+  {
+    id: 'certRenew',
+    label: 'Zertifikat erneuern',
+    hint: 'Erneuert das TLS-Zertifikat über cert-renew.ps1.',
+    warning: 'Achtung: Stack-Neustart, ca. 1–2 Minuten nicht erreichbar.',
+    confirm:
+      'Zertifikat wirklich erneuern?\n\nDer Server-Stack wird dafür neu gestartet und ist etwa 1–2 Minuten nicht erreichbar. Nur fortfahren, wenn gerade keine Nutzer aktiv sind.',
+    dangerous: true,
+  },
+];
+
+interface ActionRun {
+  pending: boolean;
+  result?: OpsActionResult;
+  error?: string;
+}
 
 function badgeClass(state: HealthState): string {
   return state === 'ok'
@@ -30,12 +98,42 @@ function overallLabel(state: HealthState): string {
   return 'Alles in Ordnung';
 }
 
-/** Kompakter Gesundheitsüberblick für das Dashboard (nur lesend). */
+function runState(run: ActionRun): 'pending' | 'success' | 'error' {
+  if (run.pending) return 'pending';
+  if (run.error !== undefined) return 'error';
+  if (run.result !== undefined) {
+    return run.result.ok && !run.result.timedOut ? 'success' : 'error';
+  }
+  return 'pending';
+}
+
+function resultLine(action: OpsActionMeta, run: ActionRun): string {
+  if (run.pending) return `${action.label}: läuft …`;
+  if (run.error !== undefined) return `${action.label} fehlgeschlagen: ${run.error}`;
+  const result = run.result;
+  if (result === undefined) return '';
+  if (result.timedOut) {
+    return `${action.label}: Zeitüberschreitung nach 15 Minuten. ${result.output}`;
+  }
+  if (result.ok) {
+    return `${action.label}: erfolgreich. ${result.output}`;
+  }
+  const code = result.exitCode === null ? 'ohne Exitcode' : `Exit ${result.exitCode}`;
+  return `${action.label} fehlgeschlagen (${code}). ${result.output}`;
+}
+
+/** Kompakter Gesundheitsüberblick für das Dashboard inkl. Wartungsaktionen. */
 export function SystemHealthPanel(): ReactNode {
   const [snapshot, setSnapshot] = useState<SystemHealth | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<Partial<
+    Record<OpsActionId, OpsActionStatus>
+  > | null>(null);
+  const [actionStatusError, setActionStatusError] = useState<string | null>(null);
+  const [actionRuns, setActionRuns] = useState<Partial<Record<OpsActionId, ActionRun>>>({});
   const mounted = useRef(true);
+  const actionLock = useRef(false);
 
   const refresh = useCallback(async (): Promise<void> => {
     if (!mounted.current) return;
@@ -56,16 +154,83 @@ export function SystemHealthPanel(): ReactNode {
     }
   }, []);
 
+  const loadActionStatus = useCallback(async (): Promise<void> => {
+    try {
+      if (typeof opsActionsStatus !== 'function') {
+        throw new Error('IPC nicht verfügbar.');
+      }
+      const list = await opsActionsStatus();
+      if (!mounted.current) return;
+      const map: Partial<Record<OpsActionId, OpsActionStatus>> = {};
+      for (const entry of list) {
+        if (OPS_ACTIONS.some((action) => action.id === entry.action)) {
+          map[entry.action as OpsActionId] = entry;
+        }
+      }
+      setActionStatus(map);
+      setActionStatusError(null);
+    } catch (cause) {
+      if (!mounted.current) return;
+      setActionStatus({});
+      setActionStatusError(
+        cause instanceof Error
+          ? `Verfügbarkeit der Wartungsaktionen konnte nicht geprüft werden: ${cause.message}`
+          : 'Verfügbarkeit der Wartungsaktionen konnte nicht geprüft werden.',
+      );
+    }
+  }, []);
+
   useEffect(() => {
     mounted.current = true;
     void refresh();
+    void loadActionStatus();
     return () => {
       mounted.current = false;
     };
-  }, [refresh]);
+  }, [refresh, loadActionStatus]);
 
   const rows = snapshot === null ? [] : buildHealthRows(snapshot);
   const overall = overallState(rows);
+  const actionBusy = Object.values(actionRuns).some((entry) => entry?.pending === true);
+  const actions = actionStatus === null
+    ? []
+    : OPS_ACTIONS.filter((action) => actionStatus[action.id] !== undefined);
+
+  async function executeAction(action: OpsActionMeta): Promise<void> {
+    const status = actionStatus?.[action.id];
+    if (status === undefined || !status.available || actionLock.current) return;
+    if (typeof window.confirm === 'function' && !window.confirm(action.confirm)) return;
+
+    actionLock.current = true;
+    setActionRuns((previous) => ({
+      ...previous,
+      [action.id]: { pending: true },
+    }));
+    try {
+      if (typeof runOpsActionCommand !== 'function') {
+        throw new Error('IPC nicht verfügbar.');
+      }
+      const result = await runOpsActionCommand(action.id);
+      if (!mounted.current) return;
+      setActionRuns((previous) => ({
+        ...previous,
+        [action.id]: { pending: false, result },
+      }));
+    } catch (cause) {
+      if (!mounted.current) return;
+      setActionRuns((previous) => ({
+        ...previous,
+        [action.id]: {
+          pending: false,
+          error: cause instanceof Error ? cause.message : 'Aktion fehlgeschlagen.',
+        },
+      }));
+    } finally {
+      actionLock.current = false;
+      // Nach jeder Aktion (auch nach Fehlern) den Systemzustand neu prüfen.
+      if (mounted.current) await refresh();
+    }
+  }
 
   return (
     <Card
@@ -125,6 +290,66 @@ export function SystemHealthPanel(): ReactNode {
           </div>
 
           <p className="health-legend">{HEALTH_THRESHOLD_HINT}</p>
+
+          {actionStatusError !== null ? (
+            <p className="muted text-xs" data-testid="ops-status-error">
+              {actionStatusError}
+            </p>
+          ) : null}
+
+          {actions.length > 0 ? (
+            <div className="ops-section">
+              <div className="ops-section-head">
+                <h3 className="ops-section-title">Wartungsaktionen</h3>
+                <span className="muted text-xs">
+                  Ergebnis erscheint an der Aktion; der Systemzustand wird danach neu geprüft.
+                </span>
+              </div>
+              <div className="ops-actions" data-testid="ops-actions">
+                {actions.map((action) => {
+                  const status = actionStatus?.[action.id];
+                  const run = actionRuns[action.id];
+                  const unavailable = status === undefined || !status.available;
+                  const reason = status?.reason ?? null;
+                  const hint = unavailable && reason !== null ? reason : action.hint;
+                  return (
+                    <div
+                      className={`ops-action ${unavailable ? 'ops-action-unavailable' : ''}`}
+                      key={action.id}
+                      data-testid={`ops-action-${action.id}`}
+                    >
+                      <span className="ops-action-label">{action.label}</span>
+                      <span className="ops-action-hint" title={hint}>
+                        {hint}
+                      </span>
+                      {action.warning !== undefined && !unavailable ? (
+                        <span className="ops-action-warning">{action.warning}</span>
+                      ) : null}
+                      <Button
+                        data-testid={`ops-${action.id}`}
+                        variant={action.dangerous === true ? 'danger' : 'secondary'}
+                        pending={run?.pending === true}
+                        disabled={unavailable || actionBusy}
+                        title={unavailable ? hint : action.confirm}
+                        onClick={() => void executeAction(action)}
+                      >
+                        {action.label}
+                      </Button>
+                      {run !== undefined ? (
+                        <p
+                          className="ops-result"
+                          data-testid={`ops-result-${action.id}`}
+                          data-state={runState(run)}
+                        >
+                          {resultLine(action, run)}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </>
       )}
     </Card>

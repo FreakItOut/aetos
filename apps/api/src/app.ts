@@ -8,11 +8,13 @@ import { registerSecurity } from './plugins/security';
 import { authRoutes } from './routes/auth';
 import { adminRoutes } from './routes/admin';
 import { attachmentsRoutes } from './routes/attachments';
+import { callsRoutes } from './routes/calls';
 import { conversationsRoutes } from './routes/conversations';
 import { devicesRoutes } from './routes/devices';
 import { healthRoutes } from './routes/health';
 import { keysRoutes } from './routes/keys';
 import { meRoutes } from './routes/me';
+import { pushRoutes } from './routes/push';
 import { rtcRoutes } from './routes/rtc';
 import { totpRoutes } from './routes/totp';
 import { usersRoutes } from './routes/users';
@@ -23,12 +25,14 @@ import { AuditService } from './services/audit-service';
 import { AdminService } from './services/admin-service';
 import { AttachmentService } from './services/attachment-service';
 import { AuthService } from './services/auth-service';
+import { CallsService, DrizzleCallsRepository } from './services/calls-service';
 import type { AppServices } from './services/container';
 import { ConversationService } from './services/conversation-service';
 import { KeyService } from './services/key-service';
 import { LivekitService, type RoomParticipantRemover } from './services/livekit-service';
 import { MessageService } from './services/message-service';
 import { PresenceService } from './services/presence-service';
+import { DrizzlePushStore, PushService } from './services/push-service';
 import { SessionService } from './services/session-service';
 import { SettingsService } from './services/settings-service';
 import { TotpService } from './services/totp-service';
@@ -139,6 +143,31 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     audit,
     livekit: livekitService,
   });
+  const pushService = new PushService({
+    store: new DrizzlePushStore(options.db),
+    keyConfig: {
+      vapidPublicKey: config.push.vapidPublicKey,
+      vapidPrivateKey: config.push.vapidPrivateKey,
+      subject: config.push.subject,
+    },
+    log: app.log,
+  });
+  await pushService.initialize();
+  const callsService = new CallsService({
+    repo: new DrizzleCallsRepository(options.db),
+    requireMembership: async (userId, conversationId) => {
+      await conversationService.requireMembership(userId, conversationId);
+    },
+    eventBus,
+    push: pushService,
+    audit,
+    log: app.log,
+  });
+  callsService.startSweeper();
+  app.addHook('onClose', async () => {
+    callsService.stopSweeper();
+  });
+
   const messageService = new MessageService({
     db: options.db,
     audit,
@@ -184,6 +213,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     keyService,
     userService,
     conversations: conversationService,
+    calls: callsService,
+    push: pushService,
     messages: messageService,
     attachments: attachmentService,
     livekit: livekitService,
@@ -196,6 +227,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await app.register(webauthnRoutes(services), { prefix: '/api/v1/auth/webauthn' });
   await app.register(keysRoutes(services), { prefix: '/api/v1/keys' });
   await app.register(conversationsRoutes(services), { prefix: '/api/v1/conversations' });
+  await app.register(callsRoutes(services), { prefix: '/api/v1' });
+  await app.register(pushRoutes(services), { prefix: '/api/v1/push' });
   await app.register(attachmentsRoutes(services), { prefix: '/api/v1/attachments' });
   await app.register(rtcRoutes(services), { prefix: '/api/v1/rtc' });
   await app.register(meRoutes(services), { prefix: '/api/v1' });

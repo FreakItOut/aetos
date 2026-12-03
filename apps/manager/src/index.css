@@ -1088,6 +1088,96 @@ input[type='time'].input {
   overflow-wrap: anywhere;
 }
 
+/* Wartungsaktionen im Systemzustand */
+.ops-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.ops-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.ops-section-title {
+  font-size: 12.8px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ops-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.ops-action {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ops-action-unavailable {
+  opacity: 0.72;
+}
+
+.ops-action-label {
+  font-size: 12.6px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ops-action-hint {
+  color: var(--muted-dim);
+  font-size: 11.3px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ops-action-warning {
+  color: var(--warn);
+  font-size: 11.3px;
+  font-weight: 550;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ops-action .btn {
+  width: 100%;
+  margin-top: 2px;
+  white-space: normal;
+  text-align: center;
+}
+
+.ops-result {
+  font-size: 11.4px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ops-result[data-state='success'] {
+  color: #bbf7d0;
+}
+
+.ops-result[data-state='error'] {
+  color: #fda4af;
+}
+
+.ops-result[data-state='pending'] {
+  color: var(--muted);
+}
+
 .lamp {
   position: relative;
   flex: none;
@@ -1458,6 +1548,51 @@ input[type='time'].input {
 .log-view:empty::before {
   content: 'Keine Log-Zeilen.';
   color: var(--muted-dim);
+}
+
+.log-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.log-toolbar .field {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.log-toolbar .log-field-service,
+.log-toolbar .log-field-level,
+.log-toolbar .log-field-lines {
+  flex: 0 1 160px;
+}
+
+.log-toolbar .log-field-search {
+  flex: 2 1 220px;
+}
+
+.log-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.log-notice {
+  font-size: 11.6px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.log-notice-success {
+  color: #bbf7d0;
+}
+
+.log-notice-error {
+  color: #fda4af;
 }
 
 /* ------------------------------------------------------------------ */

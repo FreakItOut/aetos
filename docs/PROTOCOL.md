@@ -543,3 +543,88 @@ Sender-Key-Nachrichten, States, File-Key). Abwärtskompatible Erweiterungen sind
 additiv; inkompatible Änderungen (neue Domänen-Strings, geänderte Reihenfolgen,
 neue KDFs) erfordern Version 2 **plus** eine Übergangsregel, weil alte
 Nachrichten sonst unlesbar werden.
+
+## 14. Anruf-Signalisierung & Web Push (REST + WS)
+
+Die Klingel-Signalisierung ist **orthogonal zur E2EE**: Sie transportiert nur
+Metadaten (wer ruft in welcher Konversation an). Der Medienstrom wird wie bisher
+über LiveKit aufgebaut (`POST /api/v1/rtc/token`).
+
+### 14.1 REST
+
+Alle Routen benötigen `Authorization: Bearer <accessToken>` und prüfen die
+Konversationsmitgliedschaft.
+
+| Methode | Pfad | Antwort | Bedeutung |
+| --- | --- | --- | --- |
+| POST | `/api/v1/conversations/:conversationId/calls/invite` | `201 { call }` | Klingeln starten; `409`, wenn in der Konversation bereits ein Anruf klingelt/läuft |
+| POST | `/api/v1/calls/:callId/answer` | `200 { call }` | Anruf annehmen (`ringing → active`) |
+| POST | `/api/v1/calls/:callId/decline` | `200 { call }` | Ablehnen (`ringing → declined`) |
+| POST | `/api/v1/calls/:callId/end` | `200 { call }` | Beenden; optional `{ "reason": "hangup" }` |
+| GET | `/api/v1/calls?limit=50&before=<ISO>` | `200 { calls: [...] }` | Historie des Nutzers, neueste zuerst |
+
+`call`-DTO:
+
+```json
+{
+  "id": "uuid",
+  "conversationId": "uuid",
+  "state": "ringing | active | ended | missed | declined",
+  "initiatorUserId": "uuid",
+  "initiatorName": "Alice",
+  "startedAt": "2026-01-01T00:00:00.000Z",
+  "answeredAt": null,
+  "endedAt": null,
+  "endReason": null
+}
+```
+
+Ein klingelnder Anruf wird nach **60 s** ohne Antwort `missed`. Die Prüfung
+läuft lazy bei jedem Read/Action und zusätzlich als leichter Sweep im
+API-Prozess (kein separater Cron-Dienst). Ein bereits beendeter Anruf kann
+nicht erneut beendet werden (`409`).
+
+### 14.2 WebSocket-Events (Server → Client)
+
+Zustellung an alle Verbindungen der aktiven Konversationsmitglieder — **außer**
+dem Initiator-Gerät. Andere Geräte des Initiators erhalten die Events (Sync).
+
+```json
+{ "type": "call.invite",  "call": { /* call-DTO */ } }
+{ "type": "call.updated", "call": { /* call-DTO */ } }
+{ "type": "call.ended",   "callId": "uuid", "reason": "declined|hangup|timeout|..." }
+```
+
+`call.invite` folgt direkt auf den Invite, `call.updated` auf jeden
+Zustandswechsel (u. a. `active`, `missed`), `call.ended` zusätzlich beim Ende
+mit dem Grund.
+
+### 14.3 Web Push
+
+| Methode | Pfad | Antwort |
+| --- | --- | --- |
+| GET | `/api/v1/push/public-key` | `200 { publicKey }` |
+| POST | `/api/v1/push/subscribe` | `201 { ok: true }` |
+| DELETE | `/api/v1/push/subscribe` | `200 { ok: true }` |
+
+`POST`-Body: `{ endpoint, keys: { p256dh, auth }, userAgent? }`; `DELETE`-Body:
+`{ endpoint }`. VAPID-Keys kommen aus `NEXUS_VAPID_PUBLIC_KEY`,
+`NEXUS_VAPID_PRIVATE_KEY`, `NEXUS_VAPID_SUBJECT`; fehlen sie, erzeugt der
+Server sie beim Start einmalig und legt sie in `app_settings` ab (keine Keys in
+Logs). Ist `web-push` nicht verfügbar oder die Konfiguration unvollständig,
+antworten die Push-Routen mit `503 service_unavailable`; der Rest der API bleibt
+funktionsfähig.
+
+Bei `call.invite` sendet der Server an alle Push-Abonnements der übrigen
+Mitglieder (nicht an den Initiator):
+
+```json
+{
+  "title": "Eingehender Anruf",
+  "body": "<Konversationstitel oder 'Neuer Anruf'>",
+  "tag": "call-<callId>",
+  "data": { "type": "call", "callId": "uuid", "conversationId": "uuid" }
+}
+```
+
+Antwortet der Push-Dienst mit `404`/`410`, wird die Subscription gelöscht.

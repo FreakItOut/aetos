@@ -114,3 +114,101 @@ async function networkFirstAsset(request) {
     return Response.error();
   }
 }
+
+// ── Web Push (Anrufe) ─────────────────────────────────────────────────────
+// Reine Helfer sind unten über `self.__nexusPush` exportiert und werden in
+// `apps/web/test/sw.test.ts` direkt gegen diese Datei getestet.
+
+function normalizePushPayload(payload) {
+  let record = {};
+  if (payload && typeof payload === 'object') {
+    record = payload;
+  } else if (typeof payload === 'string' && payload.trim() !== '') {
+    try {
+      record = JSON.parse(payload);
+    } catch {
+      record = { body: payload };
+    }
+  }
+  if (!record || typeof record !== 'object') record = {};
+
+  const title =
+    typeof record.title === 'string' && record.title.trim() !== '' ? record.title : 'Nexus';
+  const body = typeof record.body === 'string' ? record.body : '';
+  const tag = typeof record.tag === 'string' && record.tag.trim() !== '' ? record.tag : 'nexus';
+  const data = record.data && typeof record.data === 'object' ? record.data : {};
+
+  return {
+    title,
+    options: {
+      body,
+      tag,
+      data,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      renotify: tag.indexOf('call-') === 0,
+    },
+  };
+}
+
+async function presentPushNotification(registration, payload) {
+  const normalized = normalizePushPayload(payload);
+  await registration.showNotification(normalized.title, normalized.options);
+  return normalized;
+}
+
+async function handleNotificationClick(notification, clients) {
+  const data = notification && notification.data ? notification.data : {};
+  const message = { type: 'notification-click', data };
+  let windows = [];
+  try {
+    windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+  } catch {
+    windows = [];
+  }
+
+  const existing = windows.find((client) => typeof client.focus === 'function') || windows[0];
+  if (existing) {
+    try {
+      await existing.focus();
+    } catch {
+      // Fokus ist optional; postMessage funktioniert trotzdem.
+    }
+    existing.postMessage(message);
+    return 'focused';
+  }
+
+  const opened = await clients.openWindow('/');
+  if (opened) {
+    try {
+      opened.postMessage(message);
+    } catch {
+      // Der frisch geöffnete Client hört evtl. noch nicht zu.
+    }
+    return 'opened';
+  }
+  return 'none';
+}
+
+self.__nexusPush = {
+  normalizePushPayload,
+  presentPushNotification,
+  handleNotificationClick,
+};
+
+self.addEventListener('push', (event) => {
+  let payload = null;
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = event.data.text();
+    }
+  }
+  event.waitUntil(presentPushNotification(self.registration, payload));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(handleNotificationClick(event.notification, self.clients));
+});

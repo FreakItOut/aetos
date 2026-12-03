@@ -15,6 +15,7 @@ export function ReactionBar({
           key={reaction.emoji}
           type="button"
           title={reaction.users.join(', ')}
+          aria-label={`${reaction.emoji} Reaktion, ${reaction.count} ${reaction.count === 1 ? 'Person' : 'Personen'}${reaction.mine ? ', von dir' : ''}`}
           aria-pressed={reaction.mine}
           onClick={() => onToggle(reaction.emoji, reaction.mine ? 'remove' : 'add')}
           className={`focus-ring inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs transition ${
@@ -33,6 +34,7 @@ export function ReactionBar({
             key={emoji}
             type="button"
             title={`Mit ${emoji} reagieren`}
+            aria-label={`Mit ${emoji} reagieren`}
             onClick={() => onToggle(emoji, 'add')}
             className="focus-ring rounded-full px-1 py-0.5 text-xs opacity-60 hover:bg-white/10 hover:opacity-100"
           >
