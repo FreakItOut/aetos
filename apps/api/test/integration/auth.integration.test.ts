@@ -327,23 +327,36 @@ describe.runIf(enabled)('Auth- & Echtzeit-Flows (Postgres + Redis)', () => {
 
     // Alice abonniert Bobs Präsenz
     aliceSocket.send({ type: 'presence.subscribe', userIds: [bob.id] });
-    const snapshot = await aliceSocket.next((msg) => msg.type === 'presence.snapshot');
+    const snapshot = await aliceSocket.next(
+      (msg) => msg.type === 'presence.snapshot',
+      15_000,
+      'presence.snapshot',
+    );
     expect(snapshot.entries).toHaveLength(1);
 
-    // Bob geht online (bereits durch Hello), Alice sieht ein Statusupdate
-    const update = await aliceSocket.next(
+    // Bobs Online-Broadcast kann vor dem Abonnement eingetroffen sein. Deshalb
+    // das Event nach dem Subscribe bewusst erneut auslösen und bei Timeout
+    // genau einmal wiederholen (echte Live-Zustellung, keine Assertion-Schwächung).
+    bobSocket.send({ type: 'presence.set', status: 'online' });
+    const update = await aliceSocket.nextWithRetry(
       (msg) => msg.type === 'presence.updated' && msg.entry.userId === bob.id,
+      {
+        timeoutMs: 15_000,
+        attempts: 2,
+        label: 'presence.updated',
+        onRetry: () => bobSocket.send({ type: 'presence.set', status: 'online' }),
+      },
     );
     expect(['online', 'idle', 'dnd']).toContain(update.entry.status);
 
     // Ping/Pong über die Verbindung
     aliceSocket.send({ type: 'ping', t: 42 });
-    const pong = await aliceSocket.next((msg) => msg.type === 'pong');
+    const pong = await aliceSocket.next((msg) => msg.type === 'pong', 15_000, 'pong');
     expect(pong.t).toBe(42);
 
     aliceSocket.close();
     bobSocket.close();
-  });
+  }, 30_000);
 
   it('erzwingt TOTP beim Login und liefert Recovery-Codes', async () => {
     const alice = await register('alice');

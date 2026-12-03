@@ -113,20 +113,22 @@ export class CallsService {
       excludeDeviceId: actor.deviceId,
     });
 
-    // Web-Push ist optional: Ein Fehler darf den Anruf nicht verhindern.
-    if (this.deps.push) {
+    // Web-Push läuft bewusst fire-and-forget: Der REST-/WS-Pfad darf nicht auf
+    // einen langsamen Push-Dienst warten. Fehler werden nur geloggt.
+    const push = this.deps.push;
+    if (push) {
       const recipientUserIds = memberIds.filter((userId) => userId !== actor.userId);
-      try {
-        await this.deps.push.notifyCall({
+      void push
+        .notifyCall({
           callId: call.id,
           conversationId: call.conversationId,
           conversationTitle: call.conversationTitle,
           recipientUserIds,
           excludeDeviceId: actor.deviceId,
+        })
+        .catch(() => {
+          this.deps.log?.warn({ callId: call.id }, 'Web-Push für Anruf fehlgeschlagen');
         });
-      } catch {
-        this.deps.log?.warn({ callId: call.id }, 'Web-Push für Anruf fehlgeschlagen');
-      }
     }
 
     await this.deps.audit.record({
@@ -265,7 +267,10 @@ export class CallsService {
       variant,
       call: toCallDto(call),
       userIds,
-      excludeDeviceId: call.initiatorDeviceId,
+      // Nur der Invite schließt das Initiator-Gerät aus (kein Eigen-Klingeln).
+      // Updates müssen auch beim Anrufer ankommen, sonst bleibt seine UI im
+      // Zustand „Klingelt …“ hängen; andere Geräte des Initiators syncen mit.
+      excludeDeviceId: null,
     });
   }
 
@@ -280,7 +285,8 @@ export class CallsService {
       callId: call.id,
       reason,
       userIds,
-      excludeDeviceId: call.initiatorDeviceId,
+      // Auch das Ende muss beim Initiator-Gerät ankommen (Decline/Missed/End).
+      excludeDeviceId: null,
     });
   }
 

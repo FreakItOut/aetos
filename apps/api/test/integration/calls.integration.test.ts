@@ -72,6 +72,15 @@ describe.runIf(integrationEnabled)('Calls (REST)', () => {
     expect(answered.status, JSON.stringify(answered.body)).toBe(200);
     expect(answered.body.call.state).toBe('active');
     expect(answered.body.call.answeredAt).not.toBeNull();
+    // Initiator-Gerät darf nicht ausgeschlossen werden — sonst bleibt seine UI ringing.
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'call',
+        variant: 'updated',
+        excludeDeviceId: null,
+        call: expect.objectContaining({ id: callId, state: 'active' }),
+      }),
+    );
 
     const declinedAfterAnswer = await h.post(`/api/v1/calls/${callId}/decline`, bob.accessToken);
     expect(declinedAfterAnswer.status).toBe(409);
@@ -81,6 +90,14 @@ describe.runIf(integrationEnabled)('Calls (REST)', () => {
     });
     expect(ended.status, JSON.stringify(ended.body)).toBe(200);
     expect(ended.body.call).toMatchObject({ state: 'ended', endReason: 'hangup' });
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'call-ended',
+        callId,
+        reason: 'hangup',
+        excludeDeviceId: null,
+      }),
+    );
 
     const history = await h.get('/api/v1/calls?limit=50', bob.accessToken);
     expect(history.status, JSON.stringify(history.body)).toBe(200);

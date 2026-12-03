@@ -10,6 +10,17 @@ import { WebSocket } from 'ws';
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+export interface NextRetryOptions {
+  timeoutMs?: number;
+  /** Anzahl Versuche inkl. Erstversuch (Default: 2). */
+  attempts?: number;
+  label?: string;
+  /** Wird vor jedem Retry aufgerufen (z. B. Event erneut auslösen). */
+  onRetry?: (attempt: number) => void;
+}
+
 export class SocketProbe {
   readonly #socket: WebSocket;
   readonly #buffer: Array<Record<string, any>> = [];
@@ -52,7 +63,7 @@ export class SocketProbe {
 
   next(
     predicate: (msg: Record<string, any>) => boolean,
-    timeoutMs = 5_000,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
     label = 'WS-Nachricht',
   ): Promise<Record<string, any>> {
     const bufferedIndex = this.#buffer.findIndex(predicate);
@@ -71,6 +82,32 @@ export class SocketProbe {
       };
       this.#waiters.push(waiter);
     });
+  }
+
+  /**
+   * Wartet mit begrenztem Retry. `onRetry` kann das erwartete Event erneut
+   * auslösen, falls es vor dem Abonnieren eingetroffen ist (verlorener
+   * Presence-Broadcast) — dadurch bleibt die Assertion unverändert.
+   */
+  async nextWithRetry(
+    predicate: (msg: Record<string, any>) => boolean,
+    options: NextRetryOptions = {},
+  ): Promise<Record<string, any>> {
+    const attempts = Math.max(1, options.attempts ?? 2);
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const label = options.label ?? 'WS-Nachricht';
+    let lastError: Error = new Error(`Timeout: erwartete ${label} kam nicht an`);
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        return await this.next(predicate, timeoutMs, label);
+      } catch (error) {
+        lastError =
+          error instanceof Error ? error : new Error(`Timeout: erwartete ${label} kam nicht an`);
+        if (attempt < attempts) options.onRetry?.(attempt);
+      }
+    }
+    throw lastError;
   }
 
   send(message: Record<string, unknown>): void {

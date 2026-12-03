@@ -257,7 +257,13 @@ describe('CallsService', () => {
     expect(answered.state).toBe('active');
     expect(answered.answeredAt).not.toBeNull();
     const update = f.events[1] as Extract<GatewayEvent, { type: 'call' }>;
-    expect(update).toMatchObject({ type: 'call', variant: 'updated', excludeDeviceId: deviceId });
+    // Kein Geräteausschluss: Das Initiator-Gerät muss active sehen.
+    expect(update).toMatchObject({
+      type: 'call',
+      variant: 'updated',
+      excludeDeviceId: null,
+      call: { id: invited.id, state: 'active' },
+    });
     expect(f.audits).toContain('call.answered');
   });
 
@@ -270,10 +276,17 @@ describe('CallsService', () => {
     expect(declined.state).toBe('declined');
     expect(declined.endReason).toBe('declined');
     expect(f.events.map((event) => event.type)).toEqual(['call', 'call', 'call-ended']);
+    expect(f.events[1]).toMatchObject({
+      type: 'call',
+      variant: 'updated',
+      excludeDeviceId: null,
+      call: { id: invited.id, state: 'declined' },
+    });
     expect(f.events[2]).toMatchObject({
       type: 'call-ended',
       callId: invited.id,
       reason: 'declined',
+      excludeDeviceId: null,
     });
 
     await expect(f.service.decline(bob, invited.id)).rejects.toMatchObject({ statusCode: 409 });
@@ -289,6 +302,22 @@ describe('CallsService', () => {
     expect(ended.state).toBe('ended');
     expect(ended.endReason).toBe('hangup');
     expect(f.repo.records.get(invited.id)?.endedByUserId).toBe(alice);
+
+    // Initiator-Gerät erhält updated(ended) und call.ended.
+    const updates = f.events.filter(
+      (event): event is Extract<GatewayEvent, { type: 'call' }> => event.type === 'call',
+    );
+    expect(updates.at(-1)).toMatchObject({
+      variant: 'updated',
+      excludeDeviceId: null,
+      call: { id: invited.id, state: 'ended' },
+    });
+    expect(f.events.at(-1)).toMatchObject({
+      type: 'call-ended',
+      callId: invited.id,
+      reason: 'hangup',
+      excludeDeviceId: null,
+    });
 
     await expect(f.service.end(alice, invited.id, 'nochmal')).rejects.toMatchObject({
       statusCode: 409,
@@ -313,7 +342,10 @@ describe('CallsService', () => {
     expect(
       f.events.some(
         (event) =>
-          event.type === 'call-ended' && event.callId === invited.id && event.reason === 'timeout',
+          event.type === 'call-ended' &&
+          event.callId === invited.id &&
+          event.reason === 'timeout' &&
+          event.excludeDeviceId === null,
       ),
     ).toBe(true);
 
