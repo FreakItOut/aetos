@@ -462,7 +462,7 @@ Fern-Anrufe ueber PC/Laptop.
   AES-256-CBC/PBKDF2-200k, Entschluesselungs-Probe, SHA256, `keep=14`.
   Ziel `D:\Nexus-Backups` (separates physisches Laufwerk). Erster Lauf:
   `nexus-20261203T080921Z.tar.gz.enc` (420,1 MiB, verifiziert).
-- **HTTP/3:** neue Firewallregel `Nexus Native HTTPS UDP` (UDP 8443,
+- **Watchdog-Fix:** Die Wiederholung des Watchdog-Triggers war ausgelaufen (letzter Lauf 09:10). Trigger neu gesetzt: Anmeldung +2 min plus unbegrenzte 5-Minuten-Wiederholung; `NextRunTime` wird wieder gefuellt.\n- **HTTP/3:** neue Firewallregel `Nexus Native HTTPS UDP` (UDP 8443,
   Tailnet-Scope) ergaenzt und angewendet; 23 Firewall-Tests gruen.
 - **Manager 0.5.2:** Systemzustand-Panel (TLS-Restlaufzeit, Tailscale,
   Backup-Alter lokal/off-site, Datentraeger, Watchdog, readyz-Latenz),

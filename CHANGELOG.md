@@ -28,6 +28,7 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
   - Korrekter MIME-Typ für `manifest.webmanifest` (PWA-Installation).
 - **Betrieb**
   - Wöchentliche Zertifikatserneuerung (nur bei < 25 Tagen Restlaufzeit).
+  - Watchdog-Wiederholung korrigiert (unbegrenzt alle 5 Minuten).
   - Autostart-Wrapper wartet auf Tailscale, bevor der Stack startet.
   - Push-Alarmierung (ntfy/Webhook) für Watchdog, Zertifikat und Backup.
   - Verschlüsseltes Off-site-Backup (AES-256/PBKDF2) auf separates Laufwerk,
