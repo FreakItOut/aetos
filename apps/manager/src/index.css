@@ -1,11 +1,11 @@
 /* ------------------------------------------------------------------ */
-/* FreakItOut Control Center – Design-Tokens (Schwarz/Graphit + Signalrot) */
+/* Aetos Control Center – Design-Tokens (Schwarz/Graphit + Signalrot) */
 /* ------------------------------------------------------------------ */
 :root {
   color-scheme: dark;
 
   /* ------------------------------------------------------------------ */
-  /* FreakItOut-Design-Tokens (Relaunch)                                 */
+  /* Aetos-Design-Tokens (Relaunch)                                      */
   /* Graphit ist die Basis; [data-theme] und [data-accent] überschreiben. */
   /* ------------------------------------------------------------------ */
   --nx-bg: #08090c;
@@ -3347,7 +3347,7 @@ select.input option {
 }
 
 /* ------------------------------------------------------------------ */
-/* FreakItOut Branding                                                 */
+/* Aetos Branding                                                      */
 /* ------------------------------------------------------------------ */
 .brand-mark {
   overflow: hidden;

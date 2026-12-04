@@ -1,5 +1,5 @@
 /**
- * Tauri-2-IPC des FreakItOut Control Centers.
+ * Tauri-2-IPC des Aetos Control Centers.
  * Die Kommandos/Events sind gemockt in Tests; außerhalb der App wirft
  * `invoke` einen verständlichen Fehler statt still zu scheitern.
  */
@@ -302,7 +302,7 @@ function internals(): TauriInternals | null {
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const invoke = runtime()?.core?.invoke ?? internals()?.invoke;
   if (typeof invoke !== 'function') {
-    throw new Error('Die App läuft außerhalb der FreakItOut-App (IPC nicht verfügbar).');
+    throw new Error('Die App läuft außerhalb der Aetos-App (IPC nicht verfügbar).');
   }
   return (await invoke(command, args ?? {})) as T;
 }

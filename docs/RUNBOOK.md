@@ -2,21 +2,21 @@
 
 Kurzreferenz für den self-hosted Windows-Server. Alle Pfade beziehen sich auf
 `C:\ProgramData\Nexus`, die CLI auf
-`%LOCALAPPDATA%\FreakItOut Control Center\nexus-setup.exe` (im Folgenden `nexus-setup`).
+`%LOCALAPPDATA%\Aetos Control Center\nexus-setup.exe` (im Folgenden `nexus-setup`).
 
 ## 1. Tägliche Checks
 
 | Was | Wie |
 |---|---|
 | Erreichbarkeit | `curl.exe -sk -o NUL -w "%{http_code}" https://chat.example.com:8443/readyz` → `200` |
-| Manager | Startmenü → „FreakItOut Control Center“ → Dashboard/Systemzustand |
+| Manager | Startmenü → „Aetos Control Center“ → Dashboard/Systemzustand |
 | Logs | `native\logs\api.log`, `caddy.log`, `livekit.log`, `watchdog.log` |
 | Desktop-Flag | Existiert `Nexus-Server-Status.txt` auf dem Desktop, liegt eine Störung vor |
 
 ## 2. Start / Stopp / Neustart
 
 ```powershell
-$setup = "$env:LOCALAPPDATA\FreakItOut Control Center\nexus-setup.exe"
+$setup = "$env:LOCALAPPDATA\Aetos Control Center\nexus-setup.exe"
 & $setup --dir C:\ProgramData\Nexus native-status
 & $setup --dir C:\ProgramData\Nexus native-stop
 Start-ScheduledTask -TaskName 'Nexus Native Autostart'
@@ -46,7 +46,7 @@ abgebrochen – kein halb gestarteter Server.
 - Manuell:
 
 ```powershell
-& "$env:LOCALAPPDATA\FreakItOut Control Center\nexus-setup.exe" --dir C:\ProgramData\Nexus tailscale-cert
+& "$env:LOCALAPPDATA\Aetos Control Center\nexus-setup.exe" --dir C:\ProgramData\Nexus tailscale-cert
 ```
 
 - Danach Stack neu starten (macht der Task automatisch) und `readyz` prüfen.

@@ -378,7 +378,7 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
       </Card>
 
       <Card
-        title="Über FreakItOut Control Center"
+        title="Über Aetos Control Center"
         description="Versionen, Speicherort und Dokumentation."
       >
         <dl className="summary">

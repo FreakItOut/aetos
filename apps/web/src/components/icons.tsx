@@ -24,7 +24,7 @@ function Svg({ size = 18, children, ...rest }: IconProps & { children: ReactNode
 }
 
 /**
- * FreakItOut-Marke: Adlerkopf im Profil nach links auf schwarzem Hex-Tile.
+ * Aetos-Marke: Adlerkopf im Profil nach links auf schwarzem Hex-Tile.
  * Bewusst wenige, große Formen, damit die Silhouette ab 16 px lesbar bleibt.
  */
 export function BrandMark({ size = 32, ...rest }: IconProps): ReactNode {

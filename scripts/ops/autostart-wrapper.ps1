@@ -2,7 +2,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 $data = 'C:\ProgramData\Nexus'
 $log = Join-Path $data 'autostart-wrapper.log'
 $flag = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Nexus-Server-Status.txt'
-$manager = 'C:\Users\user\AppData\Local\FreakItOut Control Center\nexus-manager.exe'
+$manager = 'C:\Users\user\AppData\Local\Aetos Control Center\nexus-manager.exe'
 $ts = 'C:\Program Files\Tailscale\tailscale.exe'
 
 function Write-Log([string]$msg) {

@@ -608,3 +608,15 @@ Fern-Anrufe ueber PC/Laptop.
   Shortcuts entfernt.
 - **Versionen:** Client 0.8.0, Manager 0.9.0; Web 67 Dateien / 455 Tests,
   Manager 163 Tests; `readyz` 200, Client `/me` 200.
+### 10.20 Umbenennung auf Aetos 1.0.0 (04.12.2026)
+
+- Sichtbare Marke: **Aetos** (Client), **Aetos Control Center** (Manager);
+  Adler-Marke und Rot/Schwarz bleiben, Wortzug im Logo ist "AETOS".
+- Neue Installationsorte `%LOCALAPPDATA%\Aetos` und
+  `%LOCALAPPDATA%\Aetos Control Center`; Autostart/Watchdog/Zertifikat auf
+  die neuen Pfade umgestellt, alte FreakItOut-Installationen/Shortcuts entfernt.
+- Unveraendert: Identifier (`dev.nexus.chat`, `com.nexus.servercontrol`),
+  Deep-Link `nexus:`, ProgramData `C:\ProgramData\Nexus`; E2EE/Schluessel
+  bleiben erhalten (`/me` 200 nach Umstellung).
+- Versionen: Client 1.0.0, Manager 1.0.0, Web 1.0.0; Manager-Bundle enthaelt
+  das neue Web-UI.

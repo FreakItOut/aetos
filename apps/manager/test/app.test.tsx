@@ -44,6 +44,15 @@ beforeEach(() => {
   ipc.readLogs.mockResolvedValue('');
 });
 
+describe('App – Branding', () => {
+  it('zeigt die Aetos-Control-Center-Wortmarke in der Sidebar', async () => {
+    render(<App />);
+
+    expect(await screen.findByText('Aetos')).toBeTruthy();
+    expect(screen.getByText('Control Center')).toBeTruthy();
+  });
+});
+
 describe('App – Native-Status', () => {
   it('zeigt im konfigurierten Native-Modus das Dashboard und "Server läuft"', async () => {
     render(<App />);

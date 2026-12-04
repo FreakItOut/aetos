@@ -147,7 +147,7 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
             setValue(event.target.value);
             setFeedback(null);
           }}
-          placeholder="https://freakitout.example.com"
+          placeholder="https://aetos.example.com"
           hint={t('server.urlHint')}
           autoComplete="url"
           spellCheck={false}

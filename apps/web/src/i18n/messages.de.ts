@@ -33,7 +33,7 @@ export const de = {
   'common.english': 'English',
   'common.german': 'Deutsch',
 
-  'brand.name': 'FreakItOut',
+  'brand.name': 'Aetos',
   'brand.tagline': 'Sichere Chats, Dateien und Anrufe',
 
   'presence.online': 'Online',
@@ -98,7 +98,7 @@ export const de = {
   'app.selectConversation.title': 'Wähle eine Konversation',
   'app.selectConversation.body':
     'Oder lege mit „+" eine neue DM oder Gruppe an. Alle Nachrichten sind Ende-zu-Ende-verschlüsselt.',
-  'app.nexus': 'FreakItOut',
+  'app.nexus': 'Aetos',
 
   'home.signedInAs': 'Angemeldet als',
   'home.yourStatus': 'Dein Status',
@@ -673,7 +673,7 @@ export const de = {
   'server.note':
     'Beim Wechsel wird die lokale Sitzung beendet. E2EE-Schlüssel und der lokale Schlüsselspeicher bleiben auf diesem Gerät erhalten.',
   'server.error.invalid':
-    'Bitte eine gültige http(s)-URL angeben - z. B. https://freakitout.example.com. http ist nur für localhost erlaubt.',
+    'Bitte eine gültige http(s)-URL angeben - z. B. https://aetos.example.com. http ist nur für localhost erlaubt.',
   'server.checking': 'Verbindung wird geprüft …',
   'server.success': 'Verbindung erfolgreich (HTTP {status}).',
   'server.httpError': 'Server antwortet mit HTTP {status}.',

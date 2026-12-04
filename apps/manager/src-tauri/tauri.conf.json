@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FreakItOut Control Center",
-  "version": "0.9.0",
+  "productName": "Aetos Control Center",
+  "version": "1.0.0",
   "identifier": "com.nexus.servercontrol",
   "build": {
     "beforeDevCommand": {
@@ -19,7 +19,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "FreakItOut Control Center",
+        "title": "Aetos Control Center",
         "width": 1100,
         "height": 720,
         "minWidth": 900,
@@ -37,8 +37,8 @@
     "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "category": "Utility",
-    "shortDescription": "FreakItOut-Server lokal installieren und steuern",
-    "longDescription": "FreakItOut Control Center: Docker/WSL2-Setup, Server-Konfiguration, Start/Stop, Health, Logs und Client-Kopplung.",
+    "shortDescription": "Aetos-Server lokal installieren und steuern",
+    "longDescription": "Aetos Control Center: Docker/WSL2-Setup, Server-Konfiguration, Start/Stop, Health, Logs und Client-Kopplung.",
     "resources": { "../server/": "server/" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"]
   },

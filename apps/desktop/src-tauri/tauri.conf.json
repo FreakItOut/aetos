@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FreakItOut",
-  "version": "0.8.0",
+  "productName": "Aetos",
+  "version": "1.0.0",
   "identifier": "dev.nexus.chat",
   "build": {
     "beforeDevCommand": {
@@ -19,7 +19,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "FreakItOut",
+        "title": "Aetos",
         "width": 1180,
         "height": 800,
         "minWidth": 900,
@@ -43,8 +43,8 @@
     "active": true,
     "targets": "all",
     "category": "SocialNetworking",
-    "shortDescription": "FreakItOut: Sichere Chat- & Kommunikationsplattform",
-    "longDescription": "FreakItOut: Ende-zu-Ende-verschlüsselte Nachrichten, Sprachchat mit KI-Rauschunterdrückung und Screen-Sharing.",
+    "shortDescription": "Aetos: Sichere Chat- & Kommunikationsplattform",
+    "longDescription": "Aetos: Ende-zu-Ende-verschlüsselte Nachrichten, Sprachchat mit KI-Rauschunterdrückung und Screen-Sharing.",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"]
   }
 }

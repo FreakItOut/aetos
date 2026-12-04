@@ -29,7 +29,7 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
     setNotice(null);
     try {
       const text = await readLogs('api', 1000);
-      downloadText('freakitout-server-logs.txt', text);
+      downloadText('aetos-server-logs.txt', text);
       setNotice('Logs exportiert.');
     } catch (cause) {
       setError(
@@ -48,8 +48,8 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
       {error !== null ? <Alert>{error}</Alert> : null}
 
       <Card
-        title="FreakItOut Control Center"
-        description="Lokale Verwaltungs-App für deinen FreakItOut-Server."
+        title="Aetos Control Center"
+        description="Lokale Verwaltungs-App für deinen Aetos-Server."
       >
         <dl className="summary">
           <div>

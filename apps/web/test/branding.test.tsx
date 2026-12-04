@@ -28,6 +28,10 @@ function readIndexHtml(): string {
   return readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
 }
 
+function readSource(file: string): string {
+  return readFileSync(path.resolve(process.cwd(), file), 'utf8');
+}
+
 /** WCAG-2.x-Relativluminanz und Kontrastverhältnis für den Farb-Smoke-Test. */
 function luminance(hex: string): number {
   const value = hex.replace('#', '');
@@ -52,7 +56,7 @@ afterEach(() => {
 });
 
 describe('Branding: Manifest und Seitentitel', () => {
-  it('Manifest trägt FreakItOut, Claim und Markenfarben', () => {
+  it('Manifest trägt Aetos, Claim und Markenfarben', () => {
     const manifest = JSON.parse(readPublic('manifest.webmanifest')) as {
       name: string;
       short_name: string;
@@ -62,8 +66,8 @@ describe('Branding: Manifest und Seitentitel', () => {
       icons: Array<{ src: string }>;
     };
 
-    expect(manifest.name).toBe('FreakItOut');
-    expect(manifest.short_name).toBe('FreakItOut');
+    expect(manifest.name).toBe('Aetos');
+    expect(manifest.short_name).toBe('Aetos');
     expect(manifest.description).toBe('Sichere Chats, Dateien und Anrufe');
     expect(manifest.background_color).toBe('#08090c');
     expect(manifest.theme_color).toBe('#c8101f');
@@ -79,9 +83,9 @@ describe('Branding: Manifest und Seitentitel', () => {
 
   it('index.html setzt Titel, Favicon, Apple-Title und Rot als Default-Akzent', () => {
     const html = readIndexHtml();
-    expect(html).toMatch(/<title>FreakItOut<\/title>/);
-    expect(html).toContain('name="application-name" content="FreakItOut"');
-    expect(html).toContain('name="apple-mobile-web-app-title" content="FreakItOut"');
+    expect(html).toMatch(/<title>Aetos<\/title>/);
+    expect(html).toContain('name="application-name" content="Aetos"');
+    expect(html).toContain('name="apple-mobile-web-app-title" content="Aetos"');
     expect(html).toContain('rel="icon" href="/favicon.svg"');
     expect(html).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png"');
     expect(html).toContain('data-accent="red"');
@@ -91,9 +95,10 @@ describe('Branding: Manifest und Seitentitel', () => {
     for (const file of ['logo.svg', 'logo-full.svg', 'favicon.svg']) {
       const svg = readPublic(file);
       expect(svg, file).toContain('<svg');
-      expect(svg, file).toContain('FreakItOut');
+      expect(svg, file).toContain('Aetos');
+      expect(svg, file).not.toContain('FreakItOut');
     }
-    expect(readPublic('logo-full.svg')).toContain('FREAKITOUT');
+    expect(readPublic('logo-full.svg')).toContain('>AETOS</text>');
   });
 });
 
@@ -108,17 +113,39 @@ describe('Branding: sichtbare UI und i18n', () => {
     );
 
     expect(screen.getByTestId('brand-lockup')).toBeTruthy();
-    expect(screen.getByText('FreakItOut')).toBeTruthy();
+    expect(screen.getByText('Aetos')).toBeTruthy();
     expect(screen.getByText('Sichere Chats, Dateien und Anrufe')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Willkommen zurück' })).toBeTruthy();
   });
 
-  it('DE und EN enthalten keinen sichtbaren Nexus-Namen mehr', () => {
+  it('Sidebar nutzt den Aetos-Wortzug aus der i18n-Marke', () => {
+    const chat = readSource('src/pages/Chat.tsx');
+    const sidebar = chat.slice(chat.indexOf('<aside'), chat.indexOf('</aside>'));
+    expect(sidebar).toContain('BrandLockup');
+    expect(chat).not.toContain('FreakItOut');
+  });
+
+  it('DE und EN enthalten keinen sichtbaren Nexus- oder FreakItOut-Namen mehr', () => {
     for (const table of [de, en]) {
+      expect(table['brand.name']).toBe('Aetos');
       for (const [key, value] of Object.entries(table)) {
         expect(value, key).not.toMatch(/\bNexus\b/);
+        expect(value, key).not.toMatch(/FreakItOut/i);
       }
     }
+  });
+
+  it('App-Shell, Offline-Seite und Service Worker tragen kein FreakItOut mehr', () => {
+    for (const [name, content] of [
+      ['index.html', readIndexHtml()],
+      ['manifest.webmanifest', readPublic('manifest.webmanifest')],
+      ['offline.html', readPublic('offline.html')],
+      ['sw.js', readPublic('sw.js')],
+    ] as const) {
+      expect(content, name).not.toMatch(/FreakItOut/i);
+    }
+    expect(readPublic('offline.html')).toContain('Aetos');
+    expect(readPublic('sw.js')).toContain(': \'Aetos\'');
   });
 
   it('Signalrot ist der Default-Akzent', () => {

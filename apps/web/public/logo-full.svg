@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 256" role="img" aria-label="FreakItOut">
-  <title>FreakItOut</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 256" role="img" aria-label="Aetos">
+  <title>Aetos</title>
   <defs>
     <linearGradient id="fio-full-tile" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#101116" />
@@ -49,14 +49,14 @@
   <rect x="246" y="46" width="10" height="164" fill="#ef1b2c" transform="skewX(-12)" />
   <text
     x="292"
-    y="170"
+    y="178"
     fill="#f4f5f7"
     font-family="'Arial Black', 'Segoe UI', Arial, Helvetica, sans-serif"
-    font-size="116"
+    font-size="168"
     font-style="italic"
     font-weight="900"
-    letter-spacing="3"
-    textLength="716"
-    lengthAdjust="spacingAndGlyphs"
-  >FREAKITOUT</text>
+    letter-spacing="6"
+    textLength="700"
+    lengthAdjust="spacing"
+  >AETOS</text>
 </svg>

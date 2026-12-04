@@ -46,7 +46,7 @@ function loadServiceWorker(): {
 }
 
 describe('Service Worker: Web Push', () => {
-  it('baut aus dem Push-Payload Titel/Body/tag/data (Fallback FreakItOut)', () => {
+  it('baut aus dem Push-Payload Titel/Body/tag/data (Fallback Aetos)', () => {
     const { self } = loadServiceWorker();
     const helpers = self.__nexusPush;
 
@@ -65,7 +65,7 @@ describe('Service Worker: Web Push', () => {
       conversationId: 'c1',
     });
 
-    expect(helpers.normalizePushPayload(null).title).toBe('FreakItOut');
+    expect(helpers.normalizePushPayload(null).title).toBe('Aetos');
     expect(helpers.normalizePushPayload('Hallo').options.body).toBe('Hallo');
   });
 

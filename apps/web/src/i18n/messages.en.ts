@@ -31,7 +31,7 @@ export const en = {
   'common.english': 'English',
   'common.german': 'Deutsch',
 
-  'brand.name': 'FreakItOut',
+  'brand.name': 'Aetos',
   'brand.tagline': 'Secure chats, files and calls',
 
   'presence.online': 'Online',
@@ -96,7 +96,7 @@ export const en = {
   'app.selectConversation.title': 'Select a conversation',
   'app.selectConversation.body':
     'Or use "+" to start a new DM or group. All messages are end-to-end encrypted.',
-  'app.nexus': 'FreakItOut',
+  'app.nexus': 'Aetos',
 
   'home.signedInAs': 'Signed in as',
   'home.yourStatus': 'Your status',
@@ -663,7 +663,7 @@ export const en = {
   'server.note':
     'Switching ends the local session. E2EE keys and the local key store stay on this device.',
   'server.error.invalid':
-    'Enter a valid http(s) URL - e.g. https://freakitout.example.com. http is only allowed for localhost.',
+    'Enter a valid http(s) URL - e.g. https://aetos.example.com. http is only allowed for localhost.',
   'server.checking': 'Checking connection…',
   'server.success': 'Connection successful (HTTP {status}).',
   'server.httpError': 'Server responded with HTTP {status}.',

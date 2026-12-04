@@ -1,5 +1,5 @@
 /*!
- * FreakItOut Service Worker — App-Shell network-first.
+ * Aetos Service Worker — App-Shell network-first.
  *
  * Bewusst NIE cachen:
  *  - /api/** (Ciphertext, Auth, Uploads)
@@ -10,7 +10,7 @@
  * Registrierung nur im Production-Build (siehe src/lib/pwa.ts).
  */
 
-const CACHE_VERSION = 'freakitout-shell-v2';
+const CACHE_VERSION = 'aetos-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -137,7 +137,7 @@ function normalizePushPayload(payload) {
   const title =
     typeof record.title === 'string' && record.title.trim() !== ''
       ? record.title
-      : 'FreakItOut';
+      : 'Aetos';
   const body = typeof record.body === 'string' ? record.body : '';
   const tag = typeof record.tag === 'string' && record.tag.trim() !== '' ? record.tag : 'nexus';
   const data = record.data && typeof record.data === 'object' ? record.data : {};
