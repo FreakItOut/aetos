@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { closeUsers, newProjectContext, openSettings, registerUser } from './helpers';
+import {
+  closeUsers,
+  newProjectContext,
+  openSettings,
+  openSettingsSection,
+  registerUser,
+} from './helpers';
 
 test.describe('i18n', () => {
   test('Deutsch → English → Reload persistiert → zurück auf Deutsch', async ({ browser }) => {
@@ -11,6 +17,7 @@ test.describe('i18n', () => {
       await expect(alice.page.locator('html')).toHaveAttribute('lang', 'de');
       await openSettings(alice.page);
       await expect(alice.page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+      await openSettingsSection(alice.page, 'appearance');
 
       await alice.page.getByTestId('language-en').click();
       await expect(alice.page.locator('html')).toHaveAttribute('lang', 'en');
@@ -25,6 +32,7 @@ test.describe('i18n', () => {
         timeout: 45_000,
       });
       await expect(alice.page.locator('html')).toHaveAttribute('lang', 'en');
+      await openSettingsSection(alice.page, 'appearance');
 
       // Zurück auf Deutsch (persistiert ebenfalls).
       await alice.page.getByTestId('language-de').click();

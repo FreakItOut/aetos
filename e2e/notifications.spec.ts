@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeUsers, openSettings, registerUser, unlockE2EE } from './helpers';
+import { closeUsers, openSettings, openSettingsSection, registerUser, unlockE2EE } from './helpers';
 
 /**
  * Zählt Aufrufe von `Notification.requestPermission()` und kann die
@@ -71,6 +71,7 @@ test.describe('Benachrichtigungs-Einstellungen', () => {
       await alice.page.reload();
       await unlockIfNeeded(alice.page, alice.passphrase);
       await openSettings(alice.page);
+      await openSettingsSection(alice.page, 'notifications');
 
       const status = alice.page.getByTestId('notifications-status');
       await expect(status).toBeVisible({ timeout: 30_000 });
@@ -100,6 +101,7 @@ test.describe('Benachrichtigungs-Einstellungen', () => {
       await expect(alice.page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible({
         timeout: 45_000,
       });
+      await openSettingsSection(alice.page, 'notifications');
 
       await expect(status).toHaveAttribute('data-permission', 'granted', { timeout: 30_000 });
       await expect(status).toContainText('Erlaubt');

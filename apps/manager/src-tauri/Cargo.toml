@@ -1,6 +1,6 @@
 [package]
 name = "nexus-manager"
-version = "0.7.0"
+version = "0.7.1"
 description = "Nexus Server Control Center (Windows)"
 edition = "2021"
 rust-version = "1.77"

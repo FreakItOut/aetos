@@ -1,7 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import packageInfo from '../../package.json';
-import serverInfo from '../../server/package.json';
-import apiInfo from '../../server/apps/api/package.json';
 import {
   applyFirewall,
   exportCa,
@@ -29,6 +26,7 @@ import { LanTrustHint } from '../components/LanTrustHint';
 import { TailscalePanel } from '../components/TailscalePanel';
 import { AppUpdateCard } from '../components/AppUpdateCard';
 import { confirmAction, usePreferences } from '../lib/preferences';
+import { API_VERSION, APP_VERSION, SERVER_VERSION } from '../lib/version';
 
 export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
   const { preferences } = usePreferences();
@@ -385,7 +383,7 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
             <dt>App</dt>
             <dd>
               <span className="badge badge-idle" data-testid="settings-about-app-version">
-                {packageInfo.version}
+                {APP_VERSION}
               </span>
             </dd>
           </div>
@@ -393,7 +391,7 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
             <dt>Server</dt>
             <dd>
               <span className="badge badge-idle" data-testid="settings-about-server-version">
-                {serverInfo.version}
+                {SERVER_VERSION}
               </span>
             </dd>
           </div>
@@ -401,7 +399,7 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
             <dt>API</dt>
             <dd>
               <span className="badge badge-idle" data-testid="settings-about-api-version">
-                {apiInfo.version}
+                {API_VERSION}
               </span>
             </dd>
           </div>

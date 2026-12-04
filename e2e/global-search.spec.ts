@@ -1,12 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import {
-  closeUsers,
-  createDm,
-  ensureSidebar,
-  registerUser,
-  sendMessage,
-} from './helpers';
+import { closeUsers, createDm, ensureSidebar, registerUser, sendMessage } from './helpers';
 
 test.describe('Chatübergreifende Suche', () => {
   test('Lupe + Shortcut, Treffer, Klick öffnet Chat, Abbrechen', async ({ browser }) => {

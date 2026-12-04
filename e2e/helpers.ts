@@ -180,14 +180,43 @@ export async function unlockE2EE(page: Page, passphrase: string): Promise<void> 
   await expect(page.getByTestId('conversation-create')).toBeAttached({ timeout: 120_000 });
 }
 
-/** Öffnet Einstellungen → Chat-Schlüssel. */
+export type SettingsSection =
+  | 'account'
+  | 'appearance'
+  | 'notifications'
+  | 'chat'
+  | 'calls'
+  | 'privacy'
+  | 'security'
+  | 'data'
+  | 'about';
+
+/**
+ * Navigiert innerhalb der Einstellungen zur gewünschten Sektion. Desktop nutzt
+ * die Sidebar-Navigation, Mobile das Section-Select.
+ */
+export async function openSettingsSection(page: Page, section: SettingsSection): Promise<void> {
+  const select = page.getByTestId('settings-section-select');
+  if (await select.isVisible().catch(() => false)) {
+    await select.selectOption(section);
+  } else {
+    const nav = page.getByTestId(`settings-nav-${section}`);
+    await expect(nav).toBeVisible({ timeout: 30_000 });
+    await nav.click();
+  }
+  await expect(page.getByTestId(`settings-section-${section}`)).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+/** Öffnet Einstellungen (Konto-Sektion ist der Default). */
 export async function openSettings(page: Page): Promise<void> {
   await ensureSidebar(page);
   await page.getByRole('link', { name: 'Einstellungen' }).first().click();
   await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByRole('heading', { name: 'Chat-Schlüssel' })).toBeVisible();
+  await expect(page.getByTestId('settings-section-account')).toBeVisible();
 }
 
 /** Zurück zur Chat-Shell (von den Einstellungen). */

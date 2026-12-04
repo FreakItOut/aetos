@@ -1,13 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import packageInfo from '../../package.json';
-import serverInfo from '../../server/package.json';
-import apiInfo from '../../server/apps/api/package.json';
 import { openDataDir, openDocs, readLogs, type EnvProbe } from '../lib/ipc';
 import { Alert, Button, Card, PageHeader } from '../components/ui';
 import { AppUpdateCard } from '../components/AppUpdateCard';
+import { API_VERSION, APP_VERSION, SERVER_VERSION } from '../lib/version';
 
-/** Einzige Quelle für die App-Version: apps/manager/package.json. */
-const APP_VERSION = packageInfo.version;
+/** Versionen kommen aus `vite.config.ts`; kein Import generierter Server-Dateien. */
 
 function downloadText(fileName: string, text: string): void {
   const blob = new Blob([text], { type: 'text/plain' });
@@ -62,7 +59,7 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
             <dt>Server-Version</dt>
             <dd>
               <span className="badge badge-idle" data-testid="about-server-version">
-                {serverInfo.version}
+                {SERVER_VERSION}
               </span>
             </dd>
           </div>
@@ -70,7 +67,7 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
             <dt>API-Version</dt>
             <dd>
               <span className="badge badge-idle" data-testid="about-api-version">
-                {apiInfo.version}
+                {API_VERSION}
               </span>
             </dd>
           </div>

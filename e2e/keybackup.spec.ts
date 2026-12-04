@@ -10,6 +10,7 @@ import {
   openConversation,
   openDm,
   openSettings,
+  openSettingsSection,
   registerUser,
   sendMessage,
   unlockE2EE,
@@ -80,6 +81,7 @@ test.describe('Key-Backup / Geräte-Umzug', () => {
 
       // ── Backup auf Gerät A ───────────────────────────────────────────────
       await openSettings(alice.page);
+      await openSettingsSection(alice.page, 'security');
       await expect(alice.page.getByText('Sicherung & Geräte-Umzug')).toBeVisible({
         timeout: 30_000,
       });
@@ -114,6 +116,7 @@ test.describe('Key-Backup / Geräte-Umzug', () => {
 
       // ── Negativ: falsche Backup-Passphrase ──────────────────────────────
       await openSettings(aliceB.page);
+      await openSettingsSection(aliceB.page, 'security');
       // Optionaler Multi-Device-Beleg: Gerät A + B sind zwei Geräte.
       const devicesSection = aliceB.page
         .locator('section')

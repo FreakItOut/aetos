@@ -581,4 +581,4 @@ Fern-Anrufe ueber PC/Laptop.
   Klingelton-Lautstaerke, Cache/Entwuerfe loeschen.
 - **Manager:** Auto-Refresh, Logzeilen, Bestaetigungen, Ton, Ueber-Seite.
 - **Verifikation:** Web 406 Tests, Manager 141 Tests; Client 0.6.0 und
-  Manager 0.7.0 installiert, Web ausgerollt, `readyz` 200.
+  Manager 0.7.1 installiert, Web ausgerollt, `readyz` 200.

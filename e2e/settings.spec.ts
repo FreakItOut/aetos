@@ -1,0 +1,316 @@
+import { randomBytes } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  closeUsers,
+  createDm,
+  ensureSidebar,
+  goToChat,
+  openConversation,
+  openDm,
+  openSettings,
+  openSettingsSection,
+  registerUser,
+  sendMessage,
+  unlockE2EE,
+  type SettingsSection,
+} from './helpers';
+
+const SECTIONS: SettingsSection[] = [
+  'account',
+  'appearance',
+  'notifications',
+  'chat',
+  'calls',
+  'privacy',
+  'security',
+  'data',
+  'about',
+];
+
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+
+function setRangeValue(page: Page, testId: string, value: string): Promise<void> {
+  return page.getByTestId(testId).evaluate((element, next) => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(input, next);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+}
+
+test.describe('Einstellungen 0.6', () => {
+  test('Sektionsnavigation, Darstellung persistiert, Anzeigename speichern', async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+
+    const alice = await registerUser(browser, 'alice');
+
+    try {
+      await openSettings(alice.page);
+
+      // Alle Bereiche sind über Sidebar (Desktop) bzw. Select (Mobil) erreichbar.
+      for (const section of SECTIONS) {
+        await openSettingsSection(alice.page, section);
+      }
+
+      // ── Darstellung: alle Achsen ändern → data-* auf <html>. ───────────
+      await openSettingsSection(alice.page, 'appearance');
+      await alice.page.getByTestId('appearance-theme-warm').click();
+      await alice.page.getByTestId('appearance-accent-sky').click();
+      await alice.page.getByTestId('appearance-density-compact').click();
+      await alice.page.getByTestId('appearance-fontscale-large').click();
+      await alice.page.getByTestId('appearance-contrast-high').click();
+      await alice.page.getByTestId('appearance-motion-reduce').click();
+
+      const html = alice.page.locator('html');
+      await expect(html).toHaveAttribute('data-theme', 'warm');
+      await expect(html).toHaveAttribute('data-accent', 'sky');
+      await expect(html).toHaveAttribute('data-density', 'compact');
+      await expect(html).toHaveAttribute('data-fontscale', 'large');
+      await expect(html).toHaveAttribute('data-contrast', 'high');
+      await expect(html).toHaveAttribute('data-motion', 'reduce');
+
+      // Reload: Werte kommen aus localStorage/Init-Skript zurück.
+      await alice.page.reload();
+      await expect(alice.page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(html).toHaveAttribute('data-theme', 'warm');
+      await expect(html).toHaveAttribute('data-accent', 'sky');
+      await expect(html).toHaveAttribute('data-density', 'compact');
+      await expect(html).toHaveAttribute('data-fontscale', 'large');
+      await expect(html).toHaveAttribute('data-contrast', 'high');
+      await expect(html).toHaveAttribute('data-motion', 'reduce');
+      await openSettingsSection(alice.page, 'appearance');
+      await expect(alice.page.getByTestId('appearance-theme-warm')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(alice.page.getByTestId('appearance-accent-sky')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      // Zurücksetzen auf Defaults.
+      await alice.page.getByTestId('appearance-reset').click();
+      await expect(html).toHaveAttribute('data-theme', 'graphite');
+      await expect(html).toHaveAttribute('data-accent', 'indigo');
+      await expect(html).toHaveAttribute('data-density', 'comfortable');
+      await expect(html).toHaveAttribute('data-fontscale', 'standard');
+      await expect(html).toHaveAttribute('data-contrast', 'normal');
+      await expect(html).toHaveAttribute('data-motion', 'system');
+
+      // ── Konto: Anzeigename speichern → Anzeige im Chat aktualisiert. ───
+      await openSettingsSection(alice.page, 'account');
+      const newName = `Neuer Name ${randomBytes(3).toString('hex')}`;
+      await alice.page.getByTestId('account-display-name').fill(newName);
+      await alice.page.getByTestId('account-save').click();
+      await expect(alice.page.getByTestId('account-save-notice')).toContainText(
+        'Anzeigename gespeichert.',
+        { timeout: 30_000 },
+      );
+
+      // Nach dem Reload ist E2EE gesperrt; erst zurück zum Chat und entsperren.
+      await alice.page.getByRole('link', { name: 'Zurück' }).click();
+      await unlockE2EE(alice.page, alice.passphrase);
+      await ensureSidebar(alice.page);
+      await expect(alice.page.getByText(newName, { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+    } finally {
+      await closeUsers(alice);
+    }
+  });
+
+  test('Benachrichtigungen, Chat-Preferences, Lesebestätigungen und Bild-Platzhalter', async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+
+    const alice = await registerUser(browser, 'alice');
+    const bob = await registerUser(browser, 'bob');
+    const pageErrors: string[] = [];
+    alice.page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    try {
+      await alice.context.grantPermissions(['notifications']);
+      await createDm(alice, bob);
+
+      // ── Benachrichtigungen: Status, Ruhezeiten, Test-Button. ───────────
+      await openSettings(alice.page);
+      await openSettingsSection(alice.page, 'notifications');
+      await expect(alice.page.getByTestId('notifications-status')).toHaveAttribute(
+        'data-permission',
+        'granted',
+      );
+
+      const quiet = alice.page.getByTestId('quiet-hours-enabled');
+      await expect(quiet).toHaveAttribute('aria-checked', 'false');
+      await quiet.click();
+      await expect(quiet).toHaveAttribute('aria-checked', 'true');
+      await alice.page.getByTestId('quiet-hours-from').fill('23:15');
+      await alice.page.getByTestId('quiet-hours-to').fill('06:45');
+      await expect(alice.page.getByTestId('quiet-hours-from')).toHaveValue('23:15');
+      await expect(alice.page.getByTestId('quiet-hours-to')).toHaveValue('06:45');
+      await quiet.click();
+      await expect(quiet).toHaveAttribute('aria-checked', 'false');
+      await expect(alice.page.getByTestId('quiet-hours-from')).toBeDisabled();
+
+      const testButton = alice.page.getByTestId('notifications-test');
+      await expect(testButton).toBeEnabled();
+      await testButton.click();
+      await expect(
+        alice.page.getByText(
+          /Test-Benachrichtigung ausgelöst|Benachrichtigungen sind für diese Seite nicht erlaubt/,
+        ),
+      ).toBeVisible({ timeout: 10_000 });
+
+      // ── Chat: Lesebestätigungen + Auto-Load aus. ──────────────────────
+      await openSettingsSection(alice.page, 'chat');
+      const receipts = alice.page.getByTestId('chat-read-receipts');
+      const autoLoad = alice.page.getByTestId('chat-auto-load-images');
+      await expect(receipts).toHaveAttribute('aria-checked', 'true');
+      await receipts.click();
+      await expect(receipts).toHaveAttribute('aria-checked', 'false');
+      await expect(autoLoad).toHaveAttribute('aria-checked', 'true');
+      await autoLoad.click();
+      await expect(autoLoad).toHaveAttribute('aria-checked', 'false');
+
+      // Bob schickt eine Nachricht, während Alice die Einstellungen offen hat.
+      await openDm(bob.page, alice.displayName);
+      const marker = `receipt-${randomBytes(4).toString('hex')}`;
+      await sendMessage(bob.page, marker);
+
+      // Ohne Lesebestätigungen darf beim Öffnen kein POST …/read entstehen.
+      const readRequest = alice.page
+        .waitForRequest(
+          (request) =>
+            request.method() === 'POST' &&
+            /\/api\/v1\/conversations\/[^/]+\/read$/.test(new URL(request.url()).pathname),
+          { timeout: 2_000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+
+      await goToChat(alice.page);
+      await openConversation(alice.page, bob.displayName);
+      await expect(alice.page.getByText(marker, { exact: true })).toBeVisible({
+        timeout: 45_000,
+      });
+      expect(await readRequest, 'markRead trotz deaktivierter Lesebestätigungen').toBe(false);
+
+      // ── Bild-Platzhalter bei Auto-Load aus, Klick lädt. ───────────────
+      await alice.page.getByTestId('message-attach-input').setInputFiles({
+        name: 'pixel.png',
+        mimeType: 'image/png',
+        buffer: TINY_PNG,
+      });
+      const imageCard = alice.page.locator('main li').filter({ hasText: 'pixel.png' }).first();
+      await expect(imageCard).toBeVisible({ timeout: 90_000 });
+      await expect(imageCard.getByTestId('file-image-placeholder')).toBeVisible({
+        timeout: 30_000,
+      });
+      await imageCard.getByTestId('file-image-load').click();
+      await expect(imageCard.getByTestId('file-image-preview')).toBeVisible({
+        timeout: 60_000,
+      });
+
+      // ── Stummschalten: Header-Glocke + Symbol in der Liste. ───────────
+      const mute = alice.page.getByTestId('conversation-mute');
+      await expect(mute).toHaveAttribute('aria-pressed', 'false');
+      await mute.click();
+      await expect(mute).toHaveAttribute('aria-pressed', 'true');
+      await ensureSidebar(alice.page);
+      const listItem = alice.page
+        .locator('aside[aria-label="Seitenleiste"] li')
+        .filter({ hasText: bob.displayName })
+        .first();
+      await expect(listItem.locator('[aria-label="Stummgeschaltet"]')).toBeVisible();
+
+      expect(pageErrors, `Unhandled page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+    } finally {
+      await closeUsers(alice, bob);
+    }
+  });
+
+  test('Anrufe: Geräteauswahl, stumm starten, Lautstärke; Daten: Entwürfe/Cache', async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+
+    const alice = await registerUser(browser, 'alice');
+    const bob = await registerUser(browser, 'bob');
+
+    try {
+      await createDm(alice, bob);
+      await openConversation(alice.page, bob.displayName);
+      const draft = `entwurf-${randomBytes(4).toString('hex')}`;
+      await alice.page.getByTestId('message-input').fill(draft);
+
+      // ── Daten: Entwürfe löschen, Cache-Button vorhanden. ──────────────
+      await openSettings(alice.page);
+      await openSettingsSection(alice.page, 'data');
+      await expect(alice.page.getByTestId('settings-clear-cache')).toBeVisible();
+      const clearDrafts = alice.page.getByTestId('settings-clear-drafts');
+      await expect(clearDrafts).toBeEnabled();
+      await clearDrafts.click();
+      await expect(alice.page.getByText(/Entwürfe gelöscht/)).toBeVisible({ timeout: 10_000 });
+
+      await goToChat(alice.page);
+      await openConversation(alice.page, bob.displayName);
+      await expect(alice.page.getByTestId('message-input')).toHaveValue('');
+
+      // ── Anrufe: Geräteauswahl sichtbar, Prefs speichern. ──────────────
+      await openSettings(alice.page);
+      await openSettingsSection(alice.page, 'calls');
+      const mic = alice.page.getByTestId('call-mic-device');
+      const speaker = alice.page.getByTestId('call-speaker-device');
+      await expect(mic).toBeVisible();
+      await expect(speaker).toBeVisible();
+      expect(
+        await mic.evaluate((element) => (element as HTMLSelectElement).options.length),
+      ).toBeGreaterThan(0);
+      expect(
+        await speaker.evaluate((element) => (element as HTMLSelectElement).options.length),
+      ).toBeGreaterThan(0);
+
+      const startMuted = alice.page.getByTestId('calls-start-muted');
+      await expect(startMuted).toHaveAttribute('aria-checked', 'false');
+      await startMuted.click();
+      await expect(startMuted).toHaveAttribute('aria-checked', 'true');
+
+      await setRangeValue(alice.page, 'calls-ringtone-volume', '40');
+      await expect(alice.page.getByTestId('calls-ringtone-volume')).toHaveValue('40');
+
+      const stored = await alice.page.evaluate(() => {
+        const raw = localStorage.getItem('nexus.preferences');
+        return raw === null
+          ? null
+          : (JSON.parse(raw) as { data?: { calls?: Record<string, unknown> } });
+      });
+      expect(stored?.data?.calls?.['startMuted']).toBe(true);
+      expect(stored?.data?.calls?.['ringtoneVolume']).toBe(40);
+
+      // Reload: Calls-Prefs bleiben erhalten.
+      await alice.page.reload();
+      await expect(alice.page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible({
+        timeout: 45_000,
+      });
+      await openSettingsSection(alice.page, 'calls');
+      await expect(alice.page.getByTestId('calls-start-muted')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      await expect(alice.page.getByTestId('calls-ringtone-volume')).toHaveValue('40');
+      await expect(alice.page.getByTestId('call-mic-device')).toBeVisible();
+      await expect(alice.page.getByTestId('call-speaker-device')).toBeVisible();
+    } finally {
+      await closeUsers(alice, bob);
+    }
+  });
+});
