@@ -119,7 +119,7 @@ test.describe('Einstellungen 0.6', () => {
       // Zurücksetzen auf Defaults.
       await alice.page.getByTestId('appearance-reset').click();
       await expect(html).toHaveAttribute('data-theme', 'graphite');
-      await expect(html).toHaveAttribute('data-accent', 'indigo');
+      await expect(html).toHaveAttribute('data-accent', 'red');
       await expect(html).toHaveAttribute('data-density', 'comfortable');
       await expect(html).toHaveAttribute('data-fontscale', 'standard');
       await expect(html).toHaveAttribute('data-contrast', 'normal');

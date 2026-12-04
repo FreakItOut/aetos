@@ -52,7 +52,7 @@ test.describe('PWA-Manifest + Service Worker', () => {
 
     // ── Dokument verlinkt das Manifest. ───────────────────────────────────
     await page.goto('/login');
-    await expect(page).toHaveTitle(/Nexus/);
+    await expect(page).toHaveTitle(/FreakItOut/);
     const manifestLink = page.locator('link[rel="manifest"]');
     await expect(manifestLink).toHaveAttribute('href', '/manifest.webmanifest');
 
