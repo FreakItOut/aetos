@@ -192,3 +192,19 @@ Der wichtigste ungetestete Pfad ist ein echter Reboot. Ablauf:
 (Bearer-Capability) und steht nur lokal in der Config, nicht im Repository.
 Handy: ntfy-App installieren und `https://ntfy.sh/<topic>` abonnieren.
 Test: `powershell -File C:\ProgramData\Nexus\alert.ps1 -Title Test -Message Hallo -Level info`.
+## 14. Öffentliches TURN – bewusst nicht aktiviert (Entscheidung 04.12.2026)
+
+Geprüft und verworfen, um die Heim-IP nicht zu exponieren:
+
+- Öffentliche IPv4 vorhanden (kein CGNAT), **keine** öffentliche IPv6.
+- Eingehend 443/3478 von drei externen Knoten: **Timeout** → keine Portfreigabe.
+- UPnP/SSDP nicht verfügbar; Router-Freigaben nur manuell.
+- TURN/TLS nutzt das `ts.net`-Zertifikat; der Name löst bei aktiver Tailscale-App
+  auf die 100.x-Adresse auf und ist für Android-WebRTC unerreichbar. Öffentliches
+  TURN bräuchte DDNS + eigenes Let's-Encrypt-Zertifikat + Relay-Ports.
+
+Entscheidung: **keine öffentliche Freigabe.** Handy-Anrufe nur im WLAN,
+Fern-Anrufe über den Windows-Client. Bei Bedarf später:
+- Option A: Router-Freigaben 3478/UDP, 443/TCP, 50101–50200/UDP + DuckDNS + DNS-01.
+- Option B: kleiner TURN-VPS (statische IP, kein Heim-Risiko), empfohlen falls
+  sich die Anforderung ändert.
