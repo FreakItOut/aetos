@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Button } from '../components/ui';
-import { MoreHorizontalIcon, PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from '../components/icons';
+import { MoreHorizontalIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon } from '../components/icons';
 import { FileAttachment } from './FileAttachment';
 import { ReactionBar } from './ReactionBar';
 import { highlightSegments, messageMatchesQuery } from './messageSearch';
@@ -32,6 +32,8 @@ export function MessageItem({
   onEdit,
   onDelete,
   onRetry,
+  pinned = false,
+  onTogglePin,
 }: {
   message: ChatMessageView;
   own: boolean;
@@ -46,6 +48,8 @@ export function MessageItem({
   highlightActive?: boolean | undefined;
   /** Kurzzeitig hervorgehoben (Sprung zur Originalnachricht). */
   highlighted?: boolean | undefined;
+  pinned?: boolean | undefined;
+  onTogglePin?: ((message: ChatMessageView, pinned: boolean) => void) | undefined;
   onReply: (message: ChatMessageView) => void;
   /** Klick auf den Zitat-Block: zur Originalnachricht springen. */
   onJumpToMessage: (messageId: string) => void;
@@ -58,9 +62,19 @@ export function MessageItem({
   const failed = message.status === 'failed';
   const sending = message.status === 'sending';
   const searchQuery = highlightQuery.trim();
-  const searchHit = searchQuery !== '' && messageMatchesQuery(message, searchQuery);
+  const searchHit =
+    searchQuery !== '' &&
+    messageMatchesQuery(message, searchQuery, conversation?.members ?? []);
   const memberName = (userId: string): string =>
     conversation?.members.find((m) => m.userId === userId)?.displayName ?? senderName;
+  const mentionNames = useMemo(
+    () =>
+      conversation?.members.flatMap((member) => [
+        `@${member.handle}`,
+        `@${member.displayName}`,
+      ]) ?? [],
+    [conversation],
+  );
   const coarsePointer = useCoarsePointer();
   const [actionsOpen, setActionsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -68,11 +82,29 @@ export function MessageItem({
 
   useEffect(() => {
     if (!actionsOpen) return;
+    const menu = menuRef.current;
+    const items =
+      menu !== null ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')] : [];
+    if (items.length > 0) items[0]?.focus();
+
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      setActionsOpen(false);
-      triggerRef.current?.focus();
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setActionsOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab' || items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (first === undefined || last === undefined) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target;
@@ -94,11 +126,11 @@ export function MessageItem({
     return (
       <div className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
         <div
-          className="max-w-[80%] rounded-xl border border-amber-400/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200/90"
+          className="max-w-[80%] rounded-xl border border-nx-warning-border bg-nx-warning-soft px-3 py-2 text-xs text-nx-warning"
           title={message.undecryptable.reason}
         >
           {t('chat.message.undecryptable')}
-          <span className="mt-0.5 block text-[10px] text-amber-200/50">
+          <span className="mt-0.5 block text-[10px] text-nx-warning/90">
             {t('chat.message.reason', { reason: message.undecryptable.reason })}
           </span>
         </div>
@@ -130,6 +162,18 @@ export function MessageItem({
       icon: <SmileIcon size={14} />,
       onSelect: () => onToggleReaction(message.id, '👍', 'add'),
     },
+    ...(onTogglePin !== undefined
+      ? [
+          {
+            key: 'pin',
+            testId: 'message-action-pin',
+            label: pinned ? t('chat.message.unpin') : t('chat.message.pin'),
+            ariaLabel: pinned ? t('chat.message.unpinAria') : t('chat.message.pinAria'),
+            icon: <PinIcon size={14} />,
+            onSelect: () => onTogglePin(message, pinned),
+          },
+        ]
+      : []),
     ...(own && message.kind === 'text' && message.deleted !== true
       ? [
           {
@@ -173,7 +217,7 @@ export function MessageItem({
             own
               ? 'rounded-br-md bg-[var(--nx-accent-soft)] text-nx-text ring-[var(--nx-accent-border)]'
               : 'rounded-bl-md bg-nx-surface-2 text-nx-text ring-nx-border'
-          } ${failed ? 'ring-rose-400/60' : ''}`}
+          } ${failed ? 'ring-nx-danger' : ''}`}
         >
           {quotedMessage ? (
             <button
@@ -184,7 +228,7 @@ export function MessageItem({
                 name: quotedSender ?? t('common.unknown'),
               })}
               title={t('chat.message.jumpOriginal')}
-              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-[var(--nx-accent-border)] bg-black/20 px-2 py-1 text-left text-xs text-nx-muted transition hover:bg-black/30"
+              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-[var(--nx-accent-border)] bg-nx-subtle px-2 py-1 text-left text-xs text-nx-muted transition hover:bg-nx-subtle-strong"
             >
               <p className="font-medium text-nx-text/90">{quotedSender}</p>
               <p className="line-clamp-2">
@@ -201,7 +245,7 @@ export function MessageItem({
               onClick={() => onJumpToMessage(message.replyToMessageId ?? '')}
               aria-label={t('chat.message.originalNotLoadedAria')}
               title={t('chat.message.originalNotLoadedTitle')}
-              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-nx-border-strong bg-black/20 px-2 py-1 text-left text-xs text-nx-muted transition hover:bg-black/30"
+              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-nx-border-strong bg-nx-subtle px-2 py-1 text-left text-xs text-nx-muted transition hover:bg-nx-subtle-strong"
             >
               {t('chat.message.replyNotLoaded')}
             </button>
@@ -239,7 +283,7 @@ export function MessageItem({
                   <Suspense
                     fallback={<p className="whitespace-pre-wrap break-words">{message.body}</p>}
                   >
-                    <MessageMarkdown content={message.body} />
+                    <MessageMarkdown content={message.body} mentionNames={mentionNames} />
                   </Suspense>
                 )
               ) : null}
@@ -250,7 +294,8 @@ export function MessageItem({
                 : null}
               {message.caption ? (
                 <p className="mt-1 text-xs text-nx-muted">
-                  {searchQuery !== '' && messageMatchesQuery(message, searchQuery)
+                  {searchQuery !== '' &&
+                  messageMatchesQuery(message, searchQuery, conversation?.members ?? [])
                     ? highlightSegments(message.caption, searchQuery).map((segment, index) =>
                         segment.match ? (
                           <mark
@@ -270,6 +315,16 @@ export function MessageItem({
           )}
 
           <div className="mt-1 flex items-center gap-1.5 text-[10px] text-nx-faint">
+            {pinned ? (
+              <span
+                data-testid="message-pinned-indicator"
+                title={t('chat.message.pinned')}
+                aria-label={t('chat.message.pinned')}
+                className="text-nx-accent"
+              >
+                <PinIcon size={11} />
+              </span>
+            ) : null}
             <span className="tabular-nums">
               {formatMessageTime(message.createdAt, language)}
             </span>
@@ -356,7 +411,7 @@ export function MessageItem({
       </div>
 
       {failed ? (
-        <div className="mt-1 flex items-center gap-2 text-xs text-rose-300">
+        <div className="mt-1 flex items-center gap-2 text-xs text-nx-danger">
           <span>{t('chat.message.notSent')}</span>
           {message.clientId !== null ? (
             <Button

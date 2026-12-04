@@ -354,6 +354,18 @@ export async function registerWsGateway(
         }
         return;
       }
+      case 'conversation.pins': {
+        for (const connection of registry.all()) {
+          if (!event.userIds.includes(connection.userId)) continue;
+          send(connection, {
+            type: 'conversation.pins.updated',
+            conversationId: event.conversationId,
+            messageId: event.messageId,
+            pinned: event.pinned,
+          });
+        }
+        return;
+      }
       case 'call': {
         for (const connection of registry.all()) {
           if (!event.userIds.includes(connection.userId)) continue;

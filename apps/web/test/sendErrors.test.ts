@@ -18,6 +18,8 @@ function conv(id: string, keyEpoch: number): ConversationSummary {
     lastMessage: null,
     lastReadSeq: 0,
     unreadCount: 0,
+    favorite: false,
+    archived: false,
   };
 }
 

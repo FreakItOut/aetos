@@ -502,6 +502,60 @@ export function systemHealth(): Promise<SystemHealth> {
   return call<SystemHealth>('systemHealth');
 }
 
+/** Lokaler Health-Verlauf (max. 24 h, 1-Minuten-Takt) für die Sparklines. */
+export interface HealthSample {
+  at: string;
+  diskCFreePercent: number | null;
+  readyzLatencyMs: number | null;
+  backupAgeHours: number | null;
+  offsiteAgeHours: number | null;
+}
+
+export function healthHistory(): Promise<HealthSample[]> {
+  return call<HealthSample[]>('healthHistory');
+}
+
+// ── Support-Bundle ────────────────────────────────────────────────────────
+
+export interface SupportBundleInfo {
+  path: string;
+  sizeBytes: number;
+  files: string[];
+  createdAt: string;
+}
+
+/** Erzeugt ein redigiertes Support-ZIP im Datenordner. */
+export function createSupportBundle(): Promise<SupportBundleInfo> {
+  return call<SupportBundleInfo>('createSupportBundle');
+}
+
+/** Öffnet den Support-Bundle-Ordner im Explorer. */
+export function openSupportFolder(): Promise<void> {
+  return call<void>('openSupportFolder');
+}
+
+// ── Effektive Konfiguration (read-only) ───────────────────────────────────
+
+export interface EffectiveConfig {
+  mode: Mode;
+  network: NativeNetwork;
+  listenHost: string | null;
+  baseUrl: string;
+  httpPort: number;
+  httpsPort: number;
+  livekitEnabled: boolean;
+  tailscaleHost: string | null;
+  dataDir: string;
+  registrationOpen: boolean;
+  domain: string | null;
+  acmeEmail: string | null;
+  warnings: string[];
+}
+
+export function effectiveConfig(): Promise<EffectiveConfig> {
+  return call<EffectiveConfig>('effectiveConfig');
+}
+
 // ── Wartungsaktionen ──────────────────────────────────────────────────────
 
 /** Feste Whitelist; das Backend lehnt alles andere ab. */
@@ -585,7 +639,12 @@ export function installDocker(): Promise<void> {
   return call<void>('installDocker');
 }
 
-export type ProgressEvent = 'admin:progress' | 'backup:progress' | 'update:progress' | 'firewall:progress';
+export type ProgressEvent =
+  | 'admin:progress'
+  | 'backup:progress'
+  | 'update:progress'
+  | 'firewall:progress'
+  | 'support:progress';
 
 /** Abonniert ein Tauri-Event; gibt eine Unsubscribe-Funktion zurück. */
 export function subscribeEvent(

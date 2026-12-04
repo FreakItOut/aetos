@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Alert, Button, Spinner } from '../components/ui';
-import { CloseIcon, PaperclipIcon, SendIcon } from '../components/icons';
+import { CloseIcon, MicIcon, PaperclipIcon, SendIcon, SquareIcon } from '../components/icons';
 import { clearDraft, readDraft, writeDraft } from './drafts';
 import { readEnterToSend } from '../lib/chatPreferences';
 import { formatFileSize } from './timeFormat';
@@ -29,6 +29,32 @@ type Translate = (key: TranslationKey, params?: Record<string, string | number>)
 
 /** Obergrenze pro Anhang (wie im bisherigen Upload-Pfad, hier nur sichtbar geprüft). */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+/** Sprachnachrichten: hartes Limit, danach wird automatisch gesendet. */
+export const MAX_VOICE_MS = 5 * 60 * 1000;
+
+export function preferredVoiceMime(): { mimeType: string; extension: string } {
+  const candidates = [
+    { mimeType: 'audio/webm;codecs=opus', extension: 'webm' },
+    { mimeType: 'audio/ogg', extension: 'ogg' },
+    { mimeType: 'audio/webm', extension: 'webm' },
+  ];
+  if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+    for (const candidate of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported(candidate.mimeType)) return candidate;
+      } catch {
+        // nächster Kandidat
+      }
+    }
+  }
+  return candidates[0]!;
+}
+
+function voiceClock(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(safe / 60);
+  return `${minutes}:${String(safe % 60).padStart(2, '0')}`;
+}
 
 /** Offensichtliche ausführbare Dateien nicht per Chat verteilen. */
 const BLOCKED_EXTENSIONS = new Set([
@@ -105,6 +131,21 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const dragDepthRef = useRef(0);
 
+  const [recording, setRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recordingLevel, setRecordingLevel] = useState(0);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const cancelledRef = useRef(false);
+  const stoppingRef = useRef(false);
+  const recordingStartedRef = useRef(0);
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const meterFrameRef = useRef<number | null>(null);
+  const unmountedRef = useRef(false);
+
   const loadedConversationRef = useRef<string | null>(null);
   const wasEditingRef = useRef(false);
 
@@ -156,6 +197,205 @@ export function Composer({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [replyTo, editing, onCancelReply, onCancelEdit]);
+
+  // Aufnahme beim Unmount hart beenden; es darf kein Upload mehr starten.
+  useEffect(
+    () => () => {
+      unmountedRef.current = true;
+      cancelledRef.current = true;
+      const recorder = recorderRef.current;
+      if (recorder !== null) {
+        recorder.onstop = null;
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // egal
+          }
+        }
+      }
+      cleanupRecording();
+    },
+    [],
+  );
+
+  function cleanupRecording(): void {
+    if (recordingTimerRef.current !== null) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (meterFrameRef.current !== null) {
+      cancelAnimationFrame(meterFrameRef.current);
+      meterFrameRef.current = null;
+    }
+    const stream = streamRef.current;
+    streamRef.current = null;
+    if (stream !== null) {
+      for (const track of stream.getTracks()) track.stop();
+    }
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context !== null) void context.close().catch(() => undefined);
+    recorderRef.current = null;
+    chunksRef.current = [];
+    stoppingRef.current = false;
+    if (!unmountedRef.current) setRecordingLevel(0);
+  }
+
+  function startLevelMeter(stream: MediaStream): void {
+    const Ctor =
+      typeof window !== 'undefined'
+        ? (window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
+        : undefined;
+    if (Ctor === undefined) return;
+    try {
+      const context = new Ctor();
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.7;
+      source.connect(analyser);
+      audioContextRef.current = context;
+      const data = new Uint8Array(analyser.fftSize);
+      const tick = (): void => {
+        analyser.getByteTimeDomainData(data);
+        let peak = 0;
+        for (const value of data) {
+          peak = Math.max(peak, Math.abs(value - 128) / 128);
+        }
+        setRecordingLevel(Math.min(1, peak * 1.6));
+        meterFrameRef.current = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch {
+      // Pegel ist optional; Aufnahme bleibt möglich.
+    }
+  }
+
+  async function startVoiceRecording(): Promise<void> {
+    if (!canAttach || recording || recorderRef.current !== null) return;
+    setRecordingError(null);
+    setFileError(null);
+    if (
+      typeof navigator === 'undefined' ||
+      navigator.mediaDevices?.getUserMedia === undefined ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setRecordingError(t('composer.voice.unsupported'));
+      return;
+    }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (cause) {
+      const name = cause instanceof DOMException ? cause.name : '';
+      setRecordingError(
+        name === 'NotAllowedError' || name === 'SecurityError'
+          ? t('composer.voice.permissionDenied')
+          : name === 'NotFoundError' || name === 'DevicesNotFoundError'
+            ? t('composer.voice.noMicrophone')
+            : cause instanceof Error && cause.message !== ''
+              ? cause.message
+              : t('composer.voice.error'),
+      );
+      return;
+    }
+    if (unmountedRef.current) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+
+    const preferred = preferredVoiceMime();
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(
+        stream,
+        preferred.mimeType !== '' ? { mimeType: preferred.mimeType } : undefined,
+      );
+    } catch {
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch (cause) {
+        for (const track of stream.getTracks()) track.stop();
+        setRecordingError(
+          cause instanceof Error && cause.message !== ''
+            ? cause.message
+            : t('composer.voice.error'),
+        );
+        return;
+      }
+    }
+
+    chunksRef.current = [];
+    cancelledRef.current = false;
+    recordingStartedRef.current = Date.now();
+    recorderRef.current = recorder;
+    streamRef.current = stream;
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunksRef.current.push(event.data);
+    };
+    recorder.onstop = () => finishVoiceRecording();
+    try {
+      recorder.start(250);
+    } catch (cause) {
+      cleanupRecording();
+      setRecordingError(
+        cause instanceof Error && cause.message !== ''
+          ? cause.message
+          : t('composer.voice.error'),
+      );
+      return;
+    }
+    setRecording(true);
+    setRecordingSeconds(0);
+    startLevelMeter(stream);
+    recordingTimerRef.current = setInterval(() => {
+      const elapsed = Date.now() - recordingStartedRef.current;
+      setRecordingSeconds(Math.floor(elapsed / 1000));
+      if (elapsed >= MAX_VOICE_MS) stopVoiceRecording(true);
+    }, 250);
+  }
+
+  function stopVoiceRecording(send: boolean): void {
+    if (stoppingRef.current) return;
+    stoppingRef.current = true;
+    cancelledRef.current = !send;
+    const recorder = recorderRef.current;
+    if (recorder !== null && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+        return;
+      } catch {
+        // fällt unten auf manuelles Finalisieren zurück
+      }
+    }
+    finishVoiceRecording();
+  }
+
+  function finishVoiceRecording(): void {
+    const recorder = recorderRef.current;
+    const chunks = chunksRef.current;
+    const duration = Math.max(
+      1,
+      Math.round((Date.now() - recordingStartedRef.current) / 1000),
+    );
+    const cancelled = cancelledRef.current;
+    const mimeType = recorder?.mimeType !== undefined && recorder.mimeType !== ''
+      ? recorder.mimeType
+      : preferredVoiceMime().mimeType;
+    cleanupRecording();
+    setRecording(false);
+    setRecordingSeconds(0);
+    if (cancelled || unmountedRef.current || chunks.length === 0) return;
+
+    const type = mimeType !== '' ? mimeType : 'audio/webm';
+    const extension = type.includes('ogg') ? 'ogg' : 'webm';
+    const blob = new Blob(chunks, { type });
+    if (blob.size === 0) return;
+    const file = new File([blob], `voice-${duration}s.${extension}`, { type });
+    void upload(file);
+  }
 
   async function submit(): Promise<void> {
     const body = text;
@@ -359,6 +599,12 @@ export function Composer({
         </div>
       ) : null}
 
+      {recordingError !== null ? (
+        <div className="mb-2" data-testid="voice-error">
+          <Alert>{recordingError}</Alert>
+        </div>
+      ) : null}
+
       {fileError !== null ? (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
@@ -381,63 +627,139 @@ export function Composer({
         </div>
       ) : null}
 
-      <div className="flex items-end gap-2">
-        <input
-          ref={fileInputRef}
-          data-testid="message-attach-input"
-          type="file"
-          className="hidden"
-          onChange={(event) => void onPickFile(event.target.files)}
-        />
-        <Button
-          variant="subtle"
-          type="button"
-          title={t('composer.attach')}
-          aria-label={t('composer.attach')}
-          disabled={!canAttach || fileStage !== null || sending}
-          onClick={() => fileInputRef.current?.click()}
-          className="nx-btn-icon shrink-0"
-        >
-          <PaperclipIcon size={18} />
-        </Button>
+      {sending ? (
+        <span className="sr-only" role="status" aria-live="polite">
+          {t('a11y.sending')}
+        </span>
+      ) : null}
 
-        <textarea
-          ref={textareaRef}
-          data-testid="message-input"
-          aria-label={t('composer.inputAria')}
-          value={text}
-          disabled={disabled === true}
-          onChange={(event) => {
-            const next = event.target.value;
-            setText(next);
-            // Während eines Edits keinen Entwurf überschreiben.
-            if (editing === null && conversationId !== null && conversationId !== undefined) {
-              writeDraft(conversationId, next);
-            }
-            onTyping();
-          }}
-          onPaste={onPaste}
-          onBlur={onStopTyping}
-          onKeyDown={onKeyDown}
-          placeholder={t('composer.placeholder')}
-          rows={1}
-          className="nx-input focus-ring max-h-40 min-h-10 flex-1 resize-none py-2.5 leading-relaxed"
-        />
-
-        <Button
-          data-testid="message-send"
-          type="button"
-          onClick={() => void submit()}
-          disabled={disabled === true || text.trim() === ''}
-          pending={sending}
-          className="shrink-0"
+      {recording ? (
+        <div
+          data-testid="voice-recorder"
+          className="flex items-center gap-2 rounded-[var(--nx-radius-control)] border border-rose-400/30 bg-rose-500/5 px-2.5 py-2"
         >
-          <SendIcon size={16} />
-          <span className="hidden sm:inline">
-            {editing !== null ? t('composer.save') : t('composer.send')}
+          <span aria-hidden className="size-2.5 shrink-0 animate-pulse rounded-full bg-rose-400" />
+          <span
+            data-testid="voice-timer"
+            className="shrink-0 text-sm font-medium tabular-nums text-nx-text"
+          >
+            {voiceClock(recordingSeconds)}
           </span>
-        </Button>
-      </div>
+          <span
+            data-testid="voice-level"
+            aria-hidden
+            className="flex h-6 min-w-0 flex-1 items-center justify-center gap-0.5"
+          >
+            {Array.from({ length: 14 }).map((_, index) => (
+              <span
+                key={index}
+                className="w-1 rounded-full bg-rose-400/80"
+                style={{
+                  height: `${Math.max(
+                    12,
+                    Math.min(100, recordingLevel * 100 * (0.35 + 0.65 * ((index % 4) / 3))),
+                  )}%`,
+                }}
+              />
+            ))}
+          </span>
+          <span className="sr-only" role="status" aria-live="polite">
+            {t('composer.voice.recording', { time: voiceClock(recordingSeconds) })}
+          </span>
+          <Button
+            data-testid="voice-cancel"
+            variant="subtle"
+            type="button"
+            className="nx-btn-icon shrink-0"
+            aria-label={t('composer.voice.cancel')}
+            title={t('composer.voice.cancel')}
+            onClick={() => stopVoiceRecording(false)}
+          >
+            <CloseIcon size={17} />
+          </Button>
+          <Button
+            data-testid="voice-stop"
+            type="button"
+            className="shrink-0 px-2.5"
+            aria-label={t('composer.voice.send')}
+            title={t('composer.voice.send')}
+            onClick={() => stopVoiceRecording(true)}
+          >
+            <SquareIcon size={14} />
+            <span className="hidden sm:inline">{t('composer.voice.send')}</span>
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-end gap-2">
+          <input
+            ref={fileInputRef}
+            data-testid="message-attach-input"
+            type="file"
+            className="hidden"
+            onChange={(event) => void onPickFile(event.target.files)}
+          />
+          <Button
+            variant="subtle"
+            type="button"
+            title={t('composer.attach')}
+            aria-label={t('composer.attach')}
+            disabled={!canAttach || fileStage !== null || sending}
+            onClick={() => fileInputRef.current?.click()}
+            className="nx-btn-icon shrink-0"
+          >
+            <PaperclipIcon size={18} />
+          </Button>
+          <Button
+            data-testid="voice-record"
+            variant="subtle"
+            type="button"
+            title={t('composer.voice.start')}
+            aria-label={t('composer.voice.start')}
+            disabled={!canAttach || fileStage !== null || sending}
+            onClick={() => void startVoiceRecording()}
+            className="nx-btn-icon shrink-0"
+          >
+            <MicIcon size={18} />
+          </Button>
+
+          <textarea
+            ref={textareaRef}
+            data-testid="message-input"
+            aria-label={t('composer.inputAria')}
+            value={text}
+            disabled={disabled === true}
+            onChange={(event) => {
+              const next = event.target.value;
+              setText(next);
+              // Während eines Edits keinen Entwurf überschreiben.
+              if (editing === null && conversationId !== null && conversationId !== undefined) {
+                writeDraft(conversationId, next);
+              }
+              onTyping();
+            }}
+            onPaste={onPaste}
+            onBlur={onStopTyping}
+            onKeyDown={onKeyDown}
+            placeholder={t('composer.placeholder')}
+            rows={1}
+            className="nx-input focus-ring max-h-40 min-h-10 flex-1 resize-none py-2.5 leading-relaxed"
+          />
+
+          <Button
+            data-testid="message-send"
+            type="button"
+            onClick={() => void submit()}
+            disabled={disabled === true || text.trim() === ''}
+            pending={sending}
+            className="shrink-0"
+          >
+            <SendIcon size={16} />
+            <span className="hidden sm:inline">
+              {editing !== null ? t('composer.save') : t('composer.send')}
+            </span>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

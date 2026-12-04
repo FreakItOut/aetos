@@ -676,3 +676,40 @@ Mitglieder (nicht an den Initiator):
 ```
 
 Antwortet der Push-Dienst mit `404`/`410`, wird die Subscription gelöscht.
+
+## 15. Chat-Organisation: Pins, Favoriten, Archiv
+
+Reine Metadaten-Funktionen: Der Server speichert nur IDs und Zeitstempel,
+niemals Nachrichteninhalte. Alle Routen benoetigen ein Bearer-Token und pruefen
+die aktive Konversationsmitgliedschaft (`403` sonst).
+
+### 15.1 Pins
+
+| Methode | Pfad | Antwort | Bedeutung |
+| --- | --- | --- | --- |
+| GET | `/api/v1/conversations/:id/pins` | `200 { pins: [{ messageId, pinnedByUserId, createdAt }] }` | Pins der Konversation, neueste zuerst |
+| PUT | `/api/v1/conversations/:id/pins/:messageId` | `200 { pinned: true }` | idempotent anpinnen |
+| DELETE | `/api/v1/conversations/:id/pins/:messageId` | `200 { pinned: false }` | idempotent loesen |
+
+Die Nachricht muss zur Konversation gehoeren (`404` sonst). Beim Anpinnen wird
+`conversation.pin.added` / `conversation.pin.removed` nur bei tatsaechlicher
+Aenderung auditiert (nur `conversationId` + `messageId`). Aenderungen werden als
+WS-Event an alle aktiven Mitglieder verteilt:
+
+```json
+{ "type": "conversation.pins.updated", "conversationId": "uuid", "messageId": "uuid", "pinned": true }
+```
+
+### 15.2 Favoriten & Archiv
+
+| Methode | Pfad | Antwort | Bedeutung |
+| --- | --- | --- | --- |
+| PUT | `/api/v1/conversations/:id/favorite` | `200 { favorite: true }` | Favorit setzen (idempotent) |
+| DELETE | `/api/v1/conversations/:id/favorite` | `200 { favorite: false }` | Favorit entfernen |
+| PUT | `/api/v1/conversations/:id/archive` | `200 { archived: true }` | fuer den Nutzer archivieren |
+| DELETE | `/api/v1/conversations/:id/archive` | `200 { archived: false }` | wiederherstellen |
+
+Favorit und Archiv sind **pro Nutzer/Konversation** getrennt. `GET
+/api/v1/conversations` liefert im `conversation`-DTO zusaetzlich `favorite` und
+`archived`; archivierte Konversationen sind standardmaessig ausgeblendet und nur
+mit `?includeArchived=true` enthalten. Archivieren loescht keine Nachrichten.

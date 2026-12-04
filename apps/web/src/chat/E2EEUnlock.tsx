@@ -140,7 +140,7 @@ export function E2EEUnlockScreen(): ReactNode {
           </Button>
 
           {setupMode ? (
-            <p className="rounded-lg border border-sky-400/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-200/90">
+            <p className="rounded-lg border border-nx-info-border bg-nx-info-soft px-3 py-2 text-xs text-nx-info">
               {t('e2ee.identityNotice')}
             </p>
           ) : null}

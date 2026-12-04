@@ -14,6 +14,7 @@ mod elevation;
 pub mod firewall;
 pub mod health;
 mod health_actions;
+mod history;
 mod http;
 mod install;
 mod livekit_config;
@@ -23,6 +24,7 @@ mod probe;
 mod secrets;
 mod settings;
 mod shell_open;
+mod support;
 pub mod tailscale;
 pub mod tasks;
 pub mod update;
@@ -585,10 +587,19 @@ async fn system_health(app: AppHandle) -> Result<health::SystemHealth, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<ManagerState>();
         let config = current_config(&state)?;
-        Ok(health::snapshot(&config))
+        let snapshot = health::snapshot(&config);
+        // Verlauf für die Sparklines; Fehler dürfen den Health-Status nie blockieren.
+        let _ = history::append(&state.data_dir(), &snapshot);
+        Ok(snapshot)
     })
     .await
     .map_err(|error| format!("systemHealth: {error}"))?
+}
+
+#[tauri::command(rename = "healthHistory", rename_all = "camelCase")]
+fn health_history(app: AppHandle) -> Vec<history::HealthSample> {
+    let state = app.state::<ManagerState>();
+    history::load(&state.data_dir())
 }
 
 #[tauri::command(rename = "tailscaleStatus", rename_all = "camelCase")]
@@ -847,6 +858,10 @@ pub fn run() {
             apply_firewall,
             remove_firewall,
             system_health,
+            health_history,
+            support::create_support_bundle,
+            support::open_support_folder,
+            support::effective_config_command,
             ops_actions_status,
             run_ops_action,
             tailscale_status,

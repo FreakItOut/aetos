@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Alert, Button, Input, PresenceDot } from '../components/ui';
 import { CloseIcon, UsersIcon } from '../components/icons';
+import { Avatar } from '../components/Avatar';
 import { useChat } from '../hooks/useChat';
 import { useT } from '../i18n/I18nProvider';
 
@@ -65,9 +66,7 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
           >
             <div className="flex min-w-0 items-center gap-2">
               <div className="relative shrink-0">
-                <div className="grid size-8 place-items-center rounded-full bg-nx-surface-3 text-[11px] font-semibold text-nx-text">
-                  {initials(member.displayName)}
-                </div>
+                <Avatar seed={member.userId} name={member.displayName} size={32} />
                 <span className="absolute -right-0.5 -bottom-0.5 rounded-full ring-2 ring-[var(--nx-surface)]">
                   <PresenceDot status={chat.presenceOf(member.userId)} />
                 </span>
@@ -118,16 +117,4 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
       ) : null}
     </aside>
   );
-}
-
-/** Initialen für den Mitglieder-Avatar (max. zwei Buchstaben). */
-function initials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter((part) => part.length > 0);
-  if (parts.length === 0) return '?';
-  const first = parts[0]?.[0] ?? '';
-  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return `${first}${second}`.toUpperCase() || '?';
 }

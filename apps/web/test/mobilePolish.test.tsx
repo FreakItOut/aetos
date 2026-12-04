@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { I18nProvider } from '../src/i18n/I18nProvider';
 import {
@@ -127,6 +127,37 @@ describe('Touch-Nachrichtenaktionen', () => {
     fireEvent.click(screen.getByTestId('message-action-delete'));
     expect(onDelete).toHaveBeenCalledWith(message);
     expect(screen.queryByTestId('message-actions-menu')).toBeNull();
+  });
+
+  it('bietet Pin im Touch-Menü an', () => {
+    const onTogglePin = vi.fn();
+    renderMessage({ onTogglePin });
+    fireEvent.click(screen.getByTestId('message-actions-trigger'));
+    fireEvent.click(screen.getByTestId('message-action-pin'));
+    expect(onTogglePin).toHaveBeenCalledWith(message, false);
+    expect(screen.queryByTestId('message-actions-menu')).toBeNull();
+  });
+
+  it('hält den Fokus im Touch-Menü (Tab-Zyklus)', async () => {
+    renderMessage();
+    const trigger = screen.getByTestId('message-actions-trigger');
+    fireEvent.click(trigger);
+
+    const items = screen.getAllByRole('menuitem');
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    await waitFor(() => expect(document.activeElement).toBe(first));
+
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('lässt das Desktop-Hover-Verhalten mit Einzelaktionen unverändert', () => {

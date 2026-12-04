@@ -47,6 +47,8 @@ export function MessageList({
   onEdit,
   onDelete,
   onRetry,
+  pinnedIds = [],
+  onTogglePin,
 }: {
   messages: ChatMessageView[];
   conversation: ConversationSummary | null;
@@ -62,6 +64,8 @@ export function MessageList({
   /** Ziel aus der chatübergreifenden Suche (springt ggf. über „älter laden"). */
   jumpToMessageId?: string | null | undefined;
   onJumpToMessageHandled?: (() => void) | undefined;
+  pinnedIds?: readonly string[] | undefined;
+  onTogglePin?: ((message: ChatMessageView, pinned: boolean) => void) | undefined;
   onReply: (message: ChatMessageView) => void;
   onToggleReaction: (targetMessageId: string, emoji: string, action: 'add' | 'remove') => void;
   onEdit: (message: ChatMessageView) => void;
@@ -429,7 +433,11 @@ export function MessageList({
                   ? (byId.get(message.replyToMessageId) ?? null)
                   : null;
               return (
-                <li key={message.id} data-message-id={message.id} className="space-y-2.5">
+                <li
+                  key={message.id}
+                  data-message-id={message.id}
+                  className="message-row space-y-2.5"
+                >
                   {showSeparator ? (
                     <div className="flex items-center gap-2 py-1">
                       <span aria-hidden className="h-px flex-1 bg-nx-border" />
@@ -464,6 +472,8 @@ export function MessageList({
                     highlightQuery={searchQuery}
                     highlightActive={activeMatchMessageId === message.id}
                     highlighted={highlightedId === message.id}
+                    pinned={pinnedIds.includes(message.id)}
+                    onTogglePin={onTogglePin}
                     onReply={onReply}
                     onJumpToMessage={jumpToMessage}
                     onToggleReaction={onToggleReaction}

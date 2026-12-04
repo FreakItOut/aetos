@@ -28,6 +28,8 @@ export const AUDIT_ACTIONS = [
   'conversation.created',
   'conversation.member_added',
   'conversation.member_removed',
+  'conversation.pin.added',
+  'conversation.pin.removed',
   'attachment.uploaded',
   'ws.ticket_issued',
   'rtc.token_issued',

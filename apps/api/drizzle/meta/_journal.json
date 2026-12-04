@@ -71,6 +71,13 @@
       "when": 1796359144939,
       "tag": "0009_unusual_electro",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796378835070,
+      "tag": "0010_military_the_call",
+      "breakpoints": true
     }
   ]
 }

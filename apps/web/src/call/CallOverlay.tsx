@@ -10,6 +10,7 @@ import {
   RefreshIcon,
   WifiIcon,
 } from '../components/icons';
+import { Avatar } from '../components/Avatar';
 import { qualityLabel } from './callState';
 import { routeLabel } from './callDiagnostics';
 import type { UseCallResult } from './useCall';
@@ -64,7 +65,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
 
   const statusBadge = active ? (
     <Badge tone="success">
-      <span className="inline-block size-1.5 animate-pulse rounded-full bg-emerald-400" />
+      <span className="inline-block size-1.5 animate-pulse rounded-full bg-nx-success" />
       {t('call.connected', { duration: call.durationLabel })}
     </Badge>
   ) : status === 'ringing' ? (
@@ -86,12 +87,12 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
         aria-label={t('call.sidebar')}
         data-testid="call-overlay"
         data-collapsed="true"
-        className="flex shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-nx-border bg-nx-surface/95 text-nx-text shadow-[0_-12px_32px_-18px_rgba(0,0,0,0.8)] backdrop-blur lg:hidden"
+        className="flex shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-nx-border bg-nx-surface/95 text-nx-text shadow-[var(--nx-shadow-panel)] backdrop-blur lg:hidden"
       >
         <div className="flex items-center gap-2 px-3 py-2">
           <span
             aria-hidden
-            className={`size-2 shrink-0 rounded-full ${active ? 'animate-pulse bg-emerald-400' : 'bg-nx-faint'}`}
+            className={`size-2 shrink-0 rounded-full ${active ? 'animate-pulse bg-nx-success' : 'bg-nx-faint'}`}
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-nx-text">{title}</p>
@@ -109,7 +110,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             <span
               aria-hidden
               title="E2EE (SFrame)"
-              className="shrink-0 text-[10px] text-emerald-300"
+              className="shrink-0 text-[10px] text-nx-success"
             >
               <LockIcon size={12} />
             </span>
@@ -124,7 +125,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             className={`focus-ring grid size-9 shrink-0 place-items-center rounded-lg border text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
               call.micEnabled
                 ? 'border-nx-border bg-nx-surface-2 hover:bg-nx-surface-3'
-                : 'border-rose-400/20 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                : 'border-nx-danger-border bg-nx-danger-soft text-nx-danger hover:bg-nx-danger-soft-strong'
             }`}
           >
             {call.micEnabled ? <MicIcon size={15} /> : <MicOffIcon size={15} />}
@@ -157,7 +158,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
     <aside
       aria-label={t('call.sidebar')}
       data-testid="call-overlay"
-      className="flex max-h-[45dvh] min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-nx-border bg-nx-surface/95 text-nx-text shadow-[0_-12px_32px_-18px_rgba(0,0,0,0.8)] backdrop-blur lg:max-h-none lg:w-[344px] lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-[-12px_0_32px_-20px_rgba(0,0,0,0.8)]"
+      className="flex max-h-[45dvh] min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-nx-border bg-nx-surface/95 text-nx-text shadow-[var(--nx-shadow-panel)] backdrop-blur lg:max-h-none lg:w-[344px] lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-[var(--nx-shadow-panel-side)]"
     >
       {/* â”€â”€ Kopf: Titel, Status, QualitÃ¤t, E2EE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <header className="flex shrink-0 items-start gap-2 border-b border-nx-border px-3 py-2.5">
@@ -206,7 +207,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
               <span>{call.error}</span>
               <button
                 type="button"
-                className="focus-ring shrink-0 rounded p-1 text-rose-200/80 hover:text-rose-100"
+                className="focus-ring shrink-0 rounded p-1 text-nx-danger hover:opacity-80"
                 aria-label={t('app.closeError')}
                 onClick={call.clearError}
               >
@@ -221,20 +222,20 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
         {call.remoteEncryption === 'partial' ? (
           <p
             role="alert"
-            className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200"
+            className="rounded-lg border border-nx-warning-border bg-nx-warning-soft px-2.5 py-2 text-xs text-nx-warning"
           >
             {t('call.e2eePartialWarning')}
           </p>
         ) : null}
 
         {/* Teilnehmer */}
-        <section className="rounded-xl border border-white/5 bg-black/20 p-2">
+        <section className="rounded-xl border border-nx-border bg-nx-subtle p-2">
           <div className="mb-1 flex items-center justify-between gap-2 px-1">
             <h3 className="text-[10px] font-semibold tracking-[0.12em] text-nx-faint uppercase">
               {t('call.participants', { count: call.participants.length })}
             </h3>
             {call.participants.some((participant) => participant.isSpeaking) ? (
-              <span className="text-[10px] font-medium text-emerald-300">
+              <span className="text-[10px] font-medium text-nx-success">
                 {t('call.speaking')}
               </span>
             ) : null}
@@ -251,14 +252,17 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
                   data-identity={participant.identity}
                 >
                   <span
-                    aria-hidden
-                    className={`grid size-7 shrink-0 place-items-center rounded-full bg-nx-surface-2 text-[10px] font-semibold text-nx-text transition-shadow ${
+                    className={`shrink-0 rounded-full transition-shadow ${
                       participant.isSpeaking
-                        ? 'ring-2 ring-emerald-400/80 ring-offset-2 ring-offset-[var(--nx-surface)]'
+                        ? 'ring-2 ring-nx-success ring-offset-2 ring-offset-[var(--nx-surface)]'
                         : 'ring-2 ring-transparent ring-offset-2 ring-offset-[var(--nx-surface)]'
                     }`}
                   >
-                    {initials(participant.name)}
+                    <Avatar
+                      seed={participant.identity.split(':')[0] ?? participant.identity}
+                      name={participant.name}
+                      size={28}
+                    />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs text-nx-text">
                     {participant.name}
@@ -269,7 +273,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
                   {participant.isSpeaking ? (
                     <span
                       aria-hidden
-                      className="text-[9px] font-medium tracking-wide text-emerald-300 uppercase"
+                      className="text-[9px] font-medium tracking-wide text-nx-success uppercase"
                     >
                       {t('call.speaking')}
                     </span>
@@ -303,8 +307,8 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
         <div
           className={`rounded-lg border ${
             call.sframe
-              ? 'border-emerald-400/15 bg-emerald-500/5'
-              : 'border-sky-400/15 bg-sky-500/5'
+              ? 'border-nx-success-border bg-nx-success-soft'
+              : 'border-nx-info-border bg-nx-info-soft'
           }`}
         >
           <button
@@ -319,7 +323,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             <span className="min-w-0 flex-1">
               <span
                 className={`block text-[10px] leading-snug font-medium ${
-                  call.sframe ? 'text-emerald-200/90' : 'text-sky-200/90'
+                  call.sframe ? 'text-nx-success' : 'text-nx-info'
                 }`}
               >
                 {call.sframe ? t('call.e2eeOn') : t('call.e2eeTransport')}
@@ -335,7 +339,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
         </div>
 
         {/* Mobiler, nicht aufdringlicher Netzhinweis (eingeklappt). */}
-        <div className="rounded-lg border border-white/5 bg-white/[0.02]">
+        <div className="rounded-lg border border-nx-border bg-nx-subtle">
           <button
             type="button"
             data-testid="call-network-hint-toggle"
@@ -481,7 +485,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           <Button
             data-testid="call-end-all"
             variant="subtle"
-            className="w-full px-2 py-1.5 text-xs text-rose-200 hover:bg-rose-500/10"
+            className="w-full px-2 py-1.5 text-xs text-nx-danger hover:bg-nx-danger-soft"
             title={t('call.endAllTitle')}
             onClick={() => void call.endCallForAll()}
           >
@@ -500,17 +504,5 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
       </footer>
     </aside>
   );
-}
-
-/** Initialen fÃ¼r den Teilnehmer-Avatar (max. zwei Buchstaben). */
-function initials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter((part) => part.length > 0);
-  if (parts.length === 0) return '?';
-  const first = parts[0]?.[0] ?? '';
-  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return `${first}${second}`.toUpperCase() || '?';
 }
 

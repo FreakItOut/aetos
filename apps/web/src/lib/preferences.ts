@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react';
 
 export const PREFERENCES_STORAGE_KEY = 'nexus.preferences';
-export const PREFERENCES_VERSION = 1;
+export const PREFERENCES_VERSION = 2;
 
 export interface NotificationPreferences {
   /** Kurzer WebAudio-Ton zusätzlich zur System-Notification. */
@@ -39,12 +39,18 @@ export interface CallPreferences {
   ringtoneVolume: number;
 }
 
+export interface ConversationMute {
+  conversationId: string;
+  /** Epoch ms; `null` = unbegrenzt. */
+  until: number | null;
+}
+
 export interface Preferences {
   notifications: NotificationPreferences;
   chat: ChatPreferences;
   calls: CallPreferences;
-  /** Konversations-IDs, für die keine Notification erzeugt wird. */
-  mutedConversations: string[];
+  /** Pro Chat stumm; abgelaufene Einträge werden bei der Prüfung ignoriert. */
+  mutedConversations: ConversationMute[];
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -82,7 +88,9 @@ function cloneDefaults(): Preferences {
     notifications: { ...DEFAULT_PREFERENCES.notifications },
     chat: { ...DEFAULT_PREFERENCES.chat },
     calls: { ...DEFAULT_PREFERENCES.calls },
-    mutedConversations: [...DEFAULT_PREFERENCES.mutedConversations],
+    mutedConversations: DEFAULT_PREFERENCES.mutedConversations.map((entry) => ({
+      ...entry,
+    })),
   };
 }
 
@@ -120,20 +128,35 @@ function clampVolume(value: unknown, fallback: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
+function sanitizeMutedConversations(value: unknown): ConversationMute[] {
+  if (!Array.isArray(value)) return [];
+  const byId = new Map<string, ConversationMute>();
+  for (const item of value) {
+    // v1: reine String-IDs → unbegrenzt stumm (Migration).
+    if (typeof item === 'string' && item !== '') {
+      byId.set(item, { conversationId: item, until: null });
+      continue;
+    }
+    const record = asRecord(item);
+    const conversationId = deviceId(record.conversationId);
+    if (conversationId === null) continue;
+    const until =
+      record.until === null
+        ? null
+        : typeof record.until === 'number' && Number.isFinite(record.until)
+          ? record.until
+          : null;
+    byId.set(conversationId, { conversationId, until });
+  }
+  return [...byId.values()];
+}
+
 function sanitize(input: unknown): Preferences {
   const root = asRecord(input);
   const notifications = asRecord(root.notifications);
   const chat = asRecord(root.chat);
   const calls = asRecord(root.calls);
-  const muted = Array.isArray(root.mutedConversations)
-    ? [
-        ...new Set(
-          root.mutedConversations.filter(
-            (item): item is string => typeof item === 'string' && item !== '',
-          ),
-        ),
-      ]
-    : [];
+  const muted = sanitizeMutedConversations(root.mutedConversations);
 
   return {
     notifications: {
@@ -182,7 +205,10 @@ export function readPreferences(): Preferences {
     if (raw === null) return cloneDefaults();
     const parsed: unknown = JSON.parse(raw);
     const record = asRecord(parsed);
-    if (record.version !== PREFERENCES_VERSION) return cloneDefaults();
+    // v1 hatte `mutedConversations: string[]`; sanitize migriert auf Dauer-Objekte.
+    if (record.version !== 1 && record.version !== PREFERENCES_VERSION) {
+      return cloneDefaults();
+    }
     return sanitize(record.data);
   } catch {
     return cloneDefaults();
@@ -264,18 +290,50 @@ export function isQuietHoursActive(
   return from < to ? now >= from && now < to : now >= from || now < to;
 }
 
+/** `undefined` = nicht stumm; `null` = unbegrenzt; Zahl = Ablauf-Epoch. */
+export function conversationMuteUntil(
+  conversationId: string,
+  preferences: Preferences = getSnapshot(),
+  now: number = Date.now(),
+): number | null | undefined {
+  const entry = preferences.mutedConversations.find(
+    (item) => item.conversationId === conversationId,
+  );
+  if (entry === undefined) return undefined;
+  if (entry.until === null) return null;
+  return entry.until > now ? entry.until : undefined;
+}
+
 export function isConversationMuted(
   conversationId: string,
   preferences: Preferences = getSnapshot(),
+  now: number = Date.now(),
 ): boolean {
-  return preferences.mutedConversations.includes(conversationId);
+  const until = conversationMuteUntil(conversationId, preferences, now);
+  return until === null || typeof until === 'number';
+}
+
+/** `durationMs`: Zahl = relativ, `null` = immer, `'off'` = Stummschaltung aus. */
+export function setConversationMuteFor(
+  conversationId: string,
+  durationMs: number | null | 'off',
+  now: number = Date.now(),
+): Preferences {
+  const current = getSnapshot();
+  const next = current.mutedConversations.filter(
+    (entry) => entry.conversationId !== conversationId,
+  );
+  if (durationMs !== 'off') {
+    next.push({
+      conversationId,
+      until: durationMs === null ? null : now + durationMs,
+    });
+  }
+  return updatePreferences({ mutedConversations: next });
 }
 
 export function setConversationMuted(conversationId: string, muted: boolean): Preferences {
-  const current = getSnapshot();
-  const next = current.mutedConversations.filter((id) => id !== conversationId);
-  if (muted) next.push(conversationId);
-  return updatePreferences({ mutedConversations: next });
+  return setConversationMuteFor(conversationId, muted ? null : 'off');
 }
 
 export function toggleConversationMuted(conversationId: string): Preferences {

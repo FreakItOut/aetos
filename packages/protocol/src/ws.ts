@@ -100,6 +100,13 @@ export const wsServerMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('conversation.updated'),
     conversation: conversationSummarySchema,
   }),
+  /** Pin-Status einer Nachricht geändert (nur IDs, kein Inhalt). */
+  z.object({
+    type: z.literal('conversation.pins.updated'),
+    conversationId: uuidSchema,
+    messageId: uuidSchema,
+    pinned: z.boolean(),
+  }),
   /** Bestätigung von `conversations.subscribe` (nur zugestellte IDs). */
   z.object({
     type: z.literal('conversations.subscribed'),

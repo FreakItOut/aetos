@@ -1,6 +1,8 @@
 import { ApiClient, ApiError } from '@nexus/sdk';
 import type {
   CallSummary,
+  ConversationPin,
+  ConversationSummary,
   CreateKeyTransferResponse,
   DevicePlatform,
   KeyTransferPayload,
@@ -8,11 +10,16 @@ import type {
   RevokeOtherSessionsResponse,
 } from '@nexus/protocol';
 import {
+  archiveConversationResponseSchema,
   callResponseSchema,
   callsResponseSchema,
+  conversationPinsResponseSchema,
+  conversationsResponseSchema,
   createKeyTransferResponseSchema,
+  favoriteConversationResponseSchema,
   keyTransferPayloadSchema,
   okResponseSchema,
+  pinMessageResponseSchema,
   publicUserSchema,
   pushPublicKeyResponseSchema,
   pushSubscribeResponseSchema,
@@ -360,6 +367,76 @@ function keyTransferApiFor(client: ApiClient): KeyTransferApi {
   };
 }
 
+export interface ChatOrgApi {
+  /** Inklusive archivierter Chats (Archiv-Filter im Client). */
+  listConversationsIncludingArchived(): Promise<ConversationSummary[]>;
+  getConversationPins(conversationId: string): Promise<ConversationPin[]>;
+  pinMessage(conversationId: string, messageId: string): Promise<{ pinned: boolean }>;
+  unpinMessage(conversationId: string, messageId: string): Promise<{ pinned: boolean }>;
+  setConversationFavorite(
+    conversationId: string,
+    favorite: boolean,
+  ): Promise<{ favorite: boolean }>;
+  setConversationArchived(
+    conversationId: string,
+    archived: boolean,
+  ): Promise<{ archived: boolean }>;
+}
+
+function chatOrgApiFor(client: ApiClient): ChatOrgApi {
+  const conversationPath = (id: string): string => `/conversations/${encodeURIComponent(id)}`;
+  return {
+    async listConversationsIncludingArchived() {
+      const response = await requestCallApi(
+        client,
+        conversationsResponseSchema,
+        '/conversations?includeArchived=true',
+      );
+      return response.conversations;
+    },
+    async getConversationPins(conversationId) {
+      const response = await requestCallApi(
+        client,
+        conversationPinsResponseSchema,
+        `${conversationPath(conversationId)}/pins`,
+      );
+      return response.pins;
+    },
+    async pinMessage(conversationId, messageId) {
+      return requestCallApi(
+        client,
+        pinMessageResponseSchema,
+        `${conversationPath(conversationId)}/pins/${encodeURIComponent(messageId)}`,
+        { method: 'PUT' },
+      );
+    },
+    async unpinMessage(conversationId, messageId) {
+      return requestCallApi(
+        client,
+        pinMessageResponseSchema,
+        `${conversationPath(conversationId)}/pins/${encodeURIComponent(messageId)}`,
+        { method: 'DELETE' },
+      );
+    },
+    async setConversationFavorite(conversationId, favorite) {
+      return requestCallApi(
+        client,
+        favoriteConversationResponseSchema,
+        `${conversationPath(conversationId)}/favorite`,
+        { method: favorite ? 'PUT' : 'DELETE' },
+      );
+    },
+    async setConversationArchived(conversationId, archived) {
+      return requestCallApi(
+        client,
+        archiveConversationResponseSchema,
+        `${conversationPath(conversationId)}/archive`,
+        { method: archived ? 'PUT' : 'DELETE' },
+      );
+    },
+  };
+}
+
 export interface ProfileApi {
   /** PATCH /me mit Anzeigename; Handle bleibt serverseitig unveränderlich. */
   updateDisplayName(displayName: string): Promise<PublicUser>;
@@ -376,8 +453,8 @@ function profileApiFor(client: ApiClient): ProfileApi {
   };
 }
 
-/** Gemeinsamer Client inklusive Anruf-/Push-, Profil- und Geräte-Umzug-Methoden. */
-export type NexusApiClient = ApiClient & CallsApi & KeyTransferApi & ProfileApi;
+/** Gemeinsamer Client inklusive Anruf-/Push-, Profil-, Chat-Organisation- und Geräte-Umzug-Methoden. */
+export type NexusApiClient = ApiClient & CallsApi & KeyTransferApi & ProfileApi & ChatOrgApi;
 
 /**
  * Erzeugt den gemeinsamen Client. Injizierbarer Konstruktor für Tests.
@@ -386,7 +463,7 @@ export function createApiClient(
   ApiClientCtor: typeof ApiClient = ApiClient,
 ): NexusApiClient {
   const client = new ApiClientCtor(apiClientOptions());
-  return Object.assign(client, callsApiFor(client), keyTransferApiFor(client), profileApiFor(client));
+  return Object.assign(client, callsApiFor(client), keyTransferApiFor(client), profileApiFor(client), chatOrgApiFor(client));
 }
 
 /**

@@ -12,12 +12,14 @@ export const FILE_PREVIEW_MAX_BYTES = 20 * 1024 * 1024;
 /** Obergrenze für Textvorschauen (Inhalt wird inline gerendert). */
 export const TEXT_PREVIEW_MAX_BYTES = 256 * 1024;
 
-export type FilePreviewKind = 'image' | 'pdf' | 'text' | 'none';
+export type FilePreviewKind = 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'none';
 
 /** Vorschautyp anhand MIME-Typ und Dateiendung (ohne neue API). */
 export function filePreviewKind(mime: string, name: string): FilePreviewKind {
   const type = mime.trim().toLowerCase();
   if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('audio/')) return 'audio';
+  if (type.startsWith('video/')) return 'video';
   if (type === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
   if (
     type.startsWith('text/') ||
@@ -41,13 +43,20 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
   const [error, setError] = useState<string | null>(null);
 
   const [imageRequested, setImageRequested] = useState(false);
+  const [imageNear, setImageNear] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const imageBoxRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
 
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -58,13 +67,35 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
   const [textError, setTextError] = useState<string | null>(null);
   const textRequestRef = useRef(0);
 
+  // Auto-Laden erst kurz vor dem Viewport starten (300px Vorlauf).
+  useEffect(() => {
+    if (previewKind !== 'image' || !autoLoadImages || imageRequested) return undefined;
+    const element = imageBoxRef.current;
+    if (typeof IntersectionObserver === 'undefined' || element === null) {
+      setImageNear(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setImageNear(true);
+        observer.disconnect();
+      },
+      { rootMargin: '300px' },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [previewKind, autoLoadImages, imageRequested]);
+
   // Bilder inline laden (begrenzt); Blob-URL beim Unmount wieder freigeben.
   // „Bilder automatisch laden" aus → erst nach explizitem Klick entschlüsseln.
   useEffect(() => {
     if (previewKind !== 'image' || e2ee === null || imageTooLarge) return;
     if (!autoLoadImages && !imageRequested) return;
+    if (autoLoadImages && !imageNear && !imageRequested) return;
     let cancelled = false;
     let createdUrl: string | null = null;
+    let createdThumb: string | null = null;
     setImageLoading(true);
     setImageError(null);
     void e2ee
@@ -76,6 +107,15 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
         });
         createdUrl = URL.createObjectURL(blob);
         setImageUrl(createdUrl);
+        void createThumbnail(createdUrl).then((thumb) => {
+          if (thumb === null) return;
+          if (cancelled) {
+            URL.revokeObjectURL(thumb);
+            return;
+          }
+          createdThumb = thumb;
+          setThumbUrl(thumb);
+        });
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
@@ -86,10 +126,44 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       });
     return () => {
       cancelled = true;
+      if (createdThumb !== null) URL.revokeObjectURL(createdThumb);
       if (createdUrl !== null) URL.revokeObjectURL(createdUrl);
       setImageUrl(null);
+      setThumbUrl(null);
     };
-  }, [e2ee, previewKind, imageTooLarge, reference, autoLoadImages, imageRequested]);
+  }, [e2ee, previewKind, imageTooLarge, reference, autoLoadImages, imageRequested, imageNear]);
+
+  // Audio/Video: einmal entschlüsseln, aber nie automatisch abspielen.
+  useEffect(() => {
+    if (previewKind !== 'audio' && previewKind !== 'video') return undefined;
+    if (e2ee === null || reference.size > FILE_PREVIEW_MAX_BYTES) return undefined;
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setMediaLoading(true);
+    setMediaError(null);
+    void e2ee
+      .downloadFile(reference)
+      .then((bytes) => {
+        if (cancelled) return;
+        const blob = new Blob([toBlobPart(bytes)], {
+          type: reference.mime || 'application/octet-stream',
+        });
+        createdUrl = URL.createObjectURL(blob);
+        setMediaUrl(createdUrl);
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        setMediaError(cause instanceof Error ? cause.message : t('file.error.media'));
+      })
+      .finally(() => {
+        if (!cancelled) setMediaLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      if (createdUrl !== null) URL.revokeObjectURL(createdUrl);
+      setMediaUrl(null);
+    };
+  }, [e2ee, previewKind, reference, t]);
 
   // Escape schließt die Bildvorschau (role=dialog nur hier).
   useEffect(() => {
@@ -223,8 +297,17 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
     setTextError(null);
   }
 
-  const icon = previewKind === 'image' ? '🖼️' : previewKind === 'none' ? '📎' : '📄';
-  const previewError = pdfError ?? imageError;
+  const icon =
+    previewKind === 'image'
+      ? '🖼️'
+      : previewKind === 'audio'
+        ? '🎵'
+        : previewKind === 'video'
+          ? '🎬'
+          : previewKind === 'none'
+            ? '📎'
+            : '📄';
+  const previewError = pdfError ?? imageError ?? mediaError;
 
   return (
     <div
@@ -250,7 +333,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
             {formatFileSize(reference.size, language)}
             {reference.mime ? ` · ${reference.mime}` : ''}
           </p>
-          {error ? <p className="text-xs text-rose-300">{error}</p> : null}
+          {error ? <p className="text-xs text-nx-danger">{error}</p> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {previewKind === 'pdf' ? (
@@ -301,7 +384,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       </div>
 
       {previewKind === 'image' ? (
-        <div className="mt-1">
+        <div ref={imageBoxRef} className="mt-1">
           {imageUrl !== null ? (
             <button
               ref={triggerRef}
@@ -313,7 +396,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               className="focus-ring block max-w-full rounded-lg"
             >
               <img
-                src={imageUrl}
+                src={thumbUrl ?? imageUrl}
                 alt={t('file.imageAlt', { name: reference.name })}
                 loading="lazy"
                 className="max-h-72 max-w-full rounded-lg object-contain transition hover:opacity-90"
@@ -337,11 +420,18 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
                 {t('file.loadImage')}
               </Button>
             </div>
-          ) : null}
-          {imageLoading ? (
-            <p className="flex items-center gap-2 text-xs text-nx-faint">
-              <Spinner /> {t('file.loadingImage')}
-            </p>
+          ) : imageTooLarge ? null : imageError === null ? (
+            imageLoading ? (
+              <p className="flex items-center gap-2 text-xs text-nx-faint">
+                <Spinner /> {t('file.loadingImage')}
+              </p>
+            ) : (
+              <div
+                data-testid="file-image-skeleton"
+                aria-hidden
+                className="h-40 w-64 max-w-full animate-pulse rounded-lg border border-nx-border bg-nx-surface-2/60"
+              />
+            )
           ) : null}
           {imageTooLarge ? (
             <p className="text-xs text-nx-faint">
@@ -353,8 +443,43 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
         </div>
       ) : null}
 
+      {previewKind === 'audio' || previewKind === 'video' ? (
+        <div className="mt-1">
+          {mediaUrl !== null ? (
+            previewKind === 'audio' ? (
+              <audio
+                data-testid="file-audio-player"
+                controls
+                preload="metadata"
+                src={mediaUrl}
+                className="w-full max-w-sm"
+              />
+            ) : (
+              <video
+                data-testid="file-video-player"
+                controls
+                preload="metadata"
+                playsInline
+                src={mediaUrl}
+                className="max-h-72 w-full max-w-md rounded-lg"
+              />
+            )
+          ) : mediaLoading ? (
+            <p className="flex items-center gap-2 text-xs text-nx-faint">
+              <Spinner /> {t('file.loading')}
+            </p>
+          ) : reference.size > FILE_PREVIEW_MAX_BYTES ? (
+            <p className="text-xs text-nx-faint">
+              {t('file.tooLargePreview', {
+                size: formatFileSize(FILE_PREVIEW_MAX_BYTES, language),
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {previewError !== null ? (
-        <p role="alert" className="mt-1 text-xs text-rose-300">
+        <p role="alert" className="mt-1 text-xs text-nx-danger">
           {previewError}
         </p>
       ) : null}
@@ -391,7 +516,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               </button>
             </div>
           ) : textError !== null ? (
-            <p role="alert" className="text-xs text-rose-300">
+            <p role="alert" className="text-xs text-nx-danger">
               {textError}
             </p>
           ) : (
@@ -409,7 +534,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               role="dialog"
               aria-modal="true"
               aria-label={t('file.imagePreviewAria', { name: reference.name })}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-nx-overlay-strong p-4 backdrop-blur-sm"
               onClick={closeLightbox}
             >
               <div
@@ -441,6 +566,45 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
         : null}
     </div>
   );
+}
+
+/** Canvas-Thumbnail; im Zweifel wird das Original inline verwendet. */
+function createThumbnail(source: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const max = 320;
+        const scale = Math.min(1, max / Math.max(image.width, image.height));
+        if (!Number.isFinite(scale) || scale >= 1) {
+          resolve(null);
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        if (context === null) {
+          resolve(null);
+          return;
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => resolve(blob === null ? null : URL.createObjectURL(blob)),
+          'image/jpeg',
+          0.82,
+        );
+      } catch {
+        resolve(null);
+      }
+    };
+    image.onerror = () => resolve(null);
+    image.src = source;
+  });
 }
 
 function toBlobPart(bytes: Uint8Array): BlobPart {

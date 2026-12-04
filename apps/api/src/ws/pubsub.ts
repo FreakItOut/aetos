@@ -34,6 +34,13 @@ export type GatewayEvent =
       userIds: string[];
     }
   | {
+      type: 'conversation.pins';
+      conversationId: string;
+      messageId: string;
+      pinned: boolean;
+      userIds: string[];
+    }
+  | {
       type: 'call';
       variant: 'invite' | 'updated';
       call: CallSummary;

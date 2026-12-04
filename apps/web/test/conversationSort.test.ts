@@ -13,6 +13,8 @@ function conv(overrides: Partial<ConversationSummary> & { id: string }): Convers
     lastMessage: null,
     lastReadSeq: 0,
     unreadCount: 0,
+    favorite: false,
+    archived: false,
     ...overrides,
   };
 }

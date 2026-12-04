@@ -41,6 +41,8 @@ const conversations: ConversationSummary[] = [
     lastMessage: null,
     lastReadSeq: 0,
     unreadCount: 0,
+    favorite: false,
+    archived: false,
     members: [
       {
         userId: 'me',

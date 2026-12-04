@@ -121,8 +121,8 @@ export function PushSettingsCard(): ReactNode {
         {error !== null ? <Alert>{error}</Alert> : null}
 
         {status === 'active' ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-400/15 bg-emerald-500/5 px-3 py-2">
-            <span className="text-xs text-emerald-200">{t('push.registered')}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-nx-success-border bg-nx-success-soft px-3 py-2">
+            <span className="text-xs text-nx-success">{t('push.registered')}</span>
             <Button
               data-testid="push-disable"
               variant="ghost"

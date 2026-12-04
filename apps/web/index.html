@@ -12,7 +12,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0e1014" />
     <title>Nexus</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -31,7 +31,17 @@
           function pick(value, allowed, fallback) {
             return allowed.indexOf(value) >= 0 ? value : fallback;
           }
-          root.dataset.theme = pick(saved.theme, ['graphite', 'midnight', 'warm'], 'graphite');
+          var theme = pick(
+            saved.theme,
+            ['graphite', 'midnight', 'warm', 'light', 'system'],
+            'graphite',
+          );
+          var prefersLight =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: light)').matches;
+          var resolved = theme === 'light' || (theme === 'system' && prefersLight) ? 'light' : 'dark';
+          root.dataset.theme = theme;
+          root.dataset.themeResolved = resolved;
           root.dataset.accent = pick(
             saved.accent,
             ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'],
@@ -41,10 +51,23 @@
           root.dataset.fontscale = pick(saved.fontScale, ['small', 'standard', 'large'], 'standard');
           root.dataset.motion = pick(saved.motion, ['system', 'reduce', 'full'], 'system');
           root.dataset.contrast = pick(saved.contrast, ['normal', 'high'], 'normal');
-          root.style.colorScheme = 'dark';
-          var colors = { graphite: '#0e1014', midnight: '#04050a', warm: '#14110e' };
+          root.style.colorScheme = resolved;
+          root.classList.toggle('dark', resolved === 'dark');
+          root.classList.toggle('light', resolved === 'light');
+          var colors = {
+            graphite: '#0e1014',
+            midnight: '#04050a',
+            warm: '#14110e',
+            light: '#f4f5f9',
+          };
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', colors[root.dataset.theme] || colors.graphite);
+          var color =
+            theme === 'system'
+              ? resolved === 'light'
+                ? colors.light
+                : colors.graphite
+              : colors[theme] || colors.graphite;
+          if (meta) meta.setAttribute('content', color);
         } catch (error) {
           // Blockierter Speicher/defektes JSON: HTML-Defaults bleiben aktiv.
         }

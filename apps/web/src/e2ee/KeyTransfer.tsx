@@ -426,7 +426,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
 
           {receiveResult !== null ? (
             <div className="space-y-2">
-              <p className="text-sm text-emerald-200" data-testid="key-transfer-result">
+              <p className="text-sm text-nx-success" data-testid="key-transfer-result">
                 {t('keyTransfer.result', {
                   imported: receiveResult.imported,
                   skipped: receiveResult.skipped,

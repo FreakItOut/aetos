@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDirectory, type SettablePresence } from '../hooks/useDirectory';
 import { Alert, Badge, Button, PresenceDot, Spinner } from '../components/ui';
 import { NexusMark, UsersIcon } from '../components/icons';
+import { Avatar } from '../components/Avatar';
 import { useT } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/messages.de';
 
@@ -50,7 +51,7 @@ export function HomePage(): ReactNode {
         <div className="flex items-center gap-2">
           <Badge tone={socketStatus === 'open' ? 'success' : 'neutral'}>
             {socketStatus === 'open' ? (
-              <span className="inline-block size-1.5 rounded-full bg-emerald-400" />
+              <span className="inline-block size-1.5 rounded-full bg-nx-success" />
             ) : (
               <Spinner />
             )}
@@ -125,9 +126,7 @@ export function HomePage(): ReactNode {
               className="flex items-center justify-between gap-4 rounded-lg px-1 py-3 transition-colors hover:bg-nx-surface-2/60"
             >
               <div className="flex items-center gap-3">
-                <div className="grid size-9 place-items-center rounded-full bg-nx-surface-2 text-sm font-semibold text-nx-text ring-1 ring-nx-border">
-                  {user.displayName.slice(0, 1).toUpperCase()}
-                </div>
+                <Avatar seed={user.id} name={user.displayName} size={36} />
                 <div>
                   <div className="flex items-center gap-2">
                     <PresenceDot status={user.presence.status} />

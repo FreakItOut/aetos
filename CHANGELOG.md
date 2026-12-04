@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.7.0 / 0.8.0] – 2026-12-04
+
+### Hinzugefügt
+
+- **Helles Theme** inkl. „System" (folgt dem OS), zusätzlich zu Graphit,
+  Mitternacht und Warm; alle Flächen auf semantische Tokens migriert.
+- **Chat-Organisation:** Pins mit Pin-Liste und Sprung, Favoriten, Archiv
+  (pro Nutzer), Erwähnungs-Badges und -Filter, Stummschaltung mit Dauer
+  (1 h/8 h/1 Woche/immer), Suchfilter `von:`, `vor:`, `nach:`, `hat:datei`.
+- **Avatare** mit deterministischen Farben und Initialen (Liste, Header,
+  Mitglieder, Anrufe).
+- **Sprachnachrichten** (Aufnahme, Pegel, Timer, max. 5 Min), Audio-/Video-
+  Player, Lazy-Bilder mit Thumbnails.
+- **Performance:** `content-visibility` für Nachrichtenzeilen.
+- **A11y:** Fokusfalle im Touch-Sheet, Live-Ansagen, Shortcut-Hilfe („?").
+- **Betrieb:** echter Restore-Drill in temporäre DB, Alarm-Schwellen
+  (Disk/Backup/Zertifikat/Login-Fehler), unsichtbare Tasks, E2E-Smoke in CI,
+  Renovate + Gitleaks.
+- **Manager:** Support-Bundle (redigiert), Verlaufs-Sparklines,
+  Read-only-Konfigurationsansicht.
 ## [0.6.1] – 2026-12-04
 
 ### Behoben

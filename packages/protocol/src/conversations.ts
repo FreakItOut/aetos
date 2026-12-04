@@ -55,6 +55,13 @@ export const conversationSummarySchema = z.object({
     .nullable(),
   lastReadSeq: z.number().int().min(0),
   unreadCount: z.number().int().min(0),
+  /**
+   * Für den anfragenden Nutzer — nicht für andere Mitglieder sichtbar.
+   * Default `false` hält ältere Clients/Server-Antworten kompatibel.
+   */
+  favorite: z.boolean().default(false),
+  /** Für den anfragenden Nutzer — nicht für andere Mitglieder sichtbar. */
+  archived: z.boolean().default(false),
 });
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 
@@ -62,6 +69,40 @@ export const conversationsResponseSchema = z.object({
   conversations: z.array(conversationSummarySchema),
 });
 export type ConversationsResponse = z.infer<typeof conversationsResponseSchema>;
+
+/** `GET /conversations?includeArchived=true` — Standard blendet Archiv aus. */
+export const listConversationsQuerySchema = z.object({
+  includeArchived: z
+    .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+    .optional()
+    .transform((value) => value === true || value === 'true' || value === '1'),
+});
+export type ListConversationsQuery = z.infer<typeof listConversationsQuerySchema>;
+
+/**
+ * Chat-Organisation: angepinnte Nachrichten, Favoriten und Archiv.
+ * Alle Daten sind reine Metadaten (IDs) — Nachrichteninhalte bleiben E2EE.
+ */
+export const conversationPinSchema = z.object({
+  messageId: uuidSchema,
+  pinnedByUserId: uuidSchema,
+  createdAt: isoTimestampSchema,
+});
+export type ConversationPin = z.infer<typeof conversationPinSchema>;
+
+export const conversationPinsResponseSchema = z.object({
+  pins: z.array(conversationPinSchema),
+});
+export type ConversationPinsResponse = z.infer<typeof conversationPinsResponseSchema>;
+
+export const pinMessageResponseSchema = z.object({ pinned: z.boolean() });
+export type PinMessageResponse = z.infer<typeof pinMessageResponseSchema>;
+
+export const favoriteConversationResponseSchema = z.object({ favorite: z.boolean() });
+export type FavoriteConversationResponse = z.infer<typeof favoriteConversationResponseSchema>;
+
+export const archiveConversationResponseSchema = z.object({ archived: z.boolean() });
+export type ArchiveConversationResponse = z.infer<typeof archiveConversationResponseSchema>;
 
 export const addMemberRequestSchema = z.object({ handle: handleSchema });
 export const updateConversationRequestSchema = z.object({

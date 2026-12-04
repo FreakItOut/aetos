@@ -4,8 +4,13 @@ import {
   adminAuditActionFilterSchema,
   adminAuditQuerySchema,
   adminAuditResponseSchema,
+  archiveConversationResponseSchema,
+  conversationPinsResponseSchema,
+  favoriteConversationResponseSchema,
   handleSchema,
+  listConversationsQuerySchema,
   loginRequestSchema,
+  pinMessageResponseSchema,
   messageEnvelopeSchema,
   messageSchema,
   passwordSchema,
@@ -182,6 +187,55 @@ describe('messageSchema.envelope.prekeyMessage', () => {
     const { prekeyMessage: _omit, ...envelope } = message.envelope;
     const result = messageSchema.safeParse({ ...message, envelope });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('Chat-Organisation (Pins, Favoriten, Archiv)', () => {
+  const messageId = '8f14e45f-ceea-467a-9f5c-3a1a2b3c4d5e';
+  const userId = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+
+  it('validiert Pin-Listen', () => {
+    expect(
+      conversationPinsResponseSchema.safeParse({
+        pins: [{ messageId, pinnedByUserId: userId, createdAt: '2026-01-01T00:00:00.000Z' }],
+      }).success,
+    ).toBe(true);
+    expect(conversationPinsResponseSchema.safeParse({ pins: [] }).success).toBe(true);
+    expect(
+      conversationPinsResponseSchema.safeParse({
+        pins: [{ messageId: 'kein-uuid', pinnedByUserId: userId, createdAt: 'x' }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validiert Antwortformen', () => {
+    expect(pinMessageResponseSchema.safeParse({ pinned: true }).success).toBe(true);
+    expect(favoriteConversationResponseSchema.safeParse({ favorite: false }).success).toBe(true);
+    expect(archiveConversationResponseSchema.safeParse({ archived: true }).success).toBe(true);
+  });
+
+  it('parst includeArchived und defaultet auf false', () => {
+    expect(listConversationsQuerySchema.parse({}).includeArchived).toBe(false);
+    expect(listConversationsQuerySchema.parse({ includeArchived: 'true' }).includeArchived).toBe(
+      true,
+    );
+    expect(listConversationsQuerySchema.parse({ includeArchived: true }).includeArchived).toBe(
+      true,
+    );
+    expect(listConversationsQuerySchema.parse({ includeArchived: 'false' }).includeArchived).toBe(
+      false,
+    );
+  });
+
+  it('akzeptiert das Pin-WebSocket-Event', () => {
+    expect(
+      wsServerMessageSchema.safeParse({
+        type: 'conversation.pins.updated',
+        conversationId: messageId,
+        messageId,
+        pinned: true,
+      }).success,
+    ).toBe(true);
   });
 });
 

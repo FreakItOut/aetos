@@ -78,7 +78,7 @@ export function BackupReminder(): ReactNode {
           data-testid="backup-reminder-dismiss"
           aria-label={t('backupReminder.dismiss')}
           title={t('backupReminder.dismissTitle')}
-          className="focus-ring grid size-9 shrink-0 place-items-center rounded-lg text-nx-muted hover:bg-white/10 hover:text-nx-text sm:size-7"
+          className="focus-ring grid size-9 shrink-0 place-items-center rounded-lg text-nx-muted hover:bg-nx-hover hover:text-nx-text sm:size-7"
           onClick={() => {
             dismissBackupReminder();
             setVisible(false);

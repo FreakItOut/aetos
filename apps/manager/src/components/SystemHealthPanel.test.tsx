@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const ipc = vi.hoisted(() => ({
   systemHealth: vi.fn(),
+  healthHistory: vi.fn(),
   opsActionsStatus: vi.fn(),
   runOpsAction: vi.fn(),
+  createSupportBundle: vi.fn(),
+  openSupportFolder: vi.fn(),
+  subscribeEvent: vi.fn(
+    (_event: string, _handler: (payload: unknown) => void) => () => undefined,
+  ),
 }));
 
 vi.mock('../lib/ipc', () => ipc);
@@ -80,6 +86,7 @@ const ACTION_STATUS = [
 
 beforeEach(() => {
   ipc.systemHealth.mockResolvedValue(HEALTH);
+  ipc.healthHistory.mockResolvedValue([]);
   ipc.opsActionsStatus.mockResolvedValue(ACTION_STATUS);
   ipc.runOpsAction.mockResolvedValue({
     action: 'backupNow',
@@ -89,6 +96,14 @@ beforeEach(() => {
     timedOut: false,
     durationMs: 5,
   });
+  ipc.createSupportBundle.mockResolvedValue({
+    path: 'C:\\ProgramData\\Nexus\\manager\\support\\nexus-support-20261204T100000Z.zip',
+    sizeBytes: 2048,
+    files: ['api.log', 'health.json', 'manager.json', 'system-info.txt'],
+    createdAt: '2026-12-04T10:00:00Z',
+  });
+  ipc.openSupportFolder.mockResolvedValue(undefined);
+  ipc.subscribeEvent.mockReturnValue(() => undefined);
   vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
@@ -137,5 +152,79 @@ describe('Systemzustand – Wartungsaktionen', () => {
     expect(result.getAttribute('data-state')).toBe('error');
     expect(result.textContent).toContain('PowerShell nicht verfügbar');
     await waitFor(() => expect(ipc.systemHealth.mock.calls.length).toBeGreaterThanOrEqual(2));
+  });
+});
+
+describe('Systemzustand – Verlauf und Support-Bundle', () => {
+  it('zeigt "Keine Daten", wenn noch kein Verlauf existiert', async () => {
+    render(<SystemHealthPanel />);
+    await screen.findByTestId('health-history');
+
+    expect(screen.getByTestId('spark-disk-c').textContent).toContain('Keine Daten');
+    expect(screen.getByTestId('spark-readyz').textContent).toContain('Keine Daten');
+    expect(screen.getByTestId('spark-backup').textContent).toContain('Keine Daten');
+  });
+
+  it('zeigt Sparklines für Disk, readyz-Latenz und Backup-Alter', async () => {
+    ipc.healthHistory.mockResolvedValue([
+      {
+        at: '2026-12-04T10:00:00Z',
+        diskCFreePercent: 42,
+        readyzLatencyMs: 12,
+        backupAgeHours: 3,
+        offsiteAgeHours: null,
+      },
+      {
+        at: '2026-12-04T10:01:00Z',
+        diskCFreePercent: 40,
+        readyzLatencyMs: 18,
+        backupAgeHours: 3.1,
+        offsiteAgeHours: null,
+      },
+    ]);
+    render(<SystemHealthPanel />);
+
+    expect((await screen.findByTestId('spark-disk-c-value')).textContent).toContain('40,0 %');
+    expect(screen.getByTestId('spark-readyz-value').textContent).toContain('18 ms');
+    expect(screen.getByTestId('spark-backup-value').textContent).toContain('3,1 Std.');
+    expect(screen.getByTestId('spark-disk-c').getAttribute('data-state')).toBe('ready');
+  });
+
+  it('erstellt ein Support-Bundle und öffnet den Ordner', async () => {
+    render(<SystemHealthPanel />);
+    await screen.findByTestId('support-section');
+
+    fireEvent.click(screen.getByTestId('support-create'));
+
+    await waitFor(() => expect(ipc.createSupportBundle).toHaveBeenCalledTimes(1));
+    const result = await screen.findByTestId('support-result');
+    expect(result.textContent).toContain('nexus-support-20261204T100000Z.zip');
+    expect(result.textContent).toContain('4 Dateien');
+
+    fireEvent.click(screen.getByTestId('support-open-folder'));
+    await waitFor(() => expect(ipc.openSupportFolder).toHaveBeenCalledTimes(1));
+  });
+
+  it('zeigt Fortschritt und Fehler beim Support-Bundle', async () => {
+    let progressHandler: ((payload: unknown) => void) | undefined;
+    ipc.subscribeEvent.mockImplementation(
+      (event: string, handler: (payload: unknown) => void) => {
+        if (event === 'support:progress') progressHandler = handler;
+        return () => undefined;
+      },
+    );
+    render(<SystemHealthPanel />);
+    await screen.findByTestId('support-section');
+
+    act(() => {
+      progressHandler?.({ step: 'zip', message: 'ZIP schreiben …', percent: 75 });
+    });
+    expect(screen.getByTestId('support-progress').textContent).toContain('ZIP schreiben');
+    expect(screen.getByTestId('support-progress').textContent).toContain('75 %');
+
+    ipc.createSupportBundle.mockRejectedValueOnce(new Error('Datenordner gesperrt'));
+    fireEvent.click(screen.getByTestId('support-create'));
+    const error = await screen.findByTestId('support-error');
+    expect(error.textContent).toContain('Datenordner gesperrt');
   });
 });

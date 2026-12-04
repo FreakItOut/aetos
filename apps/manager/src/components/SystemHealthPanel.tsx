@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  createSupportBundle,
+  healthHistory,
+  openSupportFolder,
   opsActionsStatus,
   runOpsAction as runOpsActionCommand,
+  subscribeEvent,
   systemHealth,
+  type HealthSample,
   type HealthState,
   type OpsActionId,
   type OpsActionResult,
   type OpsActionStatus,
+  type SetupProgress,
+  type SupportBundleInfo,
   type SystemHealth,
 } from '../lib/ipc';
 import {
@@ -17,7 +24,9 @@ import {
   healthSummary,
   overallState,
 } from '../lib/health';
+import { pickSeries } from '../lib/sparkline';
 import { Alert, Button, Card, LampDot } from './ui';
+import { Sparkline } from './Sparkline';
 import { confirmAction, usePreferences } from '../lib/preferences';
 
 const ERROR_MESSAGE =
@@ -123,6 +132,13 @@ function resultLine(action: OpsActionMeta, run: ActionRun): string {
   return `${action.label} fehlgeschlagen (${code}). ${result.output}`;
 }
 
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1).replace('.', ',')} KB`;
+  return `${(bytes / 1024 ** 2).toFixed(2).replace('.', ',')} MB`;
+}
+
 /** Kompakter Gesundheitsüberblick für das Dashboard inkl. Wartungsaktionen. */
 export function SystemHealthPanel(): ReactNode {
   const { preferences } = usePreferences();
@@ -134,27 +150,56 @@ export function SystemHealthPanel(): ReactNode {
   > | null>(null);
   const [actionStatusError, setActionStatusError] = useState<string | null>(null);
   const [actionRuns, setActionRuns] = useState<Partial<Record<OpsActionId, ActionRun>>>({});
+  const [history, setHistory] = useState<HealthSample[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [bundleBusy, setBundleBusy] = useState(false);
+  const [bundleProgress, setBundleProgress] = useState<string | null>(null);
+  const [bundle, setBundle] = useState<SupportBundleInfo | null>(null);
+  const [bundleError, setBundleError] = useState<string | null>(null);
   const mounted = useRef(true);
   const actionLock = useRef(false);
 
-  const refresh = useCallback(async (showBusy = true): Promise<void> => {
+  const loadHistory = useCallback(async (): Promise<void> => {
     if (!mounted.current) return;
-    if (showBusy) setBusy(true);
-    setError(null);
     try {
-      if (typeof systemHealth !== 'function') {
-        throw new Error('IPC nicht verfügbar.');
-      }
-      const next = await systemHealth();
+      if (typeof healthHistory !== 'function') return;
+      const samples = await healthHistory();
       if (!mounted.current) return;
-      setSnapshot(next);
+      setHistory(Array.isArray(samples) ? samples : []);
+      setHistoryError(null);
     } catch (cause) {
       if (!mounted.current) return;
-      setError(cause instanceof Error ? cause.message : ERROR_MESSAGE);
-    } finally {
-      if (mounted.current && showBusy) setBusy(false);
+      setHistoryError(
+        cause instanceof Error
+          ? `Verlauf konnte nicht geladen werden: ${cause.message}`
+          : 'Verlauf konnte nicht geladen werden.',
+      );
     }
   }, []);
+
+  const refresh = useCallback(
+    async (showBusy = true): Promise<void> => {
+      if (!mounted.current) return;
+      if (showBusy) setBusy(true);
+      setError(null);
+      try {
+        if (typeof systemHealth !== 'function') {
+          throw new Error('IPC nicht verfügbar.');
+        }
+        const next = await systemHealth();
+        if (!mounted.current) return;
+        setSnapshot(next);
+      } catch (cause) {
+        if (!mounted.current) return;
+        setError(cause instanceof Error ? cause.message : ERROR_MESSAGE);
+      } finally {
+        if (mounted.current && showBusy) setBusy(false);
+      }
+      // Der Verlauf wird bei jedem Refresh mitgelesen (Backend drosselt auf 1/min).
+      await loadHistory();
+    },
+    [loadHistory],
+  );
 
   const loadActionStatus = useCallback(async (): Promise<void> => {
     try {
@@ -200,6 +245,18 @@ export function SystemHealthPanel(): ReactNode {
     return () => clearInterval(timer);
   }, [preferences.autoRefreshSeconds, refresh, loadActionStatus]);
 
+  useEffect(() => {
+    if (typeof subscribeEvent !== 'function') return () => undefined;
+    return subscribeEvent('support:progress', (payload) => {
+      if (!mounted.current) return;
+      const progress = payload as Partial<SetupProgress> | null;
+      const message = progress?.message;
+      if (typeof message !== 'string') return;
+      const percent = typeof progress?.percent === 'number' ? ` (${progress.percent} %)` : '';
+      setBundleProgress(`${message}${percent}`);
+    });
+  }, []);
+
   const rows = snapshot === null ? [] : buildHealthRows(snapshot);
   const overall = overallState(rows);
   const actionBusy = Object.values(actionRuns).some((entry) => entry?.pending === true);
@@ -243,19 +300,69 @@ export function SystemHealthPanel(): ReactNode {
     }
   }
 
+  async function buildSupportBundle(): Promise<void> {
+    if (bundleBusy) return;
+    setBundleBusy(true);
+    setBundleError(null);
+    setBundle(null);
+    setBundleProgress('Support-Bundle wird erstellt …');
+    try {
+      if (typeof createSupportBundle !== 'function') {
+        throw new Error('IPC nicht verfügbar.');
+      }
+      const info = await createSupportBundle();
+      if (!mounted.current) return;
+      setBundle(info);
+      setBundleProgress(null);
+    } catch (cause) {
+      if (!mounted.current) return;
+      setBundleError(
+        `${cause instanceof Error ? cause.message : 'Support-Bundle fehlgeschlagen.'} Was tun? Datenordner prüfen und erneut versuchen.`,
+      );
+      setBundleProgress(null);
+    } finally {
+      if (mounted.current) setBundleBusy(false);
+    }
+  }
+
+  async function openBundleFolder(): Promise<void> {
+    setBundleError(null);
+    try {
+      if (typeof openSupportFolder !== 'function') {
+        throw new Error('IPC nicht verfügbar.');
+      }
+      await openSupportFolder();
+    } catch (cause) {
+      if (!mounted.current) return;
+      setBundleError(
+        cause instanceof Error ? cause.message : 'Support-Ordner konnte nicht geöffnet werden.',
+      );
+    }
+  }
+
   return (
     <Card
       title="Systemzustand"
       description="Zertifikat, Tailscale, Backups, Datenträger, Watchdog und Server-Health auf einen Blick."
       actions={
-        <Button
-          data-testid="health-refresh"
-          variant="secondary"
-          pending={busy}
-          onClick={() => void refresh()}
-        >
-          Jetzt prüfen
-        </Button>
+        <>
+          <Button
+            data-testid="support-create"
+            variant="secondary"
+            pending={bundleBusy}
+            onClick={() => void buildSupportBundle()}
+          >
+            Support-Bundle erstellen
+          </Button>
+          <Button
+            data-testid="health-refresh"
+            variant="secondary"
+            pending={busy}
+            onClick={() => void refresh()}
+          >
+            Jetzt prüfen
+          </Button>
+        </>
       }
     >
       {error !== null ? (
@@ -363,6 +470,73 @@ export function SystemHealthPanel(): ReactNode {
           ) : null}
         </>
       )}
+
+      <div className="health-history" data-testid="health-history">
+        <div className="ops-section-head">
+          <h3 className="ops-section-title">Verlauf (max. 24 h)</h3>
+          <span className="muted text-xs">
+            Lokal gespeichert, etwa eine Messung pro Minute. Keine Daten werden hochgeladen.
+          </span>
+        </div>
+        {historyError !== null ? (
+          <p className="muted text-xs" data-testid="health-history-error">
+            {historyError}
+          </p>
+        ) : null}
+        <div className="sparkline-grid">
+          <Sparkline testId="spark-disk-c" metric="disk" samples={pickSeries(history, 'disk')} />
+          <Sparkline
+            testId="spark-readyz"
+            metric="readyz"
+            samples={pickSeries(history, 'readyz')}
+          />
+          <Sparkline
+            testId="spark-backup"
+            metric="backup"
+            samples={pickSeries(history, 'backup')}
+          />
+        </div>
+      </div>
+
+      <div className="support-section" data-testid="support-section">
+        <div className="ops-section-head">
+          <h3 className="ops-section-title">Support-Bundle</h3>
+          <span className="muted text-xs">
+            ZIP mit Logs (je max. 2 MB), Health-Snapshot, Systeminfo und redigierten
+            Einstellungen. Ablage im Datenordner unter „manager/support“.
+          </span>
+        </div>
+        <div className="btn-row">
+          <Button
+            data-testid="support-open-folder"
+            variant="ghost"
+            onClick={() => void openBundleFolder()}
+          >
+            Ordner öffnen
+          </Button>
+        </div>
+        {bundleProgress !== null && bundle === null ? (
+          <p className="muted text-xs" data-testid="support-progress" role="status">
+            {bundleProgress}
+          </p>
+        ) : null}
+        {bundleError !== null ? (
+          <Alert>
+            <span data-testid="support-error">{bundleError}</span>
+          </Alert>
+        ) : null}
+        {bundle !== null ? (
+          <div className="support-result" data-testid="support-result">
+            <p>
+              Erstellt: <span className="mono">{bundle.path}</span>
+            </p>
+            <p className="muted text-xs">
+              {formatBytes(bundle.sizeBytes)} · {bundle.files.length} Dateien ·{' '}
+              {formatDateTime(bundle.createdAt)}
+            </p>
+          </div>
+        ) : null}
+      </div>
     </Card>
   );
 }

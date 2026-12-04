@@ -25,8 +25,14 @@ interface Choice<T extends string> {
 
 const THEME_CHOICES = [
   { value: 'graphite', labelKey: 'appearance.theme.graphite', swatch: '#151920' },
+  { value: 'light', labelKey: 'appearance.theme.light', swatch: '#ffffff' },
   { value: 'midnight', labelKey: 'appearance.theme.midnight', swatch: '#090b12' },
   { value: 'warm', labelKey: 'appearance.theme.warm', swatch: '#1c1814' },
+  {
+    value: 'system',
+    labelKey: 'appearance.theme.system',
+    swatch: 'linear-gradient(90deg, #f4f5f9 0 50%, #151920 50% 100%)',
+  },
 ] as const satisfies readonly Choice<ThemeVariant>[];
 
 const ACCENT_CHOICES = [
@@ -110,11 +116,17 @@ function ChoiceGroup<T extends string>({
                 <span
                   aria-hidden
                   className="flex h-9 w-full items-center gap-1.5 rounded-md border border-nx-border px-2"
-                  style={{ backgroundColor: option.swatch ?? 'transparent' }}
+                  style={{ background: option.swatch ?? 'transparent' }}
                 >
                   <span className="size-2 rounded-full bg-[var(--nx-accent-solid)]" />
-                  <span className="h-1.5 flex-1 rounded-full bg-white/15" />
-                  <span className="h-1.5 w-5 rounded-full bg-white/10" />
+                  <span
+                    className="h-1.5 flex-1 rounded-full"
+                    style={{ backgroundColor: 'rgba(128, 128, 128, 0.45)' }}
+                  />
+                  <span
+                    className="h-1.5 w-5 rounded-full"
+                    style={{ backgroundColor: 'rgba(128, 128, 128, 0.3)' }}
+                  />
                 </span>
               ) : null}
               <span className={`flex items-center gap-2 ${withPreview ? 'w-full' : ''}`}>

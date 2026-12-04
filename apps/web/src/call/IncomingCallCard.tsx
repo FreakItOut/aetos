@@ -82,7 +82,7 @@ export function IncomingCallCard({
           onClick={onToggleMute}
           className={`focus-ring grid size-10 shrink-0 place-items-center rounded-[var(--nx-radius-control)] border transition ${
             muted
-              ? 'border-amber-400/25 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+              ? 'border-nx-warning-border bg-nx-warning-soft text-nx-warning hover:bg-nx-warning-soft-strong'
               : 'border-nx-border bg-nx-surface-2 text-nx-muted hover:bg-nx-surface-3'
           }`}
         >

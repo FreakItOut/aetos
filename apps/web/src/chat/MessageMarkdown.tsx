@@ -1,19 +1,29 @@
 import { Children, isValidElement, useCallback, useState, type ReactNode } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import 'highlight.js/styles/github-dark.css';
 import { Button } from '../components/ui';
 import { isAllowedImageSource, isSafeExternalUrl } from './media';
+import { remarkMentions } from './mentions';
 import { useT } from '../i18n/I18nProvider';
 
 /** Markdown + GFM + Syntax-Highlighting; Code-Blöcke mit Copy-Button. */
-export function MessageMarkdown({ content }: { content: string }): ReactNode {
+export function MessageMarkdown({
+  content,
+  mentionNames = [],
+}: {
+  content: string;
+  mentionNames?: readonly string[] | undefined;
+}): ReactNode {
   return (
     <div className="prose-nexus space-y-2 break-words text-sm leading-relaxed text-nx-text">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkMentions(mentionNames)]}
         rehypePlugins={[rehypeHighlight]}
+        urlTransform={(url) =>
+          url.startsWith('mention:') ? url : defaultUrlTransform(url)
+        }
         components={MARKDOWN_COMPONENTS}
       >
         {content}
@@ -26,10 +36,19 @@ const MARKDOWN_COMPONENTS: Components = {
   pre({ children }) {
     return <CodeBlock>{children}</CodeBlock>;
   },
-  a({ href, children, ...rest }) {
+  a({ href, children }) {
+    if (typeof href === 'string' && href.startsWith('mention:')) {
+      return (
+        <mark
+          data-testid="message-mention"
+          className="rounded bg-nx-accent-soft px-0.5 font-medium text-nx-accent"
+        >
+          {children}
+        </mark>
+      );
+    }
     return (
       <a
-        {...rest}
         href={href}
         target="_blank"
         rel="noopener noreferrer"

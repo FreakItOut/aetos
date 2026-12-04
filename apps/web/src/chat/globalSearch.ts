@@ -9,6 +9,7 @@ import {
   type ChatMessageView,
 } from './messageModel';
 import { highlightSegments, messageMatchesQuery, messageSearchText, type HighlightSegment } from './messageSearch';
+import { searchFilterText } from './searchFilters';
 
 /**
  * Chatübergreifende, rein clientseitige Suche.
@@ -109,7 +110,7 @@ function collapseWhitespace(text: string): string {
  */
 export function buildSearchSnippet(text: string, query: string, maxLength = 140): SearchSnippet {
   const collapsed = collapseWhitespace(text);
-  const needle = query.trim();
+  const needle = searchFilterText(query);
   const limit = Math.max(16, Math.floor(maxLength));
 
   if (needle === '' || collapsed === '') {
@@ -145,7 +146,11 @@ export function hitsForMessages(
   const title = conversationTitle(conversation, myUserId);
 
   return [...messages]
-    .filter((message) => isPreviewDecryptable(message.kind) && messageMatchesQuery(message, needle))
+    .filter(
+      (message) =>
+        isPreviewDecryptable(message.kind) &&
+        messageMatchesQuery(message, needle, conversation.members),
+    )
     .sort((a, b) => b.seq - a.seq)
     .map((message) => ({
       messageId: message.id,

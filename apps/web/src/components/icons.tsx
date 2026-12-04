@@ -293,6 +293,14 @@ export function MicOffIcon(props: IconProps): ReactNode {
   );
 }
 
+export function SquareIcon(props: IconProps): ReactNode {
+  return (
+    <Svg {...props}>
+      <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
 export function WifiIcon(props: IconProps): ReactNode {
   return (
     <Svg {...props}>
@@ -348,6 +356,53 @@ export function MoreHorizontalIcon(props: IconProps): ReactNode {
   return (
     <Svg {...props}>
       <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={2.6} />
+    </Svg>
+  );
+}
+
+export function PinIcon(props: IconProps): ReactNode {
+  return (
+    <Svg {...props}>
+      <path d="M9 3.5h6l-.8 5.2 3.3 3.1v1.7H6.5v-1.7l3.3-3.1L9 3.5Z" />
+      <path d="M12 13.5V21" />
+    </Svg>
+  );
+}
+
+export function StarIcon({
+  filled = false,
+  size = 18,
+  ...props
+}: IconProps & { filled?: boolean }): ReactNode {
+  return (
+    <svg
+      {...BASE}
+      width={size}
+      height={size}
+      {...props}
+      fill={filled ? 'currentColor' : 'none'}
+    >
+      <path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.6Z" />
+    </svg>
+  );
+}
+
+export function ArchiveIcon(props: IconProps): ReactNode {
+  return (
+    <Svg {...props}>
+      <rect x="3.5" y="4.5" width="17" height="4" rx="1.2" />
+      <path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5" />
+      <path d="M9.5 12.5h5" />
+    </Svg>
+  );
+}
+
+export function ArchiveRestoreIcon(props: IconProps): ReactNode {
+  return (
+    <Svg {...props}>
+      <rect x="3.5" y="4.5" width="17" height="4" rx="1.2" />
+      <path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5" />
+      <path d="M12 17v-4M9.8 15l2.2-2.2L14.2 15" />
     </Svg>
   );
 }

@@ -52,18 +52,18 @@ afterEach(() => {
   resetNotificationThrottle();
 });
 
-describe('Notification-Präferenzen', () => {
+describe('Notification-PrÃ¤ferenzen', () => {
   it('nutzt die bisherigen Defaults', () => {
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
   });
 
-  it('unterdrückt Benachrichtigungen für stummgeschaltete Chats', () => {
-    updatePreferences({ mutedConversations: ['c1'] });
+  it('unterdrÃ¼ckt Benachrichtigungen fÃ¼r stummgeschaltete Chats', () => {
+    updatePreferences({ mutedConversations: [{ conversationId: 'c1', until: null }] });
     expect(maybeNotifyMessage(input())).toBe(false);
     expect(MockNotification.instances).toHaveLength(0);
   });
 
-  it('unterdrückt Benachrichtigungen in den Ruhezeiten', () => {
+  it('unterdrÃ¼ckt Benachrichtigungen in den Ruhezeiten', () => {
     updatePreferences({
       notifications: {
         ...DEFAULT_PREFERENCES.notifications,
@@ -76,7 +76,7 @@ describe('Notification-Präferenzen', () => {
     expect(MockNotification.instances).toHaveLength(0);
   });
 
-  it('lässt Benachrichtigungen außerhalb der Ruhezeiten zu', () => {
+  it('lÃ¤sst Benachrichtigungen auÃŸerhalb der Ruhezeiten zu', () => {
     const now = new Date();
     const from = `${String((now.getHours() + 2) % 24).padStart(2, '0')}:00`;
     const to = `${String((now.getHours() + 3) % 24).padStart(2, '0')}:00`;
@@ -91,8 +91,8 @@ describe('Notification-Präferenzen', () => {
     expect(maybeNotifyMessage(input())).toBe(true);
   });
 
-  it('unterdrückt auch Call-Benachrichtigungen für stumme Chats/Ruhezeiten', () => {
-    updatePreferences({ mutedConversations: ['c1'] });
+  it('unterdrÃ¼ckt auch Call-Benachrichtigungen fÃ¼r stumme Chats/Ruhezeiten', () => {
+    updatePreferences({ mutedConversations: [{ conversationId: 'c1', until: null }] });
     expect(showIncomingCallNotification('Team', {}, 'de', 'c1')).toBeNull();
 
     updatePreferences({
@@ -116,9 +116,10 @@ describe('Notification-Präferenzen', () => {
     const stored = JSON.parse(localStorage.getItem('nexus.preferences') ?? '{}') as {
       version?: number;
     };
-    expect(stored.version).toBe(1);
+    expect(stored.version).toBe(2);
     expect(readPreferences().chat.readReceipts).toBe(false);
     expect(readPreferences().calls.micDeviceId).toBe('mic-1');
     expect(readPreferences().calls.ringtoneVolume).toBe(42);
   });
 });
+

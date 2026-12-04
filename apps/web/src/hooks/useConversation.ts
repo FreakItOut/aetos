@@ -7,6 +7,8 @@ import { useE2EE } from '../e2ee/E2EEProvider';
 import { useChat } from './useChat';
 import { readStoredLanguage, translate } from '../i18n/I18nProvider';
 import { currentPreferences, usePreferences } from '../lib/preferences';
+import { mentionSeqNumbers } from '../chat/mentions';
+import { recordMentionSeqs } from '../chat/mentionStore';
 import {
   addTyping,
   activeTypingKeys,
@@ -828,6 +830,15 @@ export function useConversation(conversationId: string | null): UseConversationR
       ),
     [messages],
   );
+
+  // Lokaler Mention-Index für Liste/Header; nur bereits entschlüsselte Inhalte.
+  useEffect(() => {
+    if (conversation === null || myUserId === null) return;
+    recordMentionSeqs(
+      conversation.id,
+      mentionSeqNumbers(messages, conversation.members, myUserId),
+    );
+  }, [messages, conversation, myUserId]);
 
   const reactionsFor = useCallback(
     (messageId: string): ReactionSummary[] => aggregateReactions(messages, messageId, myUserId),

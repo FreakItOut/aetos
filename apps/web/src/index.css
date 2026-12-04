@@ -21,34 +21,85 @@
   --color-nx-accent-soft: var(--nx-accent-soft);
   --color-nx-accent-border: var(--nx-accent-border);
 
+  /* Semantische Zustandsfarben (funktionieren in hell und dunkel). */
+  --color-nx-success: var(--nx-success);
+  --color-nx-success-soft: var(--nx-success-soft);
+  --color-nx-success-soft-strong: var(--nx-success-soft-strong);
+  --color-nx-success-border: var(--nx-success-border);
+  --color-nx-warning: var(--nx-warning);
+  --color-nx-warning-soft: var(--nx-warning-soft);
+  --color-nx-warning-soft-strong: var(--nx-warning-soft-strong);
+  --color-nx-warning-border: var(--nx-warning-border);
+  --color-nx-danger: var(--nx-danger);
+  --color-nx-danger-soft: var(--nx-danger-soft);
+  --color-nx-danger-soft-strong: var(--nx-danger-soft-strong);
+  --color-nx-danger-border: var(--nx-danger-border);
+  --color-nx-info: var(--nx-info);
+  --color-nx-info-soft: var(--nx-info-soft);
+  --color-nx-info-border: var(--nx-info-border);
+
+  /* Neutrale Interaktions-/Overlay-Flächen. */
+  --color-nx-hover: var(--nx-hover);
+  --color-nx-subtle: var(--nx-subtle);
+  --color-nx-subtle-strong: var(--nx-subtle-strong);
+  --color-nx-overlay: var(--nx-overlay);
+  --color-nx-overlay-strong: var(--nx-overlay-strong);
+  --color-nx-switch-knob: var(--nx-switch-knob);
+  --color-nx-switch-off: var(--nx-switch-off);
+
   --radius-nx-card: var(--nx-radius-card);
   --radius-nx-control: var(--nx-radius-control);
 }
 
 @layer base {
   :root {
-    /* Graphit (Default) */
-    --nx-bg: #0e1014;
-    --nx-surface: #151920;
-    --nx-surface-2: #1b2029;
-    --nx-surface-3: #232a35;
-    --nx-border: rgba(255, 255, 255, 0.075);
-    --nx-border-strong: rgba(255, 255, 255, 0.14);
-    --nx-text: #e9ecf2;
-    --nx-muted: #a1a9b8;
-    --nx-faint: #747d8e;
+    /*
+     * Graphit (Default, dunkel) und Hell in einem Satz: `light-dark()`
+     * wählt anhand von `color-scheme`. Dadurch folgt das Theme "System"
+     * ohne doppelte Token-Blöcke; Abweichungen je Theme stehen darunter.
+     */
+    --nx-bg: light-dark(#f4f5f9, #0e1014);
+    --nx-surface: light-dark(#ffffff, #151920);
+    --nx-surface-2: light-dark(#f7f8fb, #1b2029);
+    --nx-surface-3: light-dark(#edf0f5, #232a35);
+    --nx-border: light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.075));
+    --nx-border-strong: light-dark(rgba(15, 23, 42, 0.22), rgba(255, 255, 255, 0.14));
+    --nx-text: light-dark(#161a22, #e9ecf2);
+    --nx-muted: light-dark(#515a6a, #a1a9b8);
+    --nx-faint: light-dark(#5f6878, #747d8e);
 
-    --nx-success: #34d399;
-    --nx-warning: #fbbf24;
-    --nx-danger: #fb7185;
+    --nx-success: light-dark(#047857, #34d399);
+    --nx-success-soft: light-dark(rgba(4, 120, 87, 0.1), rgba(16, 185, 129, 0.12));
+    --nx-success-soft-strong: light-dark(rgba(4, 120, 87, 0.16), rgba(16, 185, 129, 0.2));
+    --nx-success-border: light-dark(rgba(4, 120, 87, 0.3), rgba(52, 211, 153, 0.28));
+    --nx-warning: light-dark(#92400e, #fbbf24);
+    --nx-warning-soft: light-dark(rgba(146, 64, 14, 0.1), rgba(245, 158, 11, 0.12));
+    --nx-warning-soft-strong: light-dark(rgba(146, 64, 14, 0.16), rgba(245, 158, 11, 0.2));
+    --nx-warning-border: light-dark(rgba(146, 64, 14, 0.3), rgba(251, 191, 36, 0.3));
+    --nx-danger: light-dark(#be123c, #fb7185);
+    --nx-danger-soft: light-dark(rgba(190, 18, 60, 0.1), rgba(244, 63, 94, 0.12));
+    --nx-danger-soft-strong: light-dark(rgba(190, 18, 60, 0.16), rgba(244, 63, 94, 0.2));
+    --nx-danger-border: light-dark(rgba(190, 18, 60, 0.3), rgba(251, 113, 133, 0.3));
+    --nx-info: light-dark(#0369a1, #38bdf8);
+    --nx-info-soft: light-dark(rgba(3, 105, 161, 0.1), rgba(14, 165, 233, 0.09));
+    --nx-info-border: light-dark(rgba(3, 105, 161, 0.3), rgba(56, 189, 248, 0.28));
 
     /* Akzent: Indigo (Default) */
-    --nx-accent: #818cf8;
-    --nx-accent-solid: #6366f1;
-    --nx-accent-solid-hover: #818cf8;
-    --nx-accent-soft: rgba(99, 102, 241, 0.16);
-    --nx-accent-border: rgba(129, 140, 248, 0.35);
+    --nx-accent: light-dark(#4338ca, #818cf8);
+    --nx-accent-solid: light-dark(#4f46e5, #6366f1);
+    --nx-accent-solid-hover: light-dark(#4338ca, #818cf8);
+    --nx-accent-soft: light-dark(rgba(79, 70, 229, 0.1), rgba(99, 102, 241, 0.16));
+    --nx-accent-border: light-dark(rgba(79, 70, 229, 0.32), rgba(129, 140, 248, 0.35));
     --nx-accent-contrast: #ffffff;
+
+    --nx-hover: light-dark(rgba(15, 23, 42, 0.06), rgba(255, 255, 255, 0.1));
+    --nx-subtle: light-dark(rgba(15, 23, 42, 0.045), rgba(255, 255, 255, 0.03));
+    --nx-subtle-strong: light-dark(rgba(15, 23, 42, 0.075), rgba(255, 255, 255, 0.06));
+    --nx-overlay: light-dark(rgba(15, 23, 42, 0.4), rgba(0, 0, 0, 0.65));
+    --nx-overlay-strong: light-dark(rgba(15, 23, 42, 0.62), rgba(0, 0, 0, 0.85));
+    --nx-switch-knob: #ffffff;
+    --nx-switch-off: light-dark(#cbd3df, #232a35);
+    --nx-swatch-ring: light-dark(rgba(15, 23, 42, 0.22), rgba(255, 255, 255, 0.22));
 
     --nx-radius-card: 16px;
     --nx-radius-control: 10px;
@@ -56,13 +107,31 @@
     --nx-card-pad: 20px;
     --nx-row-pad: 10px;
 
-    --nx-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 16px 40px -28px rgba(0, 0, 0, 0.7);
-    --nx-shadow-pop: 0 24px 64px -24px rgba(0, 0, 0, 0.78);
+    --nx-shadow-tint: light-dark(rgba(15, 23, 42, 0.08), rgba(0, 0, 0, 0.24));
+    --nx-shadow-tint-strong: light-dark(rgba(15, 23, 42, 0.2), rgba(0, 0, 0, 0.7));
+    --nx-shadow-pop-tint: light-dark(rgba(15, 23, 42, 0.24), rgba(0, 0, 0, 0.78));
+    --nx-highlight-ring: light-dark(rgba(15, 23, 42, 0.18), rgba(255, 255, 255, 0.12));
+    --nx-btn-highlight: light-dark(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.14));
+    --nx-shadow-card: 0 1px 2px var(--nx-shadow-tint), 0 16px 40px -28px var(--nx-shadow-tint-strong);
+    --nx-shadow-pop: 0 24px 64px -24px var(--nx-shadow-pop-tint);
+    --nx-shadow-panel: 0 -12px 32px -18px var(--nx-shadow-tint-strong);
+    --nx-shadow-panel-side: -12px 0 32px -20px var(--nx-shadow-tint-strong);
 
     color-scheme: dark;
   }
 
+  /* Explizite Themes: `color-scheme` steuert light-dark(). */
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  /* System: Fallback ohne JS folgt der OS-Einstellung; JS setzt exakt. */
+  :root[data-theme='system'] {
+    color-scheme: light dark;
+  }
+
   :root[data-theme='midnight'] {
+    color-scheme: dark;
     --nx-bg: #04050a;
     --nx-surface: #090b12;
     --nx-surface-2: #0f121b;
@@ -75,6 +144,7 @@
   }
 
   :root[data-theme='warm'] {
+    color-scheme: dark;
     --nx-bg: #14110e;
     --nx-surface: #1c1814;
     --nx-surface-2: #241f1a;
@@ -87,57 +157,58 @@
   }
 
   :root[data-accent='violet'] {
-    --nx-accent: #a78bfa;
-    --nx-accent-solid: #7c3aed;
-    --nx-accent-solid-hover: #8b5cf6;
-    --nx-accent-soft: rgba(139, 92, 246, 0.16);
-    --nx-accent-border: rgba(167, 139, 250, 0.36);
+    --nx-accent: light-dark(#6d28d9, #a78bfa);
+    --nx-accent-solid: light-dark(#6d28d9, #7c3aed);
+    --nx-accent-solid-hover: light-dark(#5b21b6, #8b5cf6);
+    --nx-accent-soft: light-dark(rgba(109, 40, 217, 0.1), rgba(139, 92, 246, 0.16));
+    --nx-accent-border: light-dark(rgba(109, 40, 217, 0.32), rgba(167, 139, 250, 0.36));
     --nx-accent-contrast: #ffffff;
   }
 
   :root[data-accent='emerald'] {
-    --nx-accent: #34d399;
-    --nx-accent-solid: #059669;
-    --nx-accent-solid-hover: #10b981;
-    --nx-accent-soft: rgba(16, 185, 129, 0.15);
-    --nx-accent-border: rgba(52, 211, 153, 0.34);
+    --nx-accent: light-dark(#047857, #34d399);
+    --nx-accent-solid: light-dark(#047857, #059669);
+    --nx-accent-solid-hover: light-dark(#065f46, #10b981);
+    --nx-accent-soft: light-dark(rgba(4, 120, 87, 0.1), rgba(16, 185, 129, 0.15));
+    --nx-accent-border: light-dark(rgba(4, 120, 87, 0.32), rgba(52, 211, 153, 0.34));
     --nx-accent-contrast: #ffffff;
   }
 
   :root[data-accent='amber'] {
-    --nx-accent: #fbbf24;
-    --nx-accent-solid: #d97706;
-    --nx-accent-solid-hover: #f59e0b;
-    --nx-accent-soft: rgba(245, 158, 11, 0.16);
-    --nx-accent-border: rgba(251, 191, 36, 0.36);
-    --nx-accent-contrast: #1c1203;
+    --nx-accent: light-dark(#92400e, #fbbf24);
+    --nx-accent-solid: light-dark(#b45309, #d97706);
+    --nx-accent-solid-hover: light-dark(#92400e, #f59e0b);
+    --nx-accent-soft: light-dark(rgba(146, 64, 14, 0.12), rgba(245, 158, 11, 0.16));
+    --nx-accent-border: light-dark(rgba(146, 64, 14, 0.32), rgba(251, 191, 36, 0.36));
+    --nx-accent-contrast: light-dark(#ffffff, #1c1203);
   }
 
   :root[data-accent='rose'] {
-    --nx-accent: #fb7185;
-    --nx-accent-solid: #e11d48;
-    --nx-accent-solid-hover: #f43f5e;
-    --nx-accent-soft: rgba(244, 63, 94, 0.15);
-    --nx-accent-border: rgba(251, 113, 133, 0.36);
+    --nx-accent: light-dark(#be123c, #fb7185);
+    --nx-accent-solid: light-dark(#be123c, #e11d48);
+    --nx-accent-solid-hover: light-dark(#9f1239, #f43f5e);
+    --nx-accent-soft: light-dark(rgba(190, 18, 60, 0.1), rgba(244, 63, 94, 0.15));
+    --nx-accent-border: light-dark(rgba(190, 18, 60, 0.32), rgba(251, 113, 133, 0.36));
     --nx-accent-contrast: #ffffff;
   }
 
   :root[data-accent='sky'] {
-    --nx-accent: #38bdf8;
-    --nx-accent-solid: #0284c7;
-    --nx-accent-solid-hover: #0ea5e9;
-    --nx-accent-soft: rgba(14, 165, 233, 0.15);
-    --nx-accent-border: rgba(56, 189, 248, 0.34);
+    --nx-accent: light-dark(#0369a1, #38bdf8);
+    --nx-accent-solid: light-dark(#0369a1, #0284c7);
+    --nx-accent-solid-hover: light-dark(#075985, #0ea5e9);
+    --nx-accent-soft: light-dark(rgba(3, 105, 161, 0.1), rgba(14, 165, 233, 0.15));
+    --nx-accent-border: light-dark(rgba(3, 105, 161, 0.32), rgba(56, 189, 248, 0.34));
     --nx-accent-contrast: #ffffff;
   }
 
   :root[data-contrast='high'] {
-    --nx-border: rgba(255, 255, 255, 0.22);
-    --nx-border-strong: rgba(255, 255, 255, 0.42);
-    --nx-text: #ffffff;
-    --nx-muted: #d3d8e3;
-    --nx-faint: #aab2c0;
-    --nx-shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 16px 40px -28px rgba(0, 0, 0, 0.8);
+    --nx-border: light-dark(rgba(15, 23, 42, 0.3), rgba(255, 255, 255, 0.22));
+    --nx-border-strong: light-dark(rgba(15, 23, 42, 0.55), rgba(255, 255, 255, 0.42));
+    --nx-text: light-dark(#0b0e14, #ffffff);
+    --nx-muted: light-dark(#333c4d, #d3d8e3);
+    --nx-faint: light-dark(#4b5566, #aab2c0);
+    --nx-shadow-card:
+      0 0 0 1px var(--nx-highlight-ring), 0 16px 40px -28px var(--nx-shadow-tint-strong);
   }
 
   :root[data-density='compact'] {
@@ -386,9 +457,9 @@
   }
 
   .nx-badge-success {
-    border-color: rgba(52, 211, 153, 0.28);
-    background-color: rgba(16, 185, 129, 0.12);
-    color: #6ee7b7;
+    border-color: light-dark(rgba(4, 120, 87, 0.3), rgba(52, 211, 153, 0.28));
+    background-color: light-dark(rgba(4, 120, 87, 0.1), rgba(16, 185, 129, 0.12));
+    color: light-dark(#047857, #6ee7b7);
   }
 
   .nx-alert {
@@ -402,21 +473,21 @@
   }
 
   .nx-alert-error {
-    border-color: rgba(251, 113, 133, 0.32);
-    background-color: rgba(244, 63, 94, 0.1);
-    color: #fecdd3;
+    border-color: light-dark(rgba(190, 18, 60, 0.3), rgba(251, 113, 133, 0.32));
+    background-color: light-dark(rgba(190, 18, 60, 0.1), rgba(244, 63, 94, 0.1));
+    color: light-dark(#be123c, #fecdd3);
   }
 
   .nx-alert-info {
-    border-color: rgba(56, 189, 248, 0.28);
-    background-color: rgba(14, 165, 233, 0.09);
-    color: #bae6fd;
+    border-color: light-dark(rgba(3, 105, 161, 0.3), rgba(56, 189, 248, 0.28));
+    background-color: light-dark(rgba(3, 105, 161, 0.1), rgba(14, 165, 233, 0.09));
+    color: light-dark(#0369a1, #bae6fd);
   }
 
   .nx-alert-success {
-    border-color: rgba(52, 211, 153, 0.28);
-    background-color: rgba(16, 185, 129, 0.1);
-    color: #a7f3d0;
+    border-color: light-dark(rgba(4, 120, 87, 0.3), rgba(52, 211, 153, 0.28));
+    background-color: light-dark(rgba(4, 120, 87, 0.1), rgba(16, 185, 129, 0.1));
+    color: light-dark(#047857, #a7f3d0);
   }
 
   .nx-btn {
@@ -448,7 +519,7 @@
   .nx-btn-primary {
     background-color: var(--nx-accent-solid);
     color: var(--nx-accent-contrast);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 var(--nx-btn-highlight);
   }
 
   .nx-btn-primary:hover:not(:disabled) {
@@ -471,14 +542,14 @@
   }
 
   .nx-btn-danger {
-    border-color: rgba(251, 113, 133, 0.3);
-    background-color: rgba(244, 63, 94, 0.12);
-    color: #fecdd3;
+    border-color: light-dark(rgba(190, 18, 60, 0.3), rgba(251, 113, 133, 0.3));
+    background-color: light-dark(rgba(190, 18, 60, 0.1), rgba(244, 63, 94, 0.12));
+    color: light-dark(#be123c, #fecdd3);
   }
 
   .nx-btn-danger:hover:not(:disabled) {
-    border-color: rgba(251, 113, 133, 0.48);
-    background-color: rgba(244, 63, 94, 0.2);
+    border-color: light-dark(rgba(190, 18, 60, 0.5), rgba(251, 113, 133, 0.48));
+    background-color: light-dark(rgba(190, 18, 60, 0.16), rgba(244, 63, 94, 0.2));
   }
 
   .nx-btn-subtle {
@@ -578,7 +649,7 @@
     height: 0.875rem;
     flex-shrink: 0;
     border-radius: 9999px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 0 0 1px var(--nx-swatch-ring);
   }
 }
 
@@ -586,6 +657,13 @@
   .focus-ring:focus-visible {
     outline: 2px solid var(--nx-accent);
     outline-offset: 2px;
+  }
+
+  /* Lange Verläufe: Offscreen-Nachrichten nicht layouten/painten. Die
+     intrinsische Größe verhindert Sprünge beim Scrollen. */
+  .message-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
   }
 
   /* Kurzes Hervorheben einer angesprungenen Nachricht. */
@@ -673,6 +751,7 @@
     padding: 0.05rem 0.3rem;
     font-size: 0.9em;
   }
+
 }
 
 /* Bewegung: System = OS-Einstellung; An/Aus überschreiben sie bewusst. */
@@ -694,4 +773,83 @@
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+}
+
+/*
+ * highlight.js (github-dark.css) wird ungeschichtet (unlayered) importiert.
+ * Ungeschichtete Regeln schlagen Tailwind-Layer unabhängig von der
+ * Spezifität – deshalb stehen diese Überschreibungen ebenfalls ungeschichtet
+ * und mit höherer Spezifität am Dateiende. Dunkle Themes behalten exakt die
+ * github-dark-Farben; hell bekommt die GitHub-Light-Palette.
+ */
+:root .prose-nexus .hljs {
+  color: light-dark(#24292e, #c9d1d9);
+  background: light-dark(transparent, #0d1117);
+}
+:root .prose-nexus .hljs-doctag,
+:root .prose-nexus .hljs-keyword,
+:root .prose-nexus .hljs-meta .hljs-keyword,
+:root .prose-nexus .hljs-template-tag,
+:root .prose-nexus .hljs-template-variable,
+:root .prose-nexus .hljs-type,
+:root .prose-nexus .hljs-variable.language_ {
+  color: light-dark(#cf222e, #ff7b72);
+}
+:root .prose-nexus .hljs-title,
+:root .prose-nexus .hljs-title.class_,
+:root .prose-nexus .hljs-title.class_.inherited__,
+:root .prose-nexus .hljs-title.function_ {
+  color: light-dark(#8250df, #d2a8ff);
+}
+:root .prose-nexus .hljs-attr,
+:root .prose-nexus .hljs-attribute,
+:root .prose-nexus .hljs-literal,
+:root .prose-nexus .hljs-meta,
+:root .prose-nexus .hljs-number,
+:root .prose-nexus .hljs-operator,
+:root .prose-nexus .hljs-variable,
+:root .prose-nexus .hljs-selector-attr,
+:root .prose-nexus .hljs-selector-class,
+:root .prose-nexus .hljs-selector-id {
+  color: light-dark(#0550ae, #79c0ff);
+}
+:root .prose-nexus .hljs-regexp,
+:root .prose-nexus .hljs-string,
+:root .prose-nexus .hljs-meta .hljs-string {
+  color: light-dark(#0a3069, #a5d6ff);
+}
+:root .prose-nexus .hljs-built_in,
+:root .prose-nexus .hljs-symbol {
+  color: light-dark(#953800, #ffa657);
+}
+:root .prose-nexus .hljs-comment,
+:root .prose-nexus .hljs-code,
+:root .prose-nexus .hljs-formula {
+  color: light-dark(#6e7781, #8b949e);
+}
+:root .prose-nexus .hljs-name,
+:root .prose-nexus .hljs-quote,
+:root .prose-nexus .hljs-selector-tag,
+:root .prose-nexus .hljs-selector-pseudo {
+  color: light-dark(#116329, #7ee787);
+}
+:root .prose-nexus .hljs-subst,
+:root .prose-nexus .hljs-emphasis,
+:root .prose-nexus .hljs-strong {
+  color: light-dark(#24292f, #c9d1d9);
+}
+:root .prose-nexus .hljs-section {
+  color: light-dark(#0550ae, #1f6feb);
+  font-weight: bold;
+}
+:root .prose-nexus .hljs-bullet {
+  color: light-dark(#735c0f, #f2cc60);
+}
+:root .prose-nexus .hljs-addition {
+  color: light-dark(#116329, #aff5b4);
+  background-color: light-dark(rgba(17, 99, 41, 0.1), #033a16);
+}
+:root .prose-nexus .hljs-deletion {
+  color: light-dark(#82071e, #ffdcd7);
+  background-color: light-dark(rgba(130, 7, 30, 0.1), #67060c);
 }

@@ -582,3 +582,15 @@ Fern-Anrufe ueber PC/Laptop.
 - **Manager:** Auto-Refresh, Logzeilen, Bestaetigungen, Ton, Ueber-Seite.
 - **Verifikation:** Web 406 Tests, Manager 141 Tests; Client 0.6.1 und
   Manager 0.7.1 installiert, Web ausgerollt, `readyz` 200.
+### 10.18 Gesamtpaket 2 (04.12.2026)
+
+- **Client 0.7.0:** Light/System-Theme, Pins/Favoriten/Archiv, Avatare,
+  Erwaehnungen, Mute-Dauern, Suchfilter, Sprachnachrichten, Media-Player,
+  Lazy-Bilder, Listen-Performance, A11y.
+- **Manager 0.8.0:** Support-Bundle, Verlaufs-Sparklines, Konfigurationsansicht.
+- **API:** Migration 0010 (conversation_pins, conversation_favorites,
+  archived_at), Pins-/Favoriten-/Archiv-Endpunkte + WS-Event.
+- **Ops:** echter Restore (temporaere DB), neue Alarm-Schwellen, unsichtbare
+  Tasks via run-hidden.vbs, E2E-Smoke-CI, Renovate/Gitleaks.
+- **Verifikation:** Web 444 Tests, Manager 161, API 153 + 77 Integration,
+  Protocol 57; Clients/Manager installiert, `readyz` 200.

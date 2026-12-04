@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import type { ConversationSummary } from '@nexus/protocol';
 import type { NexusE2EE } from '@nexus/sdk';
 import { Alert, Button, Spinner } from '../components/ui';
-import { CloseIcon, SearchIcon } from '../components/icons';
+import { CloseIcon, InfoIcon, SearchIcon } from '../components/icons';
 import { apiClient } from '../lib/client';
 import {
   GLOBAL_SEARCH_MAX_CONVERSATIONS,
@@ -13,6 +13,7 @@ import {
   type GlobalSearchRunner,
 } from './globalSearch';
 import { formatConversationTime } from './timeFormat';
+import { Avatar } from '../components/Avatar';
 import { useI18n } from '../i18n/I18nProvider';
 
 type SearchPhase = 'idle' | 'running' | 'done' | 'cancelled' | 'error';
@@ -239,7 +240,7 @@ export function GlobalSearchDialog({
       aria-modal="true"
       aria-labelledby="global-search-title"
       data-testid="global-search-dialog"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-2 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-nx-overlay p-2 backdrop-blur-sm sm:items-center sm:p-4"
       onKeyDown={handleDialogKeyDown}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -305,6 +306,14 @@ export function GlobalSearchDialog({
           >
             {t('globalSearch.submit')}
           </Button>
+          <span
+            className="shrink-0 text-nx-faint"
+            title={t('search.filtersHelp')}
+            aria-label={t('search.filtersHelp')}
+            role="img"
+          >
+            <InfoIcon size={16} />
+          </span>
           {running ? (
             <Button
               data-testid="global-search-cancel"
@@ -352,7 +361,7 @@ export function GlobalSearchDialog({
 
           {phase === 'idle' && failure === null ? (
             <div className="px-3 py-8 text-center">
-              <div className="mx-auto grid size-10 place-items-center rounded-2xl bg-nx-surface-2 text-lg ring-1 ring-white/5">
+              <div className="mx-auto grid size-10 place-items-center rounded-2xl bg-nx-surface-2 text-lg ring-1 ring-nx-border">
                 🔎
               </div>
               <p className="mt-2 text-sm font-medium text-nx-text">
@@ -383,22 +392,39 @@ export function GlobalSearchDialog({
 
           {groups.length > 0 ? (
             <div data-testid="global-search-results" className="space-y-2">
-              {groups.map((group) => (
+              {groups.map((group) => {
+                const groupConversation = conversations.find(
+                  (conversation) => conversation.id === group.conversationId,
+                );
+                const groupAvatarSeed =
+                  groupConversation?.kind === 'group'
+                    ? group.conversationId
+                    : (groupConversation?.members.find((member) => member.userId !== myUserId)
+                        ?.userId ?? group.conversationId);
+                return (
                 <section
                   key={group.conversationId}
                   data-testid="global-search-group"
                   aria-label={t('globalSearch.groupAria', { title: group.conversationTitle })}
                   className="overflow-hidden rounded-xl border border-nx-border bg-nx-surface-2"
                 >
-                  <header className="flex items-baseline justify-between gap-2 border-b border-nx-border px-3 py-2">
-                    <h3 className="min-w-0 truncate text-xs font-semibold text-nx-text">
-                      {group.conversationTitle}
-                    </h3>
+                  <header className="flex items-center justify-between gap-2 border-b border-nx-border px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Avatar
+                        seed={groupAvatarSeed}
+                        name={group.conversationTitle}
+                        size={24}
+                        className="rounded-lg"
+                      />
+                      <h3 className="min-w-0 truncate text-xs font-semibold text-nx-text">
+                        {group.conversationTitle}
+                      </h3>
+                    </div>
                     <span className="shrink-0 rounded-full bg-nx-accent-soft px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-nx-accent">
                       {group.hits.length}
                     </span>
                   </header>
-                  <ul className="divide-y divide-white/5">
+                  <ul className="divide-y divide-nx-border">
                     {group.hits.map((hit) => (
                       <li key={hit.messageId}>
                         <button
@@ -440,7 +466,8 @@ export function GlobalSearchDialog({
                     ))}
                   </ul>
                 </section>
-              ))}
+                );
+              })}
             </div>
           ) : null}
         </div>

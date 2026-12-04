@@ -1,14 +1,19 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   addMemberRequestSchema,
+  archiveConversationResponseSchema,
   conversationDevicesResponseSchema,
+  conversationPinsResponseSchema,
   conversationSummarySchema,
   conversationsResponseSchema,
   createConversationRequestSchema,
+  favoriteConversationResponseSchema,
+  listConversationsQuerySchema,
   markReadRequestSchema,
   messageSchema,
   messagesResponseSchema,
   okResponseSchema,
+  pinMessageResponseSchema,
   sendMessageRequestSchema,
   updateConversationRequestSchema,
   uuidSchema,
@@ -66,11 +71,18 @@ export function conversationsRoutes(services: AppServices): FastifyPluginAsyncZo
       '/',
       {
         preHandler: authenticate,
-        schema: { response: { 200: conversationsResponseSchema } },
+        schema: {
+          querystring: listConversationsQuerySchema,
+          response: { 200: conversationsResponseSchema },
+        },
       },
       async (request) => {
         const auth = requireAuth(request);
-        return { conversations: await services.conversations.listForUser(auth.userId) };
+        return {
+          conversations: await services.conversations.listForUser(auth.userId, {
+            includeArchived: request.query.includeArchived,
+          }),
+        };
       },
     );
 
@@ -135,7 +147,10 @@ export function conversationsRoutes(services: AppServices): FastifyPluginAsyncZo
         );
         // Alle bisherigen und neuen Mitglieder informieren (inkl. Joinender).
         const userIds = [
-          ...new Set([...before.members.map((m) => m.userId), ...conversation.members.map((m) => m.userId)]),
+          ...new Set([
+            ...before.members.map((m) => m.userId),
+            ...conversation.members.map((m) => m.userId),
+          ]),
         ];
         await services.eventBus.publishGatewayEvent({
           type: 'conversation',
@@ -282,7 +297,164 @@ export function conversationsRoutes(services: AppServices): FastifyPluginAsyncZo
         return { ok: true as const };
       },
     );
+
+    // ── Pins ────────────────────────────────────────────────────────────
+
+    app.get(
+      '/:conversationId/pins',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema }),
+          response: { 200: conversationPinsResponseSchema },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        return {
+          pins: await services.conversations.listPins(auth.userId, request.params.conversationId),
+        };
+      },
+    );
+
+    app.put(
+      '/:conversationId/pins/:messageId',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema, messageId: uuidSchema }),
+          response: { 200: pinMessageResponseSchema },
+        },
+        config: { rateLimit: { max: 120, timeWindow: '1 minute', groupId: 'pins' } },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        await services.conversations.addPin(
+          auth.userId,
+          request.params.conversationId,
+          request.params.messageId,
+        );
+        await publishPinsUpdate(
+          services,
+          request.params.conversationId,
+          request.params.messageId,
+          true,
+        );
+        return { pinned: true as const };
+      },
+    );
+
+    app.delete(
+      '/:conversationId/pins/:messageId',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema, messageId: uuidSchema }),
+          response: { 200: pinMessageResponseSchema },
+        },
+        config: { rateLimit: { max: 120, timeWindow: '1 minute', groupId: 'pins' } },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        await services.conversations.removePin(
+          auth.userId,
+          request.params.conversationId,
+          request.params.messageId,
+        );
+        await publishPinsUpdate(
+          services,
+          request.params.conversationId,
+          request.params.messageId,
+          false,
+        );
+        return { pinned: false as const };
+      },
+    );
+
+    // ── Favoriten ───────────────────────────────────────────────────────
+
+    app.put(
+      '/:conversationId/favorite',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema }),
+          response: { 200: favoriteConversationResponseSchema },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        await services.conversations.setFavorite(auth.userId, request.params.conversationId, true);
+        return { favorite: true as const };
+      },
+    );
+
+    app.delete(
+      '/:conversationId/favorite',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema }),
+          response: { 200: favoriteConversationResponseSchema },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        await services.conversations.setFavorite(auth.userId, request.params.conversationId, false);
+        return { favorite: false as const };
+      },
+    );
+
+    // ── Archiv ──────────────────────────────────────────────────────────
+
+    app.put(
+      '/:conversationId/archive',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema }),
+          response: { 200: archiveConversationResponseSchema },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        await services.conversations.setArchived(auth.userId, request.params.conversationId, true);
+        return { archived: true as const };
+      },
+    );
+
+    app.delete(
+      '/:conversationId/archive',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema }),
+          response: { 200: archiveConversationResponseSchema },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        await services.conversations.setArchived(auth.userId, request.params.conversationId, false);
+        return { archived: false as const };
+      },
+    );
   };
+}
+
+async function publishPinsUpdate(
+  services: AppServices,
+  conversationId: string,
+  messageId: string,
+  pinned: boolean,
+): Promise<void> {
+  const userIds = await services.conversations.activeMemberIds(conversationId);
+  await services.eventBus.publishGatewayEvent({
+    type: 'conversation.pins',
+    conversationId,
+    messageId,
+    pinned,
+    userIds,
+  });
 }
 
 async function publishConversationUpdate(

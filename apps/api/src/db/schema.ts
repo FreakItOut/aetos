@@ -288,10 +288,30 @@ export const conversationMembers = pgTable(
     joinedAt: tstz('joined_at').notNull().defaultNow(),
     leftAt: tstz('left_at'),
     lastReadSeq: bigint('last_read_seq', { mode: 'number' }).notNull().default(0),
+    /** Pro Nutzer/Konversation: ausgeblendet aus der Standardliste (`GET /conversations`). */
+    archivedAt: tstz('archived_at'),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.userId] }),
     index('conversation_members_user_idx').on(table.userId),
+  ],
+);
+
+/** Favoriten pro Nutzer/Konversation (serverseitig nur IDs, kein Inhalt). */
+export const conversationFavorites = pgTable(
+  'conversation_favorites',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.conversationId] }),
+    index('conversation_favorites_conversation_idx').on(table.conversationId),
   ],
 );
 
@@ -326,6 +346,31 @@ export const messages = pgTable(
     uniqueIndex('messages_seq_key').on(table.seq),
     uniqueIndex('messages_sender_client_key').on(table.senderDeviceId, table.clientId),
     index('messages_conversation_seq_idx').on(table.conversationId, table.seq),
+  ],
+);
+
+/**
+ * Angepinnte Nachrichten einer Konversation. Referenziert ausschließlich
+ * Metadaten (Message-ID); der Inhalt bleibt E2EE und liegt nur als Ciphertext
+ * in `message_envelopes`.
+ */
+export const conversationPins = pgTable(
+  'conversation_pins',
+  {
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    pinnedByUserId: uuid('pinned_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.messageId] }),
+    index('conversation_pins_message_idx').on(table.messageId),
   ],
 );
 
@@ -464,6 +509,9 @@ export type KeyTransferRow = typeof keyTransfers.$inferSelect;
 export type WebauthnCredentialRow = typeof webauthnCredentials.$inferSelect;
 export type DeviceKeyRow = typeof deviceKeys.$inferSelect;
 export type ConversationRow = typeof conversations.$inferSelect;
+export type ConversationMemberRow = typeof conversationMembers.$inferSelect;
+export type ConversationPinRow = typeof conversationPins.$inferSelect;
+export type ConversationFavoriteRow = typeof conversationFavorites.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type AttachmentRow = typeof attachments.$inferSelect;
 export type CallRow = typeof calls.$inferSelect;

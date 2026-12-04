@@ -11,7 +11,11 @@
 export const APPEARANCE_STORAGE_KEY = 'nexus.appearance';
 export const APPEARANCE_EVENT = 'nexus:appearance';
 
-export type ThemeVariant = 'graphite' | 'midnight' | 'warm';
+/** Media-Query, die "System" live auf Hell/Dunkel abbildet. */
+export const SYSTEM_THEME_QUERY = '(prefers-color-scheme: light)';
+
+export type ThemeVariant = 'graphite' | 'midnight' | 'warm' | 'light' | 'system';
+export type ResolvedColorScheme = 'light' | 'dark';
 export type AccentColor = 'indigo' | 'violet' | 'emerald' | 'amber' | 'rose' | 'sky';
 export type Density = 'comfortable' | 'compact';
 export type FontScale = 'small' | 'standard' | 'large';
@@ -37,18 +41,22 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   contrast: 'normal',
 };
 
-const THEMES: readonly ThemeVariant[] = ['graphite', 'midnight', 'warm'];
+const THEMES: readonly ThemeVariant[] = ['graphite', 'midnight', 'warm', 'light', 'system'];
 const ACCENTS: readonly AccentColor[] = ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'];
 const DENSITIES: readonly Density[] = ['comfortable', 'compact'];
 const FONT_SCALES: readonly FontScale[] = ['small', 'standard', 'large'];
 const MOTIONS: readonly MotionPreference[] = ['system', 'reduce', 'full'];
 const CONTRASTS: readonly ContrastPreference[] = ['normal', 'high'];
 
-const THEME_COLORS: Record<ThemeVariant, string> = {
+const THEME_COLORS: Record<Exclude<ThemeVariant, 'system'>, string> = {
   graphite: '#0e1014',
   midnight: '#04050a',
   warm: '#14110e',
+  light: '#f4f5f9',
 };
+
+const LIGHT_BACKGROUND = '#f4f5f9';
+const DARK_BACKGROUND = THEME_COLORS.graphite;
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === 'string' && (allowed as readonly string[]).includes(value)
@@ -78,20 +86,92 @@ export function readAppearance(): AppearanceSettings {
   }
 }
 
+/** Effektives Schema für Theme "System" (bzw. festes Hell/Dunkel). */
+export function resolvedColorScheme(theme: ThemeVariant): ResolvedColorScheme {
+  if (theme === 'light') return 'light';
+  if (theme === 'system') {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia(SYSTEM_THEME_QUERY).matches ? 'light' : 'dark';
+    }
+    return 'dark';
+  }
+  return 'dark';
+}
+
+function themeColor(theme: ThemeVariant, resolved: ResolvedColorScheme): string {
+  if (theme === 'system') {
+    return resolved === 'light' ? LIGHT_BACKGROUND : DARK_BACKGROUND;
+  }
+  return THEME_COLORS[theme];
+}
+
+let lastAppliedSettings: AppearanceSettings | null = null;
+let systemMediaQuery: MediaQueryList | null = null;
+let systemMediaListener: (() => void) | null = null;
+let systemListenerMode: 'event' | 'legacy' | null = null;
+
+function attachSystemListener(): void {
+  if (
+    systemMediaQuery !== null ||
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function'
+  ) {
+    return;
+  }
+  const query = window.matchMedia(SYSTEM_THEME_QUERY);
+  const listener = (): void => {
+    if (lastAppliedSettings?.theme === 'system') applyAppearance(lastAppliedSettings);
+  };
+  systemMediaQuery = query;
+  systemMediaListener = listener;
+  if (typeof query.addEventListener === 'function') {
+    query.addEventListener('change', listener);
+    systemListenerMode = 'event';
+  } else if (typeof query.addListener === 'function') {
+    query.addListener(listener);
+    systemListenerMode = 'legacy';
+  }
+}
+
+function detachSystemListener(): void {
+  if (systemMediaQuery === null || systemMediaListener === null) return;
+  if (systemListenerMode === 'event') {
+    systemMediaQuery.removeEventListener?.('change', systemMediaListener);
+  } else if (systemListenerMode === 'legacy') {
+    systemMediaQuery.removeListener?.(systemMediaListener);
+  }
+  systemMediaQuery = null;
+  systemMediaListener = null;
+  systemListenerMode = null;
+}
+
 /** Einstellungen auf `<html>` anwenden (idempotent, ohne Persistenz). */
 export function applyAppearance(settings: AppearanceSettings): void {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') {
+    lastAppliedSettings = { ...settings };
+    return;
+  }
   const root = document.documentElement;
+  const resolved = resolvedColorScheme(settings.theme);
+  lastAppliedSettings = { ...settings };
+
   root.dataset.theme = settings.theme;
+  root.dataset.themeResolved = resolved;
   root.dataset.accent = settings.accent;
   root.dataset.density = settings.density;
   root.dataset.fontscale = settings.fontScale;
   root.dataset.motion = settings.motion;
   root.dataset.contrast = settings.contrast;
-  // Alle drei Themes sind dunkel; `color-scheme` hält native Controls passend.
-  root.style.colorScheme = 'dark';
+  // Native Controls/Scrollbars passend zum effektiven Schema.
+  root.style.colorScheme = resolved;
+  root.classList.toggle('dark', resolved === 'dark');
+  root.classList.toggle('light', resolved === 'light');
+
+  if (settings.theme === 'system') attachSystemListener();
+  else detachSystemListener();
+
   const meta = document.querySelector('meta[name="theme-color"]');
-  meta?.setAttribute('content', THEME_COLORS[settings.theme]);
+  meta?.setAttribute('content', themeColor(settings.theme, resolved));
 }
 
 /** Einstellungen speichern und sofort anwenden. */

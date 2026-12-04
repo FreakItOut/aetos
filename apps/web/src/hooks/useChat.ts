@@ -22,6 +22,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { readStoredLanguage, translate } from '../i18n/I18nProvider';
 import { sortConversations } from '../chat/conversationSort';
 import { isPreviewDecryptable } from '../chat/messageModel';
+import { resetMentionStore } from '../chat/mentionStore';
 import type { DirectoryUser, PresenceState, SettablePresence } from './useDirectory';
 
 /** KeyEpoch-Hinweis (PROTOCOL §conversations: Epoche erhöht sich). */
@@ -59,6 +60,8 @@ export interface ChatContextValue {
   updateConversationTitle(conversationId: string, title: string): Promise<ConversationSummary>;
   addConversationMember(conversationId: string, handle: string): Promise<ConversationSummary>;
   removeConversationMember(conversationId: string, userId: string): Promise<ConversationSummary>;
+  setConversationFavorite(conversationId: string, favorite: boolean): Promise<void>;
+  setConversationArchived(conversationId: string, archived: boolean): Promise<void>;
   // Auswahl
   selectedConversationId: string | null;
   selectConversation(conversationId: string | null): void;
@@ -103,6 +106,12 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
 
   const [readState, setReadState] = useState<Record<string, Record<string, number>>>({});
   const [epochNotices, setEpochNotices] = useState<Record<string, string>>({});
+
+  // Mention-Index gehört zur Session; bei Logout/Userwechsel verwerfen.
+  useEffect(() => {
+    resetMentionStore();
+    return () => resetMentionStore();
+  }, [myUserId]);
 
   const socketRef = useRef<ChatSocket | null>(null);
   const listenersRef = useRef<Set<ChatEventListener>>(new Set());
@@ -269,7 +278,10 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
     setConversationsLoading(true);
     setConversationsError(null);
     try {
-      const list = await apiClient.listConversations();
+      const list =
+        typeof apiClient.listConversationsIncludingArchived === 'function'
+          ? await apiClient.listConversationsIncludingArchived()
+          : await apiClient.listConversations();
       const previousById = new Map(conversationsRef.current.map((item) => [item.id, item]));
       for (const conversation of list) {
         const previous = previousById.get(conversation.id);
@@ -342,6 +354,36 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
     [upsertConversation],
   );
 
+  const setConversationFavorite = useCallback(
+    async (conversationId: string, favorite: boolean): Promise<void> => {
+      if (typeof apiClient.setConversationFavorite !== 'function') return;
+      const result = await apiClient.setConversationFavorite(conversationId, favorite);
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id === conversationId
+            ? { ...conversation, favorite: result.favorite }
+            : conversation,
+        ),
+      );
+    },
+    [],
+  );
+
+  const setConversationArchived = useCallback(
+    async (conversationId: string, archived: boolean): Promise<void> => {
+      if (typeof apiClient.setConversationArchived !== 'function') return;
+      const result = await apiClient.setConversationArchived(conversationId, archived);
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id === conversationId
+            ? { ...conversation, archived: result.archived }
+            : conversation,
+        ),
+      );
+    },
+    [],
+  );
+
   const markConversationRead = useCallback(async (conversationId: string, messageSeq: number): Promise<void> => {
     try {
       await apiClient.markRead(conversationId, messageSeq);
@@ -408,6 +450,8 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       updateConversationTitle,
       addConversationMember,
       removeConversationMember,
+      setConversationFavorite,
+      setConversationArchived,
       selectedConversationId,
       selectConversation: setSelectedConversationId,
       readState,
@@ -433,6 +477,8 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       updateConversationTitle,
       addConversationMember,
       removeConversationMember,
+      setConversationFavorite,
+      setConversationArchived,
       selectedConversationId,
       readState,
       markConversationRead,

@@ -114,9 +114,9 @@ export function Alert({
 }
 
 const PRESENCE_COLORS: Record<string, string> = {
-  online: 'bg-emerald-400',
-  idle: 'bg-amber-400',
-  dnd: 'bg-rose-400',
+  online: 'bg-nx-success',
+  idle: 'bg-nx-warning',
+  dnd: 'bg-nx-danger',
   offline: 'bg-[var(--nx-faint)]',
 };
 
@@ -192,11 +192,11 @@ export function Switch({
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
           checked
             ? 'border-[var(--nx-accent-border)] bg-[var(--nx-accent-solid)]'
-            : 'border-nx-border bg-nx-surface-3'
+            : 'border-nx-border bg-nx-switch-off'
         }`}
       >
         <span
-          className={`absolute top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${
+          className={`absolute top-0.5 size-4 rounded-full bg-nx-switch-knob shadow-sm transition-transform ${
             checked ? 'translate-x-[1.5rem]' : 'translate-x-0.5'
           }`}
         />

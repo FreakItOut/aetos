@@ -762,8 +762,8 @@ function ChatKeysCard(): ReactNode {
 
         <KeyBackupActions />
 
-        <div className="space-y-2 border-t border-rose-400/20 pt-3">
-          <p className="text-xs font-semibold tracking-wide text-rose-300 uppercase">
+        <div className="space-y-2 border-t border-nx-danger-border pt-3">
+          <p className="text-xs font-semibold tracking-wide text-nx-danger uppercase">
             {t('settings.keys.dangerZone')}
           </p>
           <p className="text-xs text-nx-muted">{t('settings.keys.dangerHint')}</p>

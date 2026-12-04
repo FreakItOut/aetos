@@ -36,7 +36,7 @@ export class CallOverlayBoundary extends Component<BoundaryProps, BoundaryState>
       const language = readStoredLanguage();
       return (
         <div
-          className="fixed right-4 bottom-4 z-50 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-rose-400/25 bg-nx-surface/95 p-3 text-nx-text shadow-[var(--nx-shadow-pop)] backdrop-blur"
+          className="fixed right-4 bottom-4 z-50 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-nx-danger-border bg-nx-surface/95 p-3 text-nx-text shadow-[var(--nx-shadow-pop)] backdrop-blur"
           role="alert"
           aria-label={translate(language, 'call.sidebar')}
         >

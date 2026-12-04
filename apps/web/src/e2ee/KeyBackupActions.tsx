@@ -201,7 +201,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
         {importError !== null ? <Alert>{importError}</Alert> : null}
         {importResult !== null ? (
           <div className="space-y-2">
-            <p className="text-sm text-emerald-200" data-testid="e2ee-backup-result">
+            <p className="text-sm text-nx-success" data-testid="e2ee-backup-result">
               {t('keyBackup.result', {
                 imported: importResult.imported,
                 skipped: importResult.skipped,

@@ -104,7 +104,7 @@ export function CallHistoryPanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-nx-overlay p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="presentation"
       onClick={onClose}
     >
@@ -158,7 +158,7 @@ export function CallHistoryPanel({
           ) : null}
 
           {calls.length > 0 ? (
-            <ul data-testid="call-history-list" className="divide-y divide-white/5">
+            <ul data-testid="call-history-list" className="divide-y divide-nx-border">
               {calls.map((call) => {
                 const direction = callDirection(call, myUserId);
                 const status = callHistoryStatus(call);
@@ -185,10 +185,10 @@ export function CallHistoryPanel({
                         aria-hidden
                         className={`grid size-8 shrink-0 place-items-center rounded-full text-sm ${
                           direction === 'outgoing'
-                            ? 'bg-sky-500/15 text-sky-200'
+                            ? 'bg-nx-info-soft text-nx-info'
                             : status === 'missed' || status === 'declined'
-                              ? 'bg-rose-500/15 text-rose-200'
-                              : 'bg-emerald-500/15 text-emerald-200'
+                              ? 'bg-nx-danger-soft text-nx-danger'
+                              : 'bg-nx-success-soft text-nx-success'
                         }`}
                       >
                         {direction === 'outgoing' ? (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from '../components/ui';
-import { ArrowDownIcon, ArrowUpIcon, CloseIcon, SearchIcon } from '../components/icons';
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon, InfoIcon, SearchIcon } from '../components/icons';
 import { useT } from '../i18n/I18nProvider';
 
 /**
@@ -64,6 +64,14 @@ export function MessageSearchBar({
     >
       <span aria-hidden className="shrink-0 pl-1 text-nx-muted">
         <SearchIcon size={15} />
+      </span>
+      <span
+        className="shrink-0 text-nx-faint"
+        title={t('search.filtersHelp')}
+        aria-label={t('search.filtersHelp')}
+        role="img"
+      >
+        <InfoIcon size={14} />
       </span>
       <input
         ref={inputRef}

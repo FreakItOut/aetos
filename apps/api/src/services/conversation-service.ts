@@ -3,13 +3,16 @@ import { and, count, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm'
 import {
   type ConversationDevice,
   type ConversationMember,
+  type ConversationPin,
   type ConversationSummary,
   type CreateConversationRequest,
   type MessageKind,
 } from '@nexus/protocol';
 import type { Db } from '../db/client';
 import {
+  conversationFavorites,
   conversationMembers,
+  conversationPins,
   conversations,
   deviceKeys,
   devices,
@@ -84,11 +87,20 @@ export class ConversationService {
     return created;
   }
 
-  async listForUser(userId: string): Promise<ConversationSummary[]> {
+  async listForUser(
+    userId: string,
+    options: { includeArchived?: boolean } = {},
+  ): Promise<ConversationSummary[]> {
     const rows = await this.deps.db
       .select({ conversationId: conversationMembers.conversationId })
       .from(conversationMembers)
-      .where(and(eq(conversationMembers.userId, userId), isNull(conversationMembers.leftAt)));
+      .where(
+        and(
+          eq(conversationMembers.userId, userId),
+          isNull(conversationMembers.leftAt),
+          options.includeArchived ? undefined : isNull(conversationMembers.archivedAt),
+        ),
+      );
 
     const summaries = await Promise.all(
       rows.map((row) => this.#summary(row.conversationId, userId)),
@@ -176,6 +188,8 @@ export class ConversationService {
           .set({
             leftAt: null,
             joinedAt: new Date(),
+            // Wiederbeitritt hebt ein evtl. gesetztes Archiv auf.
+            archivedAt: null,
             // Neues Mitglied startet auf dem aktuellen Stand (alte Inhalte sind
             // kryptografisch nicht lesbar — neue Epoche).
             lastReadSeq: Number(lastMessage?.seq ?? 0),
@@ -425,6 +439,128 @@ export class ConversationService {
       );
   }
 
+  // ── Chat-Organisation: Pins, Favoriten, Archiv ─────────────────────────
+
+  async listPins(userId: string, conversationId: string): Promise<ConversationPin[]> {
+    await this.requireMembership(userId, conversationId);
+    const rows = await this.deps.db
+      .select({
+        messageId: conversationPins.messageId,
+        pinnedByUserId: conversationPins.pinnedByUserId,
+        createdAt: conversationPins.createdAt,
+      })
+      .from(conversationPins)
+      .where(eq(conversationPins.conversationId, conversationId))
+      .orderBy(desc(conversationPins.createdAt));
+
+    return rows.map((row) => ({
+      messageId: row.messageId,
+      pinnedByUserId: row.pinnedByUserId,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  }
+
+  /** Idempotent: ein bereits gepinnter Eintrag bleibt unverändert. */
+  async addPin(
+    userId: string,
+    conversationId: string,
+    messageId: string,
+  ): Promise<{ inserted: boolean }> {
+    await this.requireMembership(userId, conversationId);
+    await this.#requireMessageInConversation(conversationId, messageId);
+
+    const inserted = await this.deps.db
+      .insert(conversationPins)
+      .values({ conversationId, messageId, pinnedByUserId: userId })
+      .onConflictDoNothing({
+        target: [conversationPins.conversationId, conversationPins.messageId],
+      })
+      .returning({ messageId: conversationPins.messageId });
+
+    if (inserted.length > 0) {
+      await this.deps.audit.record({
+        action: 'conversation.pin.added',
+        actorUserId: userId,
+        target: conversationId,
+        meta: { messageId },
+      });
+    }
+    return { inserted: inserted.length > 0 };
+  }
+
+  /** Idempotent: `removed` sagt, ob tatsächlich ein Eintrag gelöscht wurde. */
+  async removePin(
+    userId: string,
+    conversationId: string,
+    messageId: string,
+  ): Promise<{ removed: boolean }> {
+    await this.requireMembership(userId, conversationId);
+    await this.#requireMessageInConversation(conversationId, messageId);
+
+    const removed = await this.deps.db
+      .delete(conversationPins)
+      .where(
+        and(
+          eq(conversationPins.conversationId, conversationId),
+          eq(conversationPins.messageId, messageId),
+        ),
+      )
+      .returning({ messageId: conversationPins.messageId });
+
+    if (removed.length > 0) {
+      await this.deps.audit.record({
+        action: 'conversation.pin.removed',
+        actorUserId: userId,
+        target: conversationId,
+        meta: { messageId },
+      });
+    }
+    return { removed: removed.length > 0 };
+  }
+
+  async setFavorite(userId: string, conversationId: string, favorite: boolean): Promise<void> {
+    await this.requireMembership(userId, conversationId);
+    if (favorite) {
+      await this.deps.db
+        .insert(conversationFavorites)
+        .values({ userId, conversationId })
+        .onConflictDoNothing({
+          target: [conversationFavorites.userId, conversationFavorites.conversationId],
+        });
+    } else {
+      await this.deps.db
+        .delete(conversationFavorites)
+        .where(
+          and(
+            eq(conversationFavorites.userId, userId),
+            eq(conversationFavorites.conversationId, conversationId),
+          ),
+        );
+    }
+  }
+
+  async setArchived(userId: string, conversationId: string, archived: boolean): Promise<void> {
+    await this.requireMembership(userId, conversationId);
+    await this.deps.db
+      .update(conversationMembers)
+      .set({ archivedAt: archived ? new Date() : null })
+      .where(
+        and(
+          eq(conversationMembers.conversationId, conversationId),
+          eq(conversationMembers.userId, userId),
+        ),
+      );
+  }
+
+  async #requireMessageInConversation(conversationId: string, messageId: string): Promise<void> {
+    const [row] = await this.deps.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.id, messageId), eq(messages.conversationId, conversationId)))
+      .limit(1);
+    if (!row) throw ApiError.notFound('Nachricht nicht gefunden.');
+  }
+
   /** Aktive Mitglieds-IDs (für Benachrichtigungen bei Änderungen). */
   async activeMemberIds(conversationId: string): Promise<string[]> {
     const rows = await this.deps.db
@@ -532,6 +668,7 @@ export class ConversationService {
         role: conversationMembers.role,
         joinedAt: conversationMembers.joinedAt,
         lastReadSeq: conversationMembers.lastReadSeq,
+        archivedAt: conversationMembers.archivedAt,
         handle: users.handle,
         displayName: users.displayName,
       })
@@ -571,6 +708,17 @@ export class ConversationService {
         ),
       );
 
+    const [favoriteRow] = await this.deps.db
+      .select({ userId: conversationFavorites.userId })
+      .from(conversationFavorites)
+      .where(
+        and(
+          eq(conversationFavorites.userId, viewerUserId),
+          eq(conversationFavorites.conversationId, conversationId),
+        ),
+      )
+      .limit(1);
+
     const members: ConversationMember[] = memberRows.map((row) => ({
       userId: row.userId,
       handle: row.handle,
@@ -597,6 +745,8 @@ export class ConversationService {
         : null,
       lastReadSeq: Number(me.lastReadSeq),
       unreadCount: Number(unreadRow?.value ?? 0),
+      favorite: favoriteRow !== undefined,
+      archived: me.archivedAt !== null,
     };
   }
 }

@@ -63,7 +63,7 @@ export function ServerLinkDialog({ reload }: ServerLinkDialogProps): ReactNode {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-nx-overlay p-4 backdrop-blur-sm">
       <div
         data-testid="server-link-dialog"
         role="dialog"

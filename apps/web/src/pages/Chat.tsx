@@ -1,22 +1,27 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { ChatProvider, useChat } from '../hooks/useChat';
 import { useConversation } from '../hooks/useConversation';
+import { usePins } from '../hooks/usePins';
 import { Alert, Badge, Button, PresenceDot, Spinner } from '../components/ui';
 import {
   CloseIcon,
+  InfoIcon,
   LogOutIcon,
   MenuIcon,
   MessageIcon,
   NexusMark,
   PhoneIcon,
+  PinIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
   UsersIcon,
 } from '../components/icons';
+import { Avatar } from '../components/Avatar';
+import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { E2EEUnlockScreen } from '../chat/E2EEUnlock';
 import { ConversationList } from '../chat/ConversationList';
 import { ConversationHeader } from '../chat/ConversationHeader';
@@ -24,6 +29,8 @@ import { MessageList } from '../chat/MessageList';
 import { MessageSearchBar } from '../chat/MessageSearchBar';
 import { GlobalSearchDialog } from '../chat/GlobalSearchDialog';
 import { matchingMessageIds } from '../chat/messageSearch';
+import { unreadMentionCountFor, useMentionSeqMap } from '../chat/mentionStore';
+import { formatMessageTime } from '../chat/timeFormat';
 import { BackupReminder } from '../chat/BackupReminder';
 import { Composer } from '../chat/Composer';
 import { MembersSidebar } from '../chat/MembersSidebar';
@@ -41,7 +48,11 @@ import { useCallNotifications } from '../notifications/useCallNotifications';
 import type { ChatMessageView } from '../chat/messageModel';
 import type { SettablePresence } from '../hooks/useDirectory';
 import { useI18n } from '../i18n/I18nProvider';
-import { toggleConversationMuted, usePreferences } from '../lib/preferences';
+import {
+  conversationMuteUntil,
+  setConversationMuteFor,
+  usePreferences,
+} from '../lib/preferences';
 import type { TranslationKey } from '../i18n/messages.de';
 
 /** Call-Overlay erst bei Bedarf laden (hält `livekit-client` aus dem Haupt-Chunk). */
@@ -63,16 +74,6 @@ const CONNECTION_KEYS: Record<string, TranslationKey> = {
   closed: 'connection.closed',
 };
 
-function initialsOf(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter((part) => part.length > 0);
-  if (parts.length === 0) return '?';
-  const first = parts[0]?.[0] ?? '';
-  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return `${first}${second}`.toUpperCase() || '?';
-}
 
 /** `/` → Chat. E2EE-entsperrt rendert das Chat-Layout. */
 export function ChatPage(): ReactNode {
@@ -109,6 +110,8 @@ function ChatShell(): ReactNode {
   const [activeMatch, setActiveMatch] = useState(0);
   /** Globale Anrufhistorie (Sidebar-Button). */
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   /** Chatübergreifende Suche (Dialog). */
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   /** Zielnachricht nach Klick auf einen Suchtreffer. */
@@ -121,8 +124,19 @@ function ChatShell(): ReactNode {
   const location = useLocation();
   const conversation = conv.conversation;
   const myUserId = chat.myUserId;
-  const conversationMuted =
-    conversationId !== null && preferences.mutedConversations.includes(conversationId);
+  const mentionSeqMap = useMentionSeqMap();
+  const mutedUntil =
+    conversationId !== null ? conversationMuteUntil(conversationId, preferences) : undefined;
+  const conversationMentionCount =
+    conversation !== null && conversationId !== null
+      ? unreadMentionCountFor(mentionSeqMap, conversationId, conversation.lastReadSeq)
+      : 0;
+  const {
+    pins,
+    pinnedIds,
+    error: pinError,
+    togglePin,
+  } = usePins(conversationId, chat.subscribeEvents);
   const myHandle = chat.myProfile?.user.handle ?? '';
   const myDisplayName = chat.myProfile?.user.displayName ?? myHandle;
   const callActive = call.status !== 'idle';
@@ -133,8 +147,13 @@ function ChatShell(): ReactNode {
   const epochNotice = conversationId !== null ? chat.epochNotices[conversationId] : undefined;
 
   const searchMatches = useMemo(
-    () => matchingMessageIds(conv.visibleMessages, searchQuery),
-    [conv.visibleMessages, searchQuery],
+    () =>
+      matchingMessageIds(
+        conv.visibleMessages,
+        searchQuery,
+        conversation?.members ?? [],
+      ),
+    [conv.visibleMessages, searchQuery, conversation],
   );
   const normalizedMatch =
     searchMatches.length === 0 ? 0 : Math.min(Math.max(activeMatch, 0), searchMatches.length - 1);
@@ -149,6 +168,31 @@ function ChatShell(): ReactNode {
     callConversation !== null
       ? conversationTitle(callConversation, myUserId, language)
       : t('call.sidebar');
+  const [callAnnouncement, setCallAnnouncement] = useState('');
+  const previousCallStatusRef = useRef(call.status);
+  useEffect(() => {
+    const previous = previousCallStatusRef.current;
+    previousCallStatusRef.current = call.status;
+    if (call.status === 'ringing') {
+      setCallAnnouncement(
+        call.incomingCall !== null
+          ? t('a11y.call.incoming', { name: callTitle })
+          : t('a11y.call.ringing', { name: callTitle }),
+      );
+      return;
+    }
+    if (call.status === 'active' && previous !== 'active') {
+      setCallAnnouncement(t('a11y.call.connected', { name: callTitle }));
+      return;
+    }
+    if (call.status === 'idle' && previous !== 'idle') {
+      setCallAnnouncement(t('a11y.call.ended'));
+      return;
+    }
+    if (call.status === 'error' && previous !== 'error') {
+      setCallAnnouncement(t('a11y.call.failed'));
+    }
+  }, [call.status, call.incomingCall, callTitle, t]);
   const callLabel =
     call.conversationId === conversationId
       ? call.status === 'active'
@@ -198,6 +242,26 @@ function ChatShell(): ReactNode {
         event.preventDefault();
         setGlobalSearchOpen(true);
       }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // „?" öffnet außerhalb von Eingabefeldern die Tastaturhilfe.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.matches('input, textarea, select') ||
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"]') !== null)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setShortcutsOpen(true);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -259,6 +323,35 @@ function ChatShell(): ReactNode {
     }
   }
 
+  useEffect(() => {
+    setPinsOpen(false);
+  }, [conversationId]);
+
+  function toggleFavorite(conversationIdToUpdate: string, favorite: boolean): void {
+    void chat.setConversationFavorite(conversationIdToUpdate, favorite).catch(() => undefined);
+  }
+
+  function toggleArchive(conversationIdToUpdate: string, archived: boolean): void {
+    void chat.setConversationArchived(conversationIdToUpdate, archived).catch(() => undefined);
+  }
+
+  function setMuteDuration(
+    duration: 'off' | '1h' | '8h' | '1w' | 'forever',
+  ): void {
+    if (conversationId === null) return;
+    const durationMs =
+      duration === 'off'
+        ? ('off' as const)
+        : duration === 'forever'
+          ? null
+          : duration === '1h'
+            ? 60 * 60 * 1000
+            : duration === '8h'
+              ? 8 * 60 * 60 * 1000
+              : 7 * 24 * 60 * 60 * 1000;
+    setConversationMuteFor(conversationId, durationMs);
+  }
+
   function jumpMatch(direction: 1 | -1): void {
     if (searchMatches.length === 0) return;
     setActiveMatch((normalizedMatch + direction + searchMatches.length) % searchMatches.length);
@@ -284,12 +377,15 @@ function ChatShell(): ReactNode {
 
   return (
     <div className="relative flex h-full min-h-0 overflow-hidden bg-nx-bg text-nx-text">
+      <p className="sr-only" role="status" aria-live="assertive">
+        {callAnnouncement}
+      </p>
       {/* ── Sidebar (mobil als Drawer) ──────────────────────────────── */}
       {sidebarOpen ? (
         <button
           type="button"
           aria-label={t('app.sidebarClose')}
-          className="fixed inset-0 z-30 cursor-default bg-black/65 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-30 cursor-default bg-nx-overlay backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       ) : null}
@@ -309,6 +405,16 @@ function ChatShell(): ReactNode {
               <span className="truncate">{t('app.conversations')}</span>
             </span>
           </div>
+          <Button
+            data-testid="shortcuts-open"
+            variant="subtle"
+            className="nx-btn-icon focus-ring"
+            title={t('shortcuts.open')}
+            aria-label={t('shortcuts.open')}
+            onClick={() => setShortcutsOpen(true)}
+          >
+            <InfoIcon size={17} />
+          </Button>
           <Button
             data-testid="global-search-open"
             variant="subtle"
@@ -358,6 +464,8 @@ function ChatShell(): ReactNode {
             myUserId={myUserId}
             onSelect={selectConversation}
             onCreate={() => setCreating(true)}
+            onToggleFavorite={toggleFavorite}
+            onToggleArchive={toggleArchive}
           />
         </div>
 
@@ -367,7 +475,7 @@ function ChatShell(): ReactNode {
               <span
                 aria-hidden
                 className={`inline-block size-1.5 rounded-full ${
-                  chat.socketStatus === 'open' ? 'bg-emerald-400' : 'bg-nx-faint'
+                  chat.socketStatus === 'open' ? 'bg-nx-success' : 'bg-nx-faint'
                 }`}
               />
               {socketLabel}
@@ -427,9 +535,7 @@ function ChatShell(): ReactNode {
           </div>
 
           <div className="mt-2 flex items-center gap-2 border-t border-nx-border pt-2.5">
-            <div className="grid size-9 shrink-0 place-items-center rounded-full bg-nx-surface-2 text-xs font-semibold text-nx-text ring-1 ring-nx-border">
-              {initialsOf(myDisplayName)}
-            </div>
+            <Avatar seed={myUserId ?? myHandle} name={myDisplayName} size={36} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium leading-tight">{myDisplayName}</p>
               <p className="truncate text-[11px] text-nx-muted">@{myHandle}</p>
@@ -474,11 +580,98 @@ function ChatShell(): ReactNode {
                 callDisabled={!canStartCall(call.status, conversationId)}
                 searchOpen={searchOpen}
                 onToggleSearch={toggleSearch}
-                muted={conversationMuted}
-                onToggleMute={() => {
-                  if (conversationId !== null) toggleConversationMuted(conversationId);
-                }}
+                favorite={conversation.favorite}
+                onToggleFavorite={() => toggleFavorite(conversation.id, !conversation.favorite)}
+                pinCount={pins.length}
+                pinsOpen={pinsOpen}
+                onTogglePins={() => setPinsOpen((open) => !open)}
+                archived={conversation.archived}
+                onToggleArchive={() => toggleArchive(conversation.id, !conversation.archived)}
+                mutedUntil={mutedUntil}
+                onSetMute={setMuteDuration}
+                mentionCount={conversationMentionCount}
               />
+
+              {pinsOpen ? (
+                <div
+                  data-testid="pins-panel"
+                  className="border-b border-nx-border bg-nx-surface/60 px-3 py-2 sm:px-4"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-nx-muted uppercase">
+                      {t('chat.pins.title', { count: pins.length })}
+                    </p>
+                    <button
+                      type="button"
+                      aria-label={t('chat.pins.close')}
+                      title={t('chat.pins.close')}
+                      onClick={() => setPinsOpen(false)}
+                      className="focus-ring grid size-8 place-items-center rounded-lg text-nx-muted hover:bg-nx-surface-2 hover:text-nx-text"
+                    >
+                      <CloseIcon size={14} />
+                    </button>
+                  </div>
+                  {pinError !== null ? (
+                    <div className="mb-2">
+                      <Alert>{pinError}</Alert>
+                    </div>
+                  ) : null}
+                  {pins.length === 0 ? (
+                    <p className="py-3 text-center text-xs text-nx-muted">
+                      {t('chat.pins.empty')}
+                    </p>
+                  ) : (
+                    <ul className="max-h-48 space-y-1 overflow-y-auto">
+                      {pins.map((pin) => {
+                        const pinnedMessage = conv.visibleMessages.find(
+                          (message) => message.id === pin.messageId,
+                        );
+                        const senderId = pinnedMessage?.senderUserId ?? pin.pinnedByUserId;
+                        const sender =
+                          conversation.members.find((member) => member.userId === senderId)
+                            ?.displayName ?? t('common.unknown');
+                        const snippet =
+                          pinnedMessage?.body ??
+                          pinnedMessage?.caption ??
+                          (pinnedMessage?.kind === 'file'
+                            ? t('chat.message.attachment')
+                            : t('chat.pins.missing'));
+                        return (
+                          <li key={`${pin.messageId}:${pin.createdAt}`}>
+                            <button
+                              type="button"
+                              data-testid="pin-item"
+                              onClick={() => {
+                                setPendingJump({
+                                  conversationId: conversation.id,
+                                  messageId: pin.messageId,
+                                });
+                                setPinsOpen(false);
+                              }}
+                              className="focus-ring flex w-full items-start gap-2 rounded-lg border border-nx-border bg-nx-surface-2 px-2.5 py-2 text-left transition hover:bg-nx-surface-3"
+                            >
+                              <PinIcon size={14} className="mt-0.5 shrink-0 text-nx-accent" />
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-baseline justify-between gap-2">
+                                  <span className="truncate text-xs font-medium text-nx-text">
+                                    {sender}
+                                  </span>
+                                  <span className="shrink-0 text-[10px] tabular-nums text-nx-faint">
+                                    {formatMessageTime(pin.createdAt, language)}
+                                  </span>
+                                </span>
+                                <span className="mt-0.5 block truncate text-xs text-nx-muted">
+                                  {snippet}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
 
               {searchOpen ? (
                 <MessageSearchBar
@@ -580,6 +773,8 @@ function ChatShell(): ReactNode {
                 }}
                 onDelete={(message) => void conv.sendDelete(message.id)}
                 onRetry={(clientId) => void conv.retryMessage(clientId)}
+                pinnedIds={pinnedIds}
+                onTogglePin={(message, pinned) => void togglePin(message.id, pinned)}
               />
 
               <TypingIndicator
@@ -687,6 +882,8 @@ function ChatShell(): ReactNode {
           onOpenHit={openGlobalSearchHit}
         />
       ) : null}
+
+      {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
 
       {/* Kurzer Hinweis, wenn kein Call-Panel mehr sichtbar ist (z. B. abgelehnt). */}
       {!callActive && call.notice !== null ? (

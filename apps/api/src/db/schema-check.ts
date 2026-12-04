@@ -16,6 +16,8 @@ export const REQUIRED_SCHEMA_TABLES = [
   'one_time_prekeys',
   'conversations',
   'conversation_members',
+  'conversation_pins',
+  'conversation_favorites',
   'messages',
   'message_envelopes',
   'attachments',
@@ -31,6 +33,7 @@ export const REQUIRED_SCHEMA_COLUMNS = [
   { table: 'app_settings', column: 'key' },
   { table: 'app_settings', column: 'value' },
   { table: 'app_settings', column: 'updated_at' },
+  { table: 'conversation_members', column: 'archived_at' },
 ] as const;
 
 /** Minimal-Ausschnitt von Drizzle, damit der Check ohne echte DB testbar ist. */

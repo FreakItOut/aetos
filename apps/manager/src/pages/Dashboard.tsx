@@ -27,6 +27,7 @@ import { Icon } from '../components/icons';
 import { PairingPanel } from '../components/PairingPanel';
 import { NativePanel } from '../components/NativePanel';
 import { SystemHealthPanel } from '../components/SystemHealthPanel';
+import { ConfigPanel } from '../components/ConfigPanel';
 import {
   LOG_LIMITS,
   filterLogLines,
@@ -277,6 +278,8 @@ export function Dashboard({
       {actionError !== null ? <Alert>{actionError}</Alert> : null}
 
       <SystemHealthPanel />
+
+      <ConfigPanel />
 
       {native ? (
         <NativePanel onOpenSettings={onOpenSettings} />

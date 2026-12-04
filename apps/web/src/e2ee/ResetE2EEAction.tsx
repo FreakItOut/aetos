@@ -38,9 +38,9 @@ export function ResetE2EEAction({ onReset }: { onReset: () => Promise<void> }): 
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-lg border border-rose-400/20 bg-rose-500/5 p-3">
-      <p className="text-sm text-rose-200">{t('resetE2EE.warning')}</p>
-      <p className="text-xs text-rose-200/80">{t('resetE2EE.loginRequired')}</p>
+    <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-lg border border-nx-danger-border bg-nx-danger-soft p-3">
+      <p className="text-sm text-nx-danger">{t('resetE2EE.warning')}</p>
+      <p className="text-xs text-nx-danger/90">{t('resetE2EE.loginRequired')}</p>
       <Input
         label={t('resetE2EE.confirmLabel', { word: confirmWord })}
         value={text}

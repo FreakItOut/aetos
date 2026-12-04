@@ -31,6 +31,7 @@ export const integrationEnabled = Boolean(DATABASE_URL && REDIS_URL);
 const TRUNCATE_SQL = `
   TRUNCATE TABLE
     audit_log, app_settings, totp_recovery_codes, message_attachments, message_envelopes,
+    conversation_pins, conversation_favorites,
     messages, attachments, calls, push_subscriptions, conversation_members, conversations,
     sessions, key_transfers, devices, device_keys, one_time_prekeys, webauthn_credentials, users
   RESTART IDENTITY CASCADE
@@ -83,6 +84,11 @@ export interface IntegrationHarness {
     payload?: Record<string, unknown>,
   ): Promise<{ status: number; body: Record<string, any> }>;
   patch(
+    url: string,
+    token: string,
+    payload?: Record<string, unknown>,
+  ): Promise<{ status: number; body: Record<string, any> }>;
+  put(
     url: string,
     token: string,
     payload?: Record<string, unknown>,
@@ -255,7 +261,7 @@ export async function createHarness(
   }
 
   async function request(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
     token: string | null,
     payload?: Record<string, unknown>,
@@ -300,6 +306,7 @@ export async function createHarness(
     get: (url, token) => request('GET', url, token),
     post: (url, token, payload) => request('POST', url, token, payload),
     patch: (url, token, payload) => request('PATCH', url, token, payload),
+    put: (url, token, payload) => request('PUT', url, token, payload),
     del: (url, token) => request('DELETE', url, token),
     createFetchAdapter,
   };
