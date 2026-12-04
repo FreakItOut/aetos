@@ -92,7 +92,8 @@ oder offline verwahren**. Ohne dieses Passwort ist das Off-site-Backup wertlos.
 ```
 
 Vor jedem Restore entsteht automatisch ein Pre-Restore-Backup. Restore-Drill
-zuletzt erfolgreich am 03.12.2026.
+zuletzt erfolgreich am 03.12.2026 (seit dem erweiterten Drill: echte
+Wiederherstellung in eine Temp-DB, siehe Abschnitt 11).
 
 ## 6. Alarmierung
 
@@ -121,6 +122,19 @@ Für Push-Alarme `alert.json` ausfüllen:
 - Task alle 5 Minuten, Log `watchdog.log`, Neustart-Drossel 10 Minuten.
 - Prüft Tailscale-Status, `readyz`, Autostart-Lauf; startet den Stack bei Bedarf neu.
 - Schreibt/entfernt das Desktop-Flag und löst Alarme aus.
+- Zusätzliche Betriebsprüfungen (unabhängig von Tailscale/`readyz`, jede
+  Meldung höchstens einmal pro Lauf und über `alert.ps1` gedrosselt):
+
+  | Prüfung | Schwelle | Quelle |
+  |---|---|---|
+  | Freier Speicher `C:` | < 10 GB **oder** < 8 % | `Get-CimInstance Win32_LogicalDisk` |
+  | Alter des neuesten lokalen Backups | > 36 h (bzw. kein Backup) | `native\backups` |
+  | TLS-Zertifikat | < 20 Tage Restlaufzeit | `certs\cert.pem`, `openssl enddate`, Fallback `certutil` |
+  | Fehlgeschlagene Logins | > 20 `user.login_failed` in 15 min | `audit_log` via `psql` (Port 55432) |
+
+  Ist die Datenbank für die Login-Prüfung nicht erreichbar, wird nur ein Hinweis
+  ins `watchdog.log` geschrieben – der Watchdog stürzt nicht ab und startet
+  deshalb nichts neu.
 
 ## 8. Firewall / HTTP3
 
@@ -158,15 +172,48 @@ Get-FileHash .\Nexus-Client-0.2.0-Setup.exe -Algorithm SHA256
 ## 11. Restore-Drill
 
 Task `Nexus Native Restore Drill` läuft monatlich am 1. um 05:00 und arbeitet nur
-in Quartalsmonaten (Jan/Apr/Jul/Okt). Er prüft das neueste Off-site-Backup:
+in Quartalsmonaten (Jan/Apr/Jul/Okt). Seit dem erweiterten Drill wird das
+Backup **wirklich** in eine temporäre Datenbank eingespielt – die Live-DB
+(`nexus`) wird dabei nie beschrieben.
 
-1. SHA256 gegen `.sha256`,
-2. Entschlüsselung mit `offsite-passphrase.txt`,
-3. Archivstruktur (`config.tar.gz`, `db.dump`, `manifest.json`),
-4. `pg_restore --list` auf dem Dump (nur Inhaltsverzeichnis, kein Schreiben in die DB).
+Ablauf (`restore-drill.ps1`):
 
-Manuell: `powershell -File C:\ProgramData\Nexus\restore-drill.ps1 -Force`.
+1. neuestes `nexus-*.tar.gz.enc` aus `D:\Nexus-Backups`,
+2. SHA256 gegen `.sha256`,
+3. Entschlüsselung mit `offsite-passphrase.txt`,
+4. Archivstruktur (`config.tar.gz`, `db.dump`, `manifest.json`),
+5. `pg_restore --list` auf dem Dump,
+6. Temp-DB **`nexus_restore_drill_<yyyyMMddHHmmss>`** auf
+   `127.0.0.1:55432` (User `nexus`, Passwort aus
+   `native\config\native.env`) anlegen,
+7. `db.dump` mit `pg_restore --no-owner --no-privileges --exit-on-error`
+   in die Temp-DB restaurieren,
+8. Kernprüfungen: `users`, `conversations`, `messages`, `audit_log` vorhanden;
+   Zeilenzahlen zählbar; `users` > 0; Ergebnis landet im Log,
+9. Temp-DB per `dropdb --if-exists --force` löschen (auch im Fehlerfall).
+
+Manuell: `powershell -File C:\ProgramData\Nexus\restore-drill.ps1 -Force`
+(bzw. aus dem Repository `scripts\ops\restore-drill.ps1`).
 Log: `restore-drill.log`; Fehler lösen einen Alarm aus.
+
+Erwartete Logzeile bei Erfolg:
+
+```
+Kernpruefung ok: users=<n> conversations=<n> messages=<n> audit_log=vorhanden
+ERFOLGREICH: nexus-<stamp>.tar.gz.enc (<MiB>) in nexus_restore_drill_<stamp> restauriert und geprueft
+Temp-Datenbank entfernt: nexus_restore_drill_<stamp>
+```
+
+Nach einem Abbruch prüfen, ob eine Temp-DB übrig blieb:
+
+```powershell
+& 'C:\ProgramData\Nexus\native\bin\postgres\17.12\pgsql\bin\psql.exe' `
+  -h 127.0.0.1 -p 55432 -U nexus -d postgres `
+  -c "select datname from pg_database where datname like 'nexus_restore_drill_%';"
+```
+
+Eine übrig gebliebene DB kann gefahrlos gelöscht werden:
+`dropdb -h 127.0.0.1 -p 55432 -U nexus --if-exists --force <name>`.
 
 ## 12. Neustart-Test (nach Windows-Update oder Stromausfall)
 
@@ -208,3 +255,34 @@ Fern-Anrufe über den Windows-Client. Bei Bedarf später:
 - Option A: Router-Freigaben 3478/UDP, 443/TCP, 50101–50200/UDP + DuckDNS + DNS-01.
 - Option B: kleiner TURN-VPS (statische IP, kein Heim-Risiko), empfohlen falls
   sich die Anforderung ändert.
+
+## 15. CI, E2E-Smoke und Supply Chain
+
+- **CI** (`.github/workflows/ci.yml`): Lint, Typecheck, Unit, Build,
+  Integrationstests und Compose-Validierung bei PR/Push auf `main`.
+- **E2E-Smoke** (`.github/workflows/e2e-smoke.yml`): bei jedem Push auf `main`
+  eine kleine Chromium-Auswahl (`chat`, `settings`, `dm-create-send`,
+  `call-panel`) gegen die Docker-Infrastruktur. Timeout 30 Minuten, pnpm- und
+  Playwright-Cache. Braucht Postgres, Redis, SeaweedFS (S3) und LiveKit; die
+  Specs werden bewusst klein gehalten.
+- **E2E Volllauf** (`.github/workflows/e2e.yml`): unverändert nächtlich um
+  03:00 UTC, inklusive Mobile-Projekt und aller Specs.
+- **Secret Scan** (`.github/workflows/gitleaks.yml`): gitleaks auf Push und PR
+  (volle Historie). Ein Fund blockiert den Workflow – Token/Passwort rotieren
+  und den Fund bereinigen, nicht die Regel abschalten.
+- **Renovate** (`renovate.json`): wöchentlich (Montag vor 06:00
+  Europe/Berlin), gruppiert nach pnpm minor/patch, TypeScript-Typen und
+  GitHub Actions. Major-Updates brauchen eine manuelle Freigabe im
+  Dependency-Dashboard. pnpm-Lockfile wird mit `pnpmDedupe` aktualisiert.
+
+Lokale Entsprechung des Smoke-Laufs:
+
+```powershell
+pnpm infra:up; pnpm infra:storage; pnpm infra:rtc
+pnpm exec playwright test e2e/chat.spec.ts e2e/settings.spec.ts `
+  e2e/dm-create-send.spec.ts e2e/call-panel.spec.ts --project=chromium
+```
+
+Hinweis: `scripts/e2e.mjs` (bzw. `pnpm test:e2e`) startet API/Web und führt
+**alle** Specs aus; der Smoke-Lauf in CI startet API/Web separat, damit nur die
+vier Specs laufen.

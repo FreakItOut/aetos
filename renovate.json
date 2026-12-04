@@ -1,0 +1,46 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard", ":semanticCommitTypeAll(chore)"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 06:00 on monday"],
+  "rangeStrategy": "bump",
+  "rebaseWhen": "conflicted",
+  "postUpdateOptions": ["pnpmDedupe"],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 06:00 on monday"]
+  },
+  "enabledManagers": ["npm", "github-actions"],
+  "npm": {
+    "managerFilePatterns": ["/(^|/)package\\.json$/"]
+  },
+  "packageRules": [
+    {
+      "description": "Alle pnpm-Pakete wöchentlich in einem Update bündeln.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "pnpm-Abhängigkeiten (minor/patch)",
+      "groupSlug": "pnpm-minor-patch"
+    },
+    {
+      "description": "TypeScript-Typen separat bündeln.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["/^@types\\//"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "TypeScript-Typen",
+      "groupSlug": "typescript-types"
+    },
+    {
+      "description": "GitHub Actions gebündelt aktualisieren.",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions",
+      "groupSlug": "github-actions"
+    },
+    {
+      "description": "Major-Updates nie automatisch mergen, sondern einzeln prüfen.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "addLabels": ["major-update"]
+    }
+  ]
+}
