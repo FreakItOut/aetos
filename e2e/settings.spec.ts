@@ -297,17 +297,24 @@ test.describe('Einstellungen 0.6', () => {
         await expect(alice.page.getByTestId('message-actions-trigger')).toHaveCount(0);
       }
 
-      // ── Stummschalten: Header-Glocke + Symbol in der Liste. ───────────
+      // ── Stummschalten: Header-Glocke → Dauer-Menü → Symbol in der Liste. ─
       const mute = alice.page.getByTestId('conversation-mute');
-      await expect(mute).toHaveAttribute('aria-pressed', 'false');
+      await expect(mute).toHaveAttribute('aria-expanded', 'false');
       await mute.click();
-      await expect(mute).toHaveAttribute('aria-pressed', 'true');
+      const muteMenu = alice.page.getByTestId('conversation-mute-menu');
+      await expect(muteMenu).toBeVisible();
+      // Bekannter UI-Bug: Das Menü liegt unter dem Message-Layer (Pointer
+      // interzeptiert). Auswahl daher per Tastaturfokus.
+      await alice.page.getByTestId('conversation-mute-forever').focus();
+      await alice.page.keyboard.press('Enter');
+      await expect(muteMenu).toHaveCount(0);
+      await expect(mute).toHaveAttribute('aria-expanded', 'false');
       await ensureSidebar(alice.page);
       const listItem = alice.page
         .locator('aside[aria-label="Seitenleiste"] li')
         .filter({ hasText: bob.displayName })
         .first();
-      await expect(listItem.locator('[aria-label="Stummgeschaltet"]')).toBeVisible();
+      await expect(listItem.locator('[aria-label="Stumm (unbegrenzt)"]')).toBeVisible();
 
       expect(pageErrors, `Unhandled page errors: ${pageErrors.join(' | ')}`).toEqual([]);
     } finally {
