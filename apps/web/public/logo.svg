@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FreakItOut">
+  <title>FreakItOut</title>
+  <defs>
+    <linearGradient id="fio-tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#101116" />
+      <stop offset="1" stop-color="#08090c" />
+    </linearGradient>
+    <linearGradient id="fio-mane" x1="0.1" y1="0.1" x2="0.95" y2="0.95">
+      <stop offset="0" stop-color="#ff3344" />
+      <stop offset="0.55" stop-color="#ef1b2c" />
+      <stop offset="1" stop-color="#a70c18" />
+    </linearGradient>
+  </defs>
+
+  <!-- Hex tile -->
+  <polygon points="256,24 466,144 466,368 256,488 46,368 46,144" fill="url(#fio-tile)" />
+  <polygon
+    points="256,44 450,154 450,358 256,468 62,358 62,154"
+    fill="none"
+    stroke="#ffffff"
+    stroke-opacity="0.06"
+    stroke-width="4"
+  />
+
+  <!-- Angular red neck and wing mane behind the head -->
+  <path
+    d="M292 142 L394 122 L356 184 L438 186 L372 236 L442 272 L364 292 L414 346 L332 332 L348 404 L294 356 L272 404 L248 350 Z"
+    fill="url(#fio-mane)"
+  />
+  <path
+    d="M332 176 L366 152 M350 236 L408 202 M356 286 L408 278 M342 338 L382 350"
+    stroke="#8f0a15"
+    stroke-width="8"
+    stroke-linecap="round"
+    opacity="0.5"
+  />
+
+  <!-- Dark eagle head in profile, facing left -->
+  <path
+    d="M188 262 C188 224 206 194 238 180 L300 172 L334 198 L346 238 L338 294 L310 334 L270 356 L232 344 L204 314 L190 288 Z"
+    fill="#181a21"
+    stroke="#3c404b"
+    stroke-width="7"
+    stroke-linejoin="round"
+  />
+
+  <!-- White hooked beak -->
+  <path d="M204 222 L102 252 L166 272 L204 268 Z" fill="#f4f5f7" />
+  <path d="M204 276 L156 284 L196 308 L224 292 Z" fill="#d9dbe2" />
+
+  <!-- White eye with red brow -->
+  <path d="M222 202 L300 212 L288 188 L228 186 Z" fill="#ef1b2c" />
+  <circle cx="262" cy="236" r="26" fill="#f4f5f7" />
+  <circle cx="255" cy="239" r="11" fill="#08090c" />
+</svg>

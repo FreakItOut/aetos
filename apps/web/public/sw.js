@@ -1,5 +1,5 @@
 /*!
- * Nexus Service Worker — App-Shell network-first.
+ * FreakItOut Service Worker — App-Shell network-first.
  *
  * Bewusst NIE cachen:
  *  - /api/** (Ciphertext, Auth, Uploads)
@@ -10,13 +10,15 @@
  * Registrierung nur im Production-Build (siehe src/lib/pwa.ts).
  */
 
-const CACHE_VERSION = 'nexus-shell-v1';
+const CACHE_VERSION = 'freakitout-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
   '/manifest.webmanifest',
   '/favicon.svg',
+  '/logo.svg',
+  '/logo-full.svg',
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
@@ -133,7 +135,9 @@ function normalizePushPayload(payload) {
   if (!record || typeof record !== 'object') record = {};
 
   const title =
-    typeof record.title === 'string' && record.title.trim() !== '' ? record.title : 'Nexus';
+    typeof record.title === 'string' && record.title.trim() !== ''
+      ? record.title
+      : 'FreakItOut';
   const body = typeof record.body === 'string' ? record.body : '';
   const tag = typeof record.tag === 'string' && record.tag.trim() !== '' ? record.tag : 'nexus';
   const data = record.data && typeof record.data === 'object' ? record.data : {};

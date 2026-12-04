@@ -24,6 +24,21 @@ beforeEach(() => {
 });
 
 describe('Einstellungen – Darstellung', () => {
+  it('startet mit Signalrot und bietet das helle Theme an', async () => {
+    renderPanel();
+
+    expect((screen.getByTestId('settings-accent') as HTMLSelectElement).value).toBe('signal');
+
+    fireEvent.change(screen.getByTestId('settings-theme'), {
+      target: { value: 'light' },
+    });
+
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('light');
+      expect(document.documentElement.dataset.accent).toBe('signal');
+    });
+  });
+
   it('übernimmt Theme, Akzent, Dichte und Schriftgröße sofort und persistiert sie', async () => {
     renderPanel();
 

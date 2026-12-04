@@ -9,8 +9,8 @@ import {
 } from 'react';
 import { LOG_LIMITS } from './logs';
 
-export type ThemeVariant = 'graphite' | 'midnight' | 'warm';
-export type AccentColor = 'indigo' | 'teal' | 'amber' | 'rose';
+export type ThemeVariant = 'graphite' | 'midnight' | 'warm' | 'light';
+export type AccentColor = 'signal' | 'teal' | 'amber' | 'rose';
 export type Density = 'comfortable' | 'compact';
 export type FontScale = 'small' | 'normal' | 'large';
 export type AutoRefreshSeconds = 0 | 15 | 30 | 60;
@@ -43,7 +43,7 @@ export const PREFERENCES_STORAGE_KEY = 'nexus.manager.preferences.v1';
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'graphite',
-  accent: 'indigo',
+  accent: 'signal',
   density: 'comfortable',
   fontScale: 'normal',
   reduceMotion: false,
@@ -54,8 +54,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sounds: false,
 };
 
-const THEMES: readonly ThemeVariant[] = ['graphite', 'midnight', 'warm'];
-const ACCENTS: readonly AccentColor[] = ['indigo', 'teal', 'amber', 'rose'];
+const THEMES: readonly ThemeVariant[] = ['graphite', 'midnight', 'warm', 'light'];
+const ACCENTS: readonly AccentColor[] = ['signal', 'teal', 'amber', 'rose'];
+/** Alte Akzentwerte bleiben lesbar und werden auf die neue Marke abgebildet. */
+const LEGACY_ACCENTS: Record<string, AccentColor> = { indigo: 'signal' };
 const DENSITIES: readonly Density[] = ['comfortable', 'compact'];
 const FONT_SCALES: readonly FontScale[] = ['small', 'normal', 'large'];
 const AUTO_REFRESH: readonly AutoRefreshSeconds[] = [0, 15, 30, 60];
@@ -79,13 +81,18 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+function normalizeAccent(value: unknown): AccentColor {
+  const legacy = typeof value === 'string' ? LEGACY_ACCENTS[value] : undefined;
+  return legacy ?? pick(value, ACCENTS, DEFAULT_PREFERENCES.accent);
+}
+
 /** Robustes Einlesen: unbekannte oder beschädigte Werte fallen auf Defaults zurück. */
 export function normalizePreferences(value: unknown): Preferences {
   if (value === null || typeof value !== 'object') return { ...DEFAULT_PREFERENCES };
   const record = value as Record<string, unknown>;
   return {
     theme: pick(record.theme, THEMES, DEFAULT_PREFERENCES.theme),
-    accent: pick(record.accent, ACCENTS, DEFAULT_PREFERENCES.accent),
+    accent: normalizeAccent(record.accent),
     density: pick(record.density, DENSITIES, DEFAULT_PREFERENCES.density),
     fontScale: pick(record.fontScale, FONT_SCALES, DEFAULT_PREFERENCES.fontScale),
     reduceMotion: asBoolean(record.reduceMotion, DEFAULT_PREFERENCES.reduceMotion),

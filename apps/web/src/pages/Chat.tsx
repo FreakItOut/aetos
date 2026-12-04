@@ -12,7 +12,6 @@ import {
   LogOutIcon,
   MenuIcon,
   MessageIcon,
-  NexusMark,
   PhoneIcon,
   PinIcon,
   PlusIcon,
@@ -21,6 +20,7 @@ import {
   UsersIcon,
 } from '../components/icons';
 import { Avatar } from '../components/Avatar';
+import { BrandLockup } from '../components/Brand';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { E2EEUnlockScreen } from '../chat/E2EEUnlock';
 import { ConversationList } from '../chat/ConversationList';
@@ -392,19 +392,15 @@ function ChatShell(): ReactNode {
 
       <aside
         aria-label={t('app.sidebarLabel')}
-        className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[86vw] shrink-0 flex-col border-r border-nx-border bg-nx-surface transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-72 lg:translate-x-0 lg:shadow-none ${
+        className={`nx-hex-pattern fixed inset-y-0 left-0 z-40 flex w-80 max-w-[86vw] shrink-0 flex-col border-r border-nx-border bg-nx-surface transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-72 lg:translate-x-0 lg:shadow-none ${
           sidebarOpen ? 'translate-x-0 shadow-[var(--nx-shadow-pop)]' : '-translate-x-full'
         }`}
       >
         <header className="flex items-center gap-2.5 border-b border-nx-border px-3.5 py-3">
-          <NexusMark size={32} />
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px] leading-tight font-semibold tracking-tight">Nexus</p>
-            <span className="flex items-center gap-1.5 text-[11px] text-nx-muted">
-              <PresenceDot status={chat.myPresence} />
-              <span className="truncate">{t('app.conversations')}</span>
-            </span>
-          </div>
+          <BrandLockup size={30} className="min-w-0 flex-1" />
+          <span className="flex items-center gap-1.5 text-[11px] text-nx-muted">
+            <PresenceDot status={chat.myPresence} />
+          </span>
           <Button
             data-testid="shortcuts-open"
             variant="subtle"
@@ -480,7 +476,7 @@ function ChatShell(): ReactNode {
               />
               {socketLabel}
             </Badge>
-            <span className="truncate text-[11px] text-nx-faint">Nexus</span>
+            <span className="truncate text-[11px] text-nx-faint">{t('brand.name')}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1">
@@ -815,17 +811,20 @@ function ChatShell(): ReactNode {
                 >
                   <MenuIcon size={18} />
                 </Button>
-                <span className="text-sm font-semibold text-nx-text">Nexus</span>
+                <span className="nx-wordmark text-[13px]">{t('brand.name')}</span>
               </div>
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+              <div className="nx-hex-pattern flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
                 {chat.conversationsLoading ? (
                   <Spinner />
                 ) : (
                   <>
-                    <div className="grid size-14 place-items-center rounded-2xl border border-nx-border bg-nx-surface-2 text-nx-accent">
-                      <MessageIcon size={26} />
-                    </div>
-                    <h2 className="text-lg font-semibold text-nx-text">
+                    <BrandLockup
+                      size={54}
+                      showTagline
+                      className="flex-col text-center"
+                      wordmarkClassName="text-[19px]"
+                    />
+                    <h2 className="mt-2 text-lg font-semibold text-nx-text">
                       {t('app.selectConversation.title')}
                     </h2>
                     <p className="max-w-sm text-sm leading-relaxed text-nx-muted">

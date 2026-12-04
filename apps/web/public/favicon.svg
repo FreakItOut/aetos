@@ -1,7 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0b0f14" />
-  <path
-    d="M18 46V18h6l16 18V18h6v28h-6L24 28v18h-6z"
-    fill="#818cf8"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="FreakItOut">
+  <title>FreakItOut</title>
+
+  <!-- Hex tile -->
+  <polygon points="32,3 58,18 58,46 32,61 6,46 6,18" fill="#08090c" />
+  <polygon
+    points="32,6 55,19 55,45 32,58 9,45 9,19"
+    fill="none"
+    stroke="#ffffff"
+    stroke-opacity="0.08"
+    stroke-width="1"
   />
+
+  <!-- Red mane: three bold, readable spikes -->
+  <path
+    d="M35 16 L53 12 L47 24 L59 25 L48 32 L57 40 L46 41 L51 51 L39 47 L41 58 L34 49 L31 56 L28 47 Z"
+    fill="#ef1b2c"
+  />
+
+  <!-- Dark head -->
+  <path
+    d="M22 34 C22 26 27 21 35 21 C44 21 48 26 49 33 C50 39 47 46 41 49 C35 52 28 50 25 45 C23 42 22 38 22 34 Z"
+    fill="#1a1c24"
+    stroke="#555b68"
+    stroke-width="1.5"
+  />
+
+  <!-- White beak -->
+  <path d="M26 27 L8 33 L22 36 L26 35 Z" fill="#f4f5f7" />
+  <path d="M26 37 L17 39 L25 45 L29 42 Z" fill="#d9dbe2" />
+
+  <!-- White eye with red brow -->
+  <path d="M30 24 L41 26 L39 21 L31 21 Z" fill="#ef1b2c" />
+  <circle cx="36" cy="31" r="4.6" fill="#f4f5f7" />
+  <circle cx="35" cy="31" r="2" fill="#08090c" />
 </svg>

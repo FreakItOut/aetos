@@ -8,6 +8,7 @@ import { ResetE2EEAction } from '../e2ee/ResetE2EEAction';
 import { apiClient } from '../lib/client';
 import { Alert, Badge, Button, Card, Input } from '../components/ui';
 import { AppearanceSettings } from '../components/AppearanceSettings';
+import { BrandLockup } from '../components/Brand';
 import { ServerSettings } from '../components/ServerSettings';
 import { NotificationSettings } from '../components/NotificationSettings';
 import {
@@ -26,7 +27,6 @@ import {
   InfoIcon,
   LockIcon,
   MessageIcon,
-  NexusMark,
   PaletteIcon,
   PhoneIcon,
   SettingsIcon,
@@ -704,21 +704,21 @@ function AccountCard({ profile }: { profile: MyProfile | null }): ReactNode {
 function AboutCard(): ReactNode {
   const t = useT();
   return (
-    <Card title={t('settings.about.title')} description={t('settings.about.description')}>
+    <Card
+      title={t('settings.about.title', { brand: t('brand.name') })}
+      description={t('settings.about.description')}
+    >
       <div className="space-y-4">
-        <div className="flex items-center gap-3">
-          <NexusMark size={44} />
-          <div>
-            <p className="text-sm font-semibold text-nx-text">Nexus</p>
-            <p className="text-xs text-nx-muted">
-              {t('settings.about.version')} {APP_VERSION}
-            </p>
-          </div>
+        <div>
+          <BrandLockup size={44} showTagline />
+          <p className="mt-2 text-xs text-nx-muted">
+            {t('settings.about.version')} {APP_VERSION}
+          </p>
         </div>
         <InfoBlock
           icon={<ShieldCheckIcon size={17} />}
           title={t('settings.about.e2ee.title')}
-          body={t('settings.about.e2ee.body')}
+          body={t('settings.about.e2ee.body', { brand: t('brand.name') })}
         />
         <InfoBlock
           icon={<InfoIcon size={17} />}

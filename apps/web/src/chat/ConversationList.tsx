@@ -168,7 +168,7 @@ export function ConversationList({
       <div className="space-y-2">
         {searchRow}
         {filterRow}
-        <div className="mx-1 rounded-xl border border-dashed border-nx-border px-3 py-8 text-center">
+        <div className="nx-hex-pattern mx-1 rounded-xl border border-dashed border-nx-border px-3 py-8 text-center">
           <div className="mx-auto mb-2 grid size-9 place-items-center rounded-lg border border-nx-border bg-nx-surface-2 text-nx-faint">
             <MessageIcon size={17} />
           </div>

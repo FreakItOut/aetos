@@ -111,7 +111,7 @@ export function PushSettingsCard(): ReactNode {
         ) : null}
 
         {status === 'insecure' ? (
-          <Alert tone="info">{t('push.insecure')}</Alert>
+          <Alert tone="info">{t('push.insecure', { brand: t('brand.name') })}</Alert>
         ) : null}
 
         {status === 'denied' ? (

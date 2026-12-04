@@ -29,7 +29,7 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
     setNotice(null);
     try {
       const text = await readLogs('api', 1000);
-      downloadText('nexus-server-logs.txt', text);
+      downloadText('freakitout-server-logs.txt', text);
       setNotice('Logs exportiert.');
     } catch (cause) {
       setError(
@@ -47,7 +47,10 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
       {notice !== null ? <Alert tone="success">{notice}</Alert> : null}
       {error !== null ? <Alert>{error}</Alert> : null}
 
-      <Card title="Nexus Server Control Center" description="Lokale Verwaltungs-App für deinen Nexus-Server.">
+      <Card
+        title="FreakItOut Control Center"
+        description="Lokale Verwaltungs-App für deinen FreakItOut-Server."
+      >
         <dl className="summary">
           <div>
             <dt>Version</dt>

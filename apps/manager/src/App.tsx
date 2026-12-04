@@ -146,9 +146,11 @@ export function App(): ReactNode {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">N</span>
+          <span className="brand-mark">
+            <img className="brand-logo" src="/logo.svg" alt="" width={38} height={38} />
+          </span>
           <div className="brand-text">
-            <div className="brand-title">Nexus Server</div>
+            <div className="brand-title">FreakItOut</div>
             <div className="brand-sub">Control Center</div>
           </div>
         </div>

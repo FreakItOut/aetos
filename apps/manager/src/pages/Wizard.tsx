@@ -237,7 +237,7 @@ export function Wizard({ probe, onDone }: WizardProps): ReactNode {
 
   return (
     <div className="content">
-      <p className="eyebrow">Nexus Server Control Center</p>
+      <p className="eyebrow">FreakItOut Control Center</p>
 
       {step === 0 ? (
         <>

@@ -16,7 +16,15 @@ export const SYSTEM_THEME_QUERY = '(prefers-color-scheme: light)';
 
 export type ThemeVariant = 'graphite' | 'midnight' | 'warm' | 'light' | 'system';
 export type ResolvedColorScheme = 'light' | 'dark';
-export type AccentColor = 'indigo' | 'violet' | 'emerald' | 'amber' | 'rose' | 'sky';
+export type AccentColor =
+  | 'red'
+  | 'indigo'
+  | 'violet'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'sky'
+  | 'steel';
 export type Density = 'comfortable' | 'compact';
 export type FontScale = 'small' | 'standard' | 'large';
 /** system = OS-Einstellung, reduce = Animationen aus, full = Animationen an. */
@@ -34,7 +42,7 @@ export interface AppearanceSettings {
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   theme: 'graphite',
-  accent: 'indigo',
+  accent: 'red',
   density: 'comfortable',
   fontScale: 'standard',
   motion: 'system',
@@ -42,20 +50,29 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
 };
 
 const THEMES: readonly ThemeVariant[] = ['graphite', 'midnight', 'warm', 'light', 'system'];
-const ACCENTS: readonly AccentColor[] = ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'];
+const ACCENTS: readonly AccentColor[] = [
+  'red',
+  'indigo',
+  'violet',
+  'emerald',
+  'amber',
+  'rose',
+  'sky',
+  'steel',
+];
 const DENSITIES: readonly Density[] = ['comfortable', 'compact'];
 const FONT_SCALES: readonly FontScale[] = ['small', 'standard', 'large'];
 const MOTIONS: readonly MotionPreference[] = ['system', 'reduce', 'full'];
 const CONTRASTS: readonly ContrastPreference[] = ['normal', 'high'];
 
 const THEME_COLORS: Record<Exclude<ThemeVariant, 'system'>, string> = {
-  graphite: '#0e1014',
-  midnight: '#04050a',
-  warm: '#14110e',
-  light: '#f4f5f9',
+  graphite: '#08090c',
+  midnight: '#05060a',
+  warm: '#15110d',
+  light: '#f4f5f7',
 };
 
-const LIGHT_BACKGROUND = '#f4f5f9';
+const LIGHT_BACKGROUND = '#f4f5f7';
 const DARK_BACKGROUND = THEME_COLORS.graphite;
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {

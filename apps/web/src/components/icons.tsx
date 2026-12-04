@@ -1,4 +1,4 @@
-import type { ReactNode, SVGProps } from 'react';
+import { useId, type ReactNode, type SVGProps } from 'react';
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   size?: number;
@@ -23,10 +23,15 @@ function Svg({ size = 18, children, ...rest }: IconProps & { children: ReactNode
   );
 }
 
-export function NexusMark({ size = 32, ...rest }: IconProps): ReactNode {
+/**
+ * FreakItOut-Marke: Adlerkopf im Profil nach links auf schwarzem Hex-Tile.
+ * Bewusst wenige, große Formen, damit die Silhouette ab 16 px lesbar bleibt.
+ */
+export function BrandMark({ size = 32, ...rest }: IconProps): ReactNode {
+  const gradientId = useId();
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 64 64"
       width={size}
       height={size}
       fill="none"
@@ -34,22 +39,36 @@ export function NexusMark({ size = 32, ...rest }: IconProps): ReactNode {
       focusable={false}
       {...rest}
     >
-      <rect x="1" y="1" width="30" height="30" rx="9" fill="var(--nx-accent-soft)" />
-      <rect
-        x="1.5"
-        y="1.5"
-        width="29"
-        height="29"
-        rx="8.5"
-        stroke="var(--nx-accent-border)"
+      <defs>
+        <linearGradient id={gradientId} x1="0.1" y1="0.1" x2="0.95" y2="0.95">
+          <stop offset="0" stopColor="#ff3344" />
+          <stop offset="0.55" stopColor="#ef1b2c" />
+          <stop offset="1" stopColor="#a70c18" />
+        </linearGradient>
+      </defs>
+      <polygon points="32,3 58,18 58,46 32,61 6,46 6,18" fill="#08090c" />
+      <polygon
+        points="32,6 55,19 55,45 32,58 9,45 9,19"
+        stroke="#ffffff"
+        strokeOpacity="0.08"
+        strokeWidth="1"
       />
       <path
-        d="M10 22V10l12 12V10"
-        stroke="var(--nx-accent)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+        d="M35 16 L53 12 L47 24 L59 25 L48 32 L57 40 L46 41 L51 51 L39 47 L41 58 L34 49 L31 56 L28 47 Z"
+        fill={`url(#${gradientId})`}
+      />
+      <path
+        d="M22 34 C22 26 27 21 35 21 C44 21 48 26 49 33 C50 39 47 46 41 49 C35 52 28 50 25 45 C23 42 22 38 22 34 Z"
+        fill="#1a1c24"
+        stroke="#555b68"
+        strokeWidth="1.5"
         strokeLinejoin="round"
       />
+      <path d="M26 27 L8 33 L22 36 L26 35 Z" fill="#f4f5f7" />
+      <path d="M26 37 L17 39 L25 45 L29 42 Z" fill="#d9dbe2" />
+      <path d="M30 24 L41 26 L39 21 L31 21 Z" fill="#ef1b2c" />
+      <circle cx="36" cy="31" r="4.6" fill="#f4f5f7" />
+      <circle cx="35" cy="31" r="2" fill="#08090c" />
     </svg>
   );
 }

@@ -377,7 +377,10 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
         )}
       </Card>
 
-      <Card title="Über diese App" description="Versionen, Speicherort und Dokumentation.">
+      <Card
+        title="Über FreakItOut Control Center"
+        description="Versionen, Speicherort und Dokumentation."
+      >
         <dl className="summary">
           <div>
             <dt>App</dt>

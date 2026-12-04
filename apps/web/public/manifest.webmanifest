@@ -1,13 +1,13 @@
 {
-  "name": "Nexus",
-  "short_name": "Nexus",
-  "description": "Ende-zu-Ende-verschlüsselter Chat und Sprachchat",
+  "name": "FreakItOut",
+  "short_name": "FreakItOut",
+  "description": "Sichere Chats, Dateien und Anrufe",
   "lang": "de",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#18181b",
+  "background_color": "#08090c",
+  "theme_color": "#c8101f",
   "icons": [
     {
       "src": "/icon-192.png",

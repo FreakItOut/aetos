@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from './ui';
-import { CloseIcon, NexusMark } from './icons';
+import { BrandMark, CloseIcon } from './icons';
 import { useInstallPrompt } from '../lib/pwa';
 import { useT } from '../i18n/I18nProvider';
 
@@ -18,9 +18,11 @@ export function InstallBanner(): ReactNode {
       data-testid="install-banner"
       className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-2xl border border-nx-border bg-nx-surface/95 px-3 py-2.5 text-nx-text shadow-[var(--nx-shadow-pop)] backdrop-blur"
     >
-      <NexusMark size={34} />
+      <BrandMark size={34} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{t('install.title')}</p>
+        <p className="text-sm font-medium">
+          {t('install.title', { brand: t('brand.name') })}
+        </p>
         <p className="text-[11px] leading-snug text-nx-muted">{t('install.body')}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="FreakItOut">
+  <defs>
+    <radialGradient id="fio-bg" cx="38%" cy="26%" r="82%">
+      <stop offset="0" stop-color="#1c1e25" />
+      <stop offset="0.55" stop-color="#101116" />
+      <stop offset="1" stop-color="#050608" />
+    </radialGradient>
+    <linearGradient id="fio-eagle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff3344" />
+      <stop offset="0.55" stop-color="#ef1b2c" />
+      <stop offset="1" stop-color="#c8101f" />
+    </linearGradient>
+  </defs>
+
+  <path d="M512 32 928 272V752L512 992 96 752V272Z" fill="url(#fio-bg)" />
+  <path
+    d="M512 62 900 286V738L512 962 124 738V286Z"
+    fill="none"
+    stroke="#ef1b2c"
+    stroke-opacity="0.45"
+    stroke-width="6"
+  />
+
+  <g fill="url(#fio-eagle)">
+    <path d="M470 330C380 250 280 206 140 196l48 80-68 16 80 64-48 36 116 32-32 52 148 12c30-50 64-106 86-158Z" />
+    <path d="M554 330c90-80 190-124 330-134l-48 80 68 16-80 64 48 36-116 32 32 52-148 12c-30-50-64-106-86-158Z" />
+    <path d="M512 300c-28 0-48 20-48 46v174c0 46 22 86 48 116 26-30 48-70 48-116V346c0-26-20-46-48-46Z" />
+    <path d="M470 592 512 768l42-176-22 36-20-28-20 28Z" />
+    <path d="M512 202l42 22-42 12-42-12Z" />
+  </g>
+
+  <circle cx="512" cy="266" r="50" fill="url(#fio-eagle)" />
+  <path d="M494 300 512 362 530 300 512 326Z" fill="#ff3344" />
+  <circle cx="495" cy="256" r="7" fill="#08090c" />
+  <circle cx="529" cy="256" r="7" fill="#08090c" />
+</svg>

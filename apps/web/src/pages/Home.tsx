@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useDirectory, type SettablePresence } from '../hooks/useDirectory';
 import { Alert, Badge, Button, PresenceDot, Spinner } from '../components/ui';
-import { NexusMark, UsersIcon } from '../components/icons';
+import { UsersIcon } from '../components/icons';
+import { BrandLockup } from '../components/Brand';
 import { Avatar } from '../components/Avatar';
 import { useT } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/messages.de';
@@ -38,15 +39,11 @@ export function HomePage(): ReactNode {
   return (
     <div className="mx-auto flex min-h-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-10">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <NexusMark size={40} />
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight text-nx-text">Nexus</h1>
-            <p className="text-sm text-nx-muted">
-              {t('home.signedInAs')}{' '}
-              <span className="text-nx-text">@{profile?.user.handle}</span>
-            </p>
-          </div>
+        <div>
+          <BrandLockup size={40} showTagline />
+          <p className="mt-2 text-sm text-nx-muted">
+            {t('home.signedInAs')} <span className="text-nx-text">@{profile?.user.handle}</span>
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={socketStatus === 'open' ? 'success' : 'neutral'}>
@@ -110,7 +107,7 @@ export function HomePage(): ReactNode {
         </header>
 
         {users.length === 0 && !loading ? (
-          <div className="py-10 text-center">
+          <div className="nx-hex-pattern rounded-xl py-10 text-center">
             <div className="mx-auto mb-2 grid size-10 place-items-center rounded-xl border border-nx-border bg-nx-surface-2 text-nx-faint">
               <UsersIcon size={18} />
             </div>
@@ -147,7 +144,7 @@ export function HomePage(): ReactNode {
       </section>
 
       <footer className="pb-2 text-center text-xs text-nx-faint">
-        {t('home.footer')}
+        {t('home.footer', { brand: t('brand.name'), tagline: t('brand.tagline') })}
       </footer>
     </div>
   );

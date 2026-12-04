@@ -3,7 +3,7 @@
   lang="de"
   class="dark"
   data-theme="graphite"
-  data-accent="indigo"
+  data-accent="red"
   data-density="comfortable"
   data-fontscale="standard"
   data-motion="system"
@@ -13,14 +13,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0e1014" />
-    <title>Nexus</title>
+    <meta name="theme-color" content="#08090c" />
+    <meta
+      name="description"
+      content="FreakItOut — Sichere Chats, Dateien und Anrufe"
+    />
+    <title>FreakItOut</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Nexus" />
+    <meta name="apple-mobile-web-app-title" content="FreakItOut" />
+    <meta name="application-name" content="FreakItOut" />
     <script>
       // Darstellung vor dem ersten Paint setzen (kein Theme-Flackern).
       (function () {
@@ -44,8 +49,8 @@
           root.dataset.themeResolved = resolved;
           root.dataset.accent = pick(
             saved.accent,
-            ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'],
-            'indigo',
+            ['red', 'steel', 'indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'],
+            'red',
           );
           root.dataset.density = pick(saved.density, ['comfortable', 'compact'], 'comfortable');
           root.dataset.fontscale = pick(saved.fontScale, ['small', 'standard', 'large'], 'standard');
@@ -55,10 +60,10 @@
           root.classList.toggle('dark', resolved === 'dark');
           root.classList.toggle('light', resolved === 'light');
           var colors = {
-            graphite: '#0e1014',
-            midnight: '#04050a',
-            warm: '#14110e',
-            light: '#f4f5f9',
+            graphite: '#08090c',
+            midnight: '#05060a',
+            warm: '#15110d',
+            light: '#f4f5f7',
           };
           var meta = document.querySelector('meta[name="theme-color"]');
           var color =

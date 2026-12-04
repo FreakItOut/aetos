@@ -15,10 +15,11 @@ const THEME_OPTIONS: Array<{ value: ThemeVariant; label: string }> = [
   { value: 'graphite', label: 'Graphit (Standard)' },
   { value: 'midnight', label: 'Mitternacht' },
   { value: 'warm', label: 'Warm' },
+  { value: 'light', label: 'Hell' },
 ];
 
 const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string }> = [
-  { value: 'indigo', label: 'Indigo (Standard)' },
+  { value: 'signal', label: 'Signalrot (Standard)' },
   { value: 'teal', label: 'Petrol' },
   { value: 'amber', label: 'Amber' },
   { value: 'rose', label: 'Rosé' },

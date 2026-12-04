@@ -41,6 +41,14 @@ describe('Darstellungs-Einstellungen', () => {
     ).toEqual(DEFAULT_PREFERENCES);
   });
 
+  it('migriert den alten Indigo-Akzent auf Signalrot und akzeptiert das helle Theme', () => {
+    const migrated = normalizePreferences({ accent: 'indigo', theme: 'light' });
+
+    expect(migrated.accent).toBe('signal');
+    expect(migrated.theme).toBe('light');
+    expect(DEFAULT_PREFERENCES.accent).toBe('signal');
+  });
+
   it('speichert und lädt Einstellungen verlustfrei', () => {
     const preferences: Preferences = {
       ...DEFAULT_PREFERENCES,

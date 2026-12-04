@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Alert, Button, Card, Input } from '../components/ui';
-import { NexusMark } from '../components/icons';
+import { BrandLockup } from '../components/Brand';
 import { MIN_REGISTRATION_PASSWORD_LENGTH, validateRegistrationPassword } from '../lib/registration';
 import { useT } from '../i18n/I18nProvider';
 
@@ -43,15 +43,20 @@ export function RegisterPage(): ReactNode {
   }
 
   return (
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden bg-nx-bg px-4 py-10 sm:py-14">
+    <div className="nx-hex-pattern relative flex min-h-full items-center justify-center overflow-hidden bg-nx-bg px-4 py-10 sm:py-14">
       <div
         aria-hidden
         className="pointer-events-none absolute -top-40 left-1/2 size-96 -translate-x-1/2 rounded-full bg-[var(--nx-accent-soft)] blur-3xl"
       />
       <div className="relative w-full max-w-sm space-y-5">
         <div className="text-center">
-          <div className="mx-auto mb-3 flex justify-center">
-            <NexusMark size={48} />
+          <div className="mb-4 flex justify-center">
+            <BrandLockup
+              size={54}
+              showTagline
+              className="text-left"
+              wordmarkClassName="text-[20px] tracking-[0.16em]"
+            />
           </div>
           <h1 className="text-[24px] font-semibold tracking-tight text-nx-text">
             {t('register.title')}

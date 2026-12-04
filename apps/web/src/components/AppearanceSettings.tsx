@@ -24,18 +24,20 @@ interface Choice<T extends string> {
 }
 
 const THEME_CHOICES = [
-  { value: 'graphite', labelKey: 'appearance.theme.graphite', swatch: '#151920' },
+  { value: 'graphite', labelKey: 'appearance.theme.graphite', swatch: '#101116' },
   { value: 'light', labelKey: 'appearance.theme.light', swatch: '#ffffff' },
-  { value: 'midnight', labelKey: 'appearance.theme.midnight', swatch: '#090b12' },
-  { value: 'warm', labelKey: 'appearance.theme.warm', swatch: '#1c1814' },
+  { value: 'midnight', labelKey: 'appearance.theme.midnight', swatch: '#0b0c11' },
+  { value: 'warm', labelKey: 'appearance.theme.warm', swatch: '#1c1813' },
   {
     value: 'system',
     labelKey: 'appearance.theme.system',
-    swatch: 'linear-gradient(90deg, #f4f5f9 0 50%, #151920 50% 100%)',
+    swatch: 'linear-gradient(90deg, #f4f5f7 0 50%, #101116 50% 100%)',
   },
 ] as const satisfies readonly Choice<ThemeVariant>[];
 
 const ACCENT_CHOICES = [
+  { value: 'red', labelKey: 'appearance.accent.red', swatch: '#ef1b2c' },
+  { value: 'steel', labelKey: 'appearance.accent.steel', swatch: '#64748b' },
   { value: 'indigo', labelKey: 'appearance.accent.indigo', swatch: '#6366f1' },
   { value: 'violet', labelKey: 'appearance.accent.violet', swatch: '#8b5cf6' },
   { value: 'emerald', labelKey: 'appearance.accent.emerald', swatch: '#10b981' },

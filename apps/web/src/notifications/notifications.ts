@@ -238,7 +238,9 @@ export function showIncomingCallNotification(
 export function showTestNotification(language: Language = 'de'): Notification | null {
   if (!isNotificationSupported() || Notification.permission !== 'granted') return null;
   return showNotification(
-    translate(language, 'notifications.test.title'),
+    translate(language, 'notifications.test.title', {
+      brand: translate(language, 'brand.name'),
+    }),
     translate(language, 'notifications.test.body'),
     'nexus-test',
     {},

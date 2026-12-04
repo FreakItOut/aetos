@@ -128,7 +128,7 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
   return (
     <Card
       title={t('server.title')}
-      description={t('server.description')}
+      description={t('server.description', { brand: t('brand.name') })}
       actions={<Badge>{t(SOURCE_LABEL_KEYS[source])}</Badge>}
     >
       <div className="space-y-3">
@@ -147,7 +147,7 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
             setValue(event.target.value);
             setFeedback(null);
           }}
-          placeholder="https://nexus.example.com"
+          placeholder="https://freakitout.example.com"
           hint={t('server.urlHint')}
           autoComplete="url"
           spellCheck={false}

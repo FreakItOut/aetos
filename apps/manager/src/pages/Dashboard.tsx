@@ -248,7 +248,7 @@ export function Dashboard({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `nexus-${logService}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+      anchor.download = `freakitout-${logService}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();

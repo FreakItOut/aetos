@@ -33,6 +33,9 @@ export const de = {
   'common.english': 'English',
   'common.german': 'Deutsch',
 
+  'brand.name': 'FreakItOut',
+  'brand.tagline': 'Sichere Chats, Dateien und Anrufe',
+
   'presence.online': 'Online',
   'presence.idle': 'Abwesend',
   'presence.dnd': 'Nicht stören',
@@ -45,7 +48,7 @@ export const de = {
   'connection.closed': 'Getrennt',
 
   'login.title': 'Willkommen zurück',
-  'login.subtitle': 'Melde dich bei Nexus an.',
+  'login.subtitle': 'Melde dich bei {brand} an.',
   'login.handle': 'Handle',
   'login.password': 'Passwort',
   'login.submit': 'Anmelden',
@@ -95,7 +98,7 @@ export const de = {
   'app.selectConversation.title': 'Wähle eine Konversation',
   'app.selectConversation.body':
     'Oder lege mit „+" eine neue DM oder Gruppe an. Alle Nachrichten sind Ende-zu-Ende-verschlüsselt.',
-  'app.nexus': 'Nexus',
+  'app.nexus': 'FreakItOut',
 
   'home.signedInAs': 'Angemeldet als',
   'home.yourStatus': 'Dein Status',
@@ -103,7 +106,7 @@ export const de = {
   'home.refresh': 'Aktualisieren',
   'home.empty.title': 'Noch keine weiteren Nutzer',
   'home.empty.body': 'Sobald sich jemand registriert, erscheint die Person hier live.',
-  'home.footer': 'Nexus · Ende-zu-Ende-verschlüsselte Kommunikation',
+  'home.footer': '{brand} · {tagline}',
 
   'settings.title': 'Einstellungen',
   'settings.subtitle': 'Konto, Darstellung und Sicherheit anpassen',
@@ -220,12 +223,12 @@ export const de = {
   'settings.data.local.title': 'Weitere lokale Daten',
   'settings.data.local.body':
     'Sitzungen, Geräte und Schlüssel verwaltest du in der Sicherheits-Sektion. Ein vollständiges Zurücksetzen der Verschlüsselung bleibt dort in der Gefahrenzone.',
-  'settings.about.title': 'Über Nexus',
+  'settings.about.title': 'Über {brand}',
   'settings.about.description': 'Version und technische Grundlage.',
   'settings.about.version': 'Version',
   'settings.about.e2ee.title': 'Sicherheit',
   'settings.about.e2ee.body':
-    'Nexus ist Ende-zu-Ende-verschlüsselt (E2EE) und für Self-Hosting ausgelegt.',
+    '{brand} ist Ende-zu-Ende-verschlüsselt (E2EE) und für Self-Hosting ausgelegt.',
   'settings.about.tech.title': 'Technik',
   'settings.about.tech.body':
     'React-Web-Client, Tauri-Desktop und ein eigener Fastify-Server. Kein externes Tracking, keine Analyse-SDKs.',
@@ -310,6 +313,8 @@ export const de = {
   'appearance.theme.system': 'System',
   'appearance.accent.title': 'Akzentfarbe',
   'appearance.accent.description': 'Wird nur für Aktionen und aktive Zustände verwendet.',
+  'appearance.accent.red': 'Signalrot',
+  'appearance.accent.steel': 'Stahl',
   'appearance.accent.indigo': 'Indigo',
   'appearance.accent.violet': 'Violett',
   'appearance.accent.emerald': 'Smaragd',
@@ -653,7 +658,7 @@ export const de = {
 
   'server.open': 'Server',
   'server.title': 'Server',
-  'server.description': 'Verbinde diesen Client mit einem selbst gehosteten Nexus-Server.',
+  'server.description': 'Verbinde diesen Client mit einem selbst gehosteten {brand}-Server.',
   'server.source.stored': 'Eigener Server',
   'server.source.build': 'Build-Default',
   'server.source.sameOrigin': 'Gleiche Origin',
@@ -668,7 +673,7 @@ export const de = {
   'server.note':
     'Beim Wechsel wird die lokale Sitzung beendet. E2EE-Schlüssel und der lokale Schlüsselspeicher bleiben auf diesem Gerät erhalten.',
   'server.error.invalid':
-    'Bitte eine gültige http(s)-URL angeben — z. B. https://nexus.example.com. http ist nur für localhost erlaubt.',
+    'Bitte eine gültige http(s)-URL angeben - z. B. https://freakitout.example.com. http ist nur für localhost erlaubt.',
   'server.checking': 'Verbindung wird geprüft …',
   'server.success': 'Verbindung erfolgreich (HTTP {status}).',
   'server.httpError': 'Server antwortet mit HTTP {status}.',
@@ -715,7 +720,7 @@ export const de = {
   'notifications.test.hint': 'Zeigt eine Test-Benachrichtigung auf diesem Gerät.',
   'notifications.test.sent': 'Test-Benachrichtigung ausgelöst.',
   'notifications.test.blocked': 'Benachrichtigungen sind für diese Seite nicht erlaubt.',
-  'notifications.test.title': 'Nexus Test',
+  'notifications.test.title': '{brand} Test',
   'notifications.test.body': 'Benachrichtigungen funktionieren auf diesem Gerät.',
   'notifications.message.title': 'Neue Nachricht in {title}',
   'notifications.call.title': 'Eingehender Anruf von {title}',
@@ -733,7 +738,7 @@ export const de = {
   'push.unsupported':
     'Dieser Browser unterstützt keine Web-Push-Benachrichtigungen. Auf dem Handy hilft „Zum Home-Bildschirm hinzufügen" in einem aktuellen Browser; in der Desktop-App wird Push nicht benötigt.',
   'push.insecure':
-    'Benachrichtigungen benötigen eine gesicherte Verbindung (HTTPS). Lade Nexus über die HTTPS-Adresse deines Servers.',
+    'Benachrichtigungen benötigen eine gesicherte Verbindung (HTTPS). Lade {brand} über die HTTPS-Adresse deines Servers.',
   'push.denied':
     'Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Website-Einstellungen des Browsers und lade die Seite neu — danach erneut aktivieren.',
   'push.error.enable':
@@ -748,7 +753,7 @@ export const de = {
   'push.retry': 'Erneut versuchen',
   'push.recheck': 'Status neu prüfen',
 
-  'install.title': 'Nexus installieren',
+  'install.title': '{brand} installieren',
   'install.body':
     'Als App öffnen — ohne Adressleiste, mit Benachrichtigungen.',
   'install.action': 'Installieren',

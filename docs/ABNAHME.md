@@ -594,3 +594,17 @@ Fern-Anrufe ueber PC/Laptop.
   Tasks via run-hidden.vbs, E2E-Smoke-CI, Renovate/Gitleaks.
 - **Verifikation:** Web 444 Tests, Manager 161, API 153 + 77 Integration,
   Protocol 57; Clients/Manager installiert, `readyz` 200.
+### 10.19 Rebranding FreakItOut (04.12.2026)
+
+- **Marke:** Client heisst sichtbar "FreakItOut", Manager "FreakItOut Control
+  Center"; neues Adler-Logo (SVG/PNG/Icons), Rot/Schwarz/Weiss, dezentes
+  Hexagon-Muster, Rot als Default-Akzent in allen Themes inkl. Hell/System.
+- **Unveraendert:** interne Identifier (`dev.nexus.chat`,
+  `com.nexus.servercontrol`), Protokoll-/Deep-Link-Namen und
+  `C:\ProgramData\Nexus`; E2EE- und Serverdaten bleiben erhalten.
+- **Neue Installationsorte:** `%LOCALAPPDATA%\FreakItOut` (Client) und
+  `%LOCALAPPDATA%\FreakItOut Control Center` (Manager); Autostart/Watchdog/
+  Zertifikats-Skripte auf den neuen Pfad umgestellt, alte Installationen und
+  Shortcuts entfernt.
+- **Versionen:** Client 0.8.0, Manager 0.9.0; Web 67 Dateien / 455 Tests,
+  Manager 163 Tests; `readyz` 200, Client `/me` 200.

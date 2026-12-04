@@ -31,6 +31,9 @@ export const en = {
   'common.english': 'English',
   'common.german': 'Deutsch',
 
+  'brand.name': 'FreakItOut',
+  'brand.tagline': 'Secure chats, files and calls',
+
   'presence.online': 'Online',
   'presence.idle': 'Away',
   'presence.dnd': 'Do not disturb',
@@ -43,7 +46,7 @@ export const en = {
   'connection.closed': 'Disconnected',
 
   'login.title': 'Welcome back',
-  'login.subtitle': 'Sign in to Nexus.',
+  'login.subtitle': 'Sign in to {brand}.',
   'login.handle': 'Handle',
   'login.password': 'Password',
   'login.submit': 'Sign in',
@@ -93,7 +96,7 @@ export const en = {
   'app.selectConversation.title': 'Select a conversation',
   'app.selectConversation.body':
     'Or use "+" to start a new DM or group. All messages are end-to-end encrypted.',
-  'app.nexus': 'Nexus',
+  'app.nexus': 'FreakItOut',
 
   'home.signedInAs': 'Signed in as',
   'home.yourStatus': 'Your status',
@@ -101,7 +104,7 @@ export const en = {
   'home.refresh': 'Refresh',
   'home.empty.title': 'No other users yet',
   'home.empty.body': 'As soon as someone registers, they appear here live.',
-  'home.footer': 'Nexus · End-to-end encrypted communication',
+  'home.footer': '{brand} · {tagline}',
 
   'settings.title': 'Settings',
   'settings.subtitle': 'Adjust account, appearance and security',
@@ -215,11 +218,12 @@ export const en = {
   'settings.data.local.title': 'Other local data',
   'settings.data.local.body':
     'Manage sessions, devices and keys in the Security section. A full encryption reset remains there in the danger zone.',
-  'settings.about.title': 'About Nexus',
+  'settings.about.title': 'About {brand}',
   'settings.about.description': 'Version and technical foundation.',
   'settings.about.version': 'Version',
   'settings.about.e2ee.title': 'Security',
-  'settings.about.e2ee.body': 'Nexus is end-to-end encrypted (E2EE) and built for self-hosting.',
+  'settings.about.e2ee.body':
+    '{brand} is end-to-end encrypted (E2EE) and built for self-hosting.',
   'settings.about.tech.title': 'Technology',
   'settings.about.tech.body':
     'React web client, Tauri desktop and a self-hosted Fastify server. No external tracking, no analytics SDKs.',
@@ -303,6 +307,8 @@ export const en = {
   'appearance.theme.system': 'System',
   'appearance.accent.title': 'Accent colour',
   'appearance.accent.description': 'Used only for actions and active states.',
+  'appearance.accent.red': 'Signal red',
+  'appearance.accent.steel': 'Steel',
   'appearance.accent.indigo': 'Indigo',
   'appearance.accent.violet': 'Violet',
   'appearance.accent.emerald': 'Emerald',
@@ -642,7 +648,7 @@ export const en = {
 
   'server.open': 'Server',
   'server.title': 'Server',
-  'server.description': 'Connect this client to a self-hosted Nexus server.',
+  'server.description': 'Connect this client to a self-hosted {brand} server.',
   'server.source.stored': 'Custom server',
   'server.source.build': 'Build default',
   'server.source.sameOrigin': 'Same origin',
@@ -657,7 +663,7 @@ export const en = {
   'server.note':
     'Switching ends the local session. E2EE keys and the local key store stay on this device.',
   'server.error.invalid':
-    'Enter a valid http(s) URL — e.g. https://nexus.example.com. http is only allowed for localhost.',
+    'Enter a valid http(s) URL - e.g. https://freakitout.example.com. http is only allowed for localhost.',
   'server.checking': 'Checking connection…',
   'server.success': 'Connection successful (HTTP {status}).',
   'server.httpError': 'Server responded with HTTP {status}.',
@@ -704,7 +710,7 @@ export const en = {
   'notifications.test.hint': 'Shows a test notification on this device.',
   'notifications.test.sent': 'Test notification triggered.',
   'notifications.test.blocked': 'Notifications are not allowed for this page.',
-  'notifications.test.title': 'Nexus test',
+  'notifications.test.title': '{brand} test',
   'notifications.test.body': 'Notifications work on this device.',
   'notifications.message.title': 'New message in {title}',
   'notifications.call.title': 'Incoming call from {title}',
@@ -722,7 +728,7 @@ export const en = {
   'push.unsupported':
     'This browser does not support web push notifications. On phones, “Add to Home Screen” in a current browser helps; the desktop app does not need push.',
   'push.insecure':
-    'Notifications require a secure connection (HTTPS). Open Nexus via your server’s HTTPS address.',
+    'Notifications require a secure connection (HTTPS). Open {brand} via your server’s HTTPS address.',
   'push.denied':
     'Notifications are blocked for this site. Allow them in the browser site settings and reload the page — then enable them again.',
   'push.error.enable': 'Could not enable push notifications.',
@@ -734,7 +740,7 @@ export const en = {
   'push.retry': 'Try again',
   'push.recheck': 'Check status again',
 
-  'install.title': 'Install Nexus',
+  'install.title': 'Install {brand}',
   'install.body': 'Open as an app — without the address bar, with notifications.',
   'install.action': 'Install',
   'install.dismiss': 'Dismiss install notice',

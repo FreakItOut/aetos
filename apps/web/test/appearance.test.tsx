@@ -219,7 +219,7 @@ describe('Darstellung: Einstellungen-UI', () => {
     fireEvent.click(screen.getByTestId('appearance-reset'));
 
     expect(document.documentElement.dataset.theme).toBe('graphite');
-    expect(document.documentElement.dataset.accent).toBe('indigo');
+    expect(document.documentElement.dataset.accent).toBe('red');
     expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(
       JSON.stringify(DEFAULT_APPEARANCE),
     );
