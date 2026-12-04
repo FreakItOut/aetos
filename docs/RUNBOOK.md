@@ -119,6 +119,10 @@ Für Push-Alarme `alert.json` ausfüllen:
 
 ## 7. Watchdog
 
+Alle Nexus-Tasks laufen über `run-hidden.vbs` (`wscript.exe //B`), damit kein
+Konsolenfenster aufblitzt. Nach einem Manager-Update/Neuinstall der Tasks
+`hide-tasks.ps1` elevated ausführen.
+
 - Task alle 5 Minuten, Log `watchdog.log`, Neustart-Drossel 10 Minuten.
 - Prüft Tailscale-Status, `readyz`, Autostart-Lauf; startet den Stack bei Bedarf neu.
 - Schreibt/entfernt das Desktop-Flag und löst Alarme aus.

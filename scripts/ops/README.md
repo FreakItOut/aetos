@@ -11,7 +11,9 @@ Diese Dateien sind die **versionierte Kopie** der Skripte, die unter
 | `alert.ps1` | Alarmierung (ntfy/Webhook/Lokales Log/Ereignisprotokoll) | von allen Skripten aufgerufen |
 | `cert-renew.ps1` | erneuert TLS-Zertifikat bei < 25 Tagen Restlaufzeit | `Nexus Native Cert Renew` (wöchentlich) |
 | `offsite-backup.ps1` | verschlüsseltes Off-site-Backup + Verifikation | `Nexus Native Offsite Backup` (täglich) |
-| `restore-drill.ps1` | prüft das neueste Off-site-Backup (Hash, tar, `pg_restore --list`) | `Nexus Native Restore Drill` (monatlich, aktiv nur Jan/Apr/Jul/Okt) |
+| `restore-drill.ps1` | prüft/restauriert das neueste Off-site-Backup in eine temporäre DB | `Nexus Native Restore Drill` (monatlich, aktiv nur Jan/Apr/Jul/Okt) |
+| `run-hidden.vbs` | startet PowerShell-Skripte ohne sichtbares Fenster | von allen Tasks genutzt |
+| `hide-tasks.ps1` | stellt alle Nexus-Tasks auf den unsichtbaren Wrapper um (elevated) | einmalig/nach Installer-Updates |
 
 ## Konfiguration
 
