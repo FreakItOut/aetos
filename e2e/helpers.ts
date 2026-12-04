@@ -80,6 +80,18 @@ export async function closeSidebar(page: Page): Promise<void> {
 }
 
 /**
+ * Browser-Context mit den Viewport-/Touch-/UA-Optionen des laufenden Projekts.
+ * `browser.newContext()` erbt die `use`-Optionen des Projekts nicht automatisch.
+ */
+export async function newProjectContext(browser: Browser): Promise<BrowserContext> {
+  return browser.newContext({
+    baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
+    permissions: ['microphone', 'camera'],
+    ...projectContextOptions(),
+  });
+}
+
+/**
  * Registriert einen frischen Nutzer über die UI und schließt die
  * E2EE-Ersteinrichtung ab (Schlüssel-Upload inklusive). Erst danach ist das
  * Chat-Layout sichtbar.
@@ -91,11 +103,7 @@ export async function registerUser(browser: Browser, label: string): Promise<Tes
   const passphrase = `${E2EE_PASSPHRASE_PREFIX}${suffix}`;
   const password = `pw-${suffix}`;
 
-  const context = await browser.newContext({
-    baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
-    permissions: ['microphone', 'camera'],
-    ...projectContextOptions(),
-  });
+  const context = await newProjectContext(browser);
   const page = await context.newPage();
 
   await page.goto('/register');
@@ -133,11 +141,7 @@ export async function loginUser(
   account: { handle: string; displayName: string; password: string },
   devicePassphrase: string,
 ): Promise<TestUser> {
-  const context = await browser.newContext({
-    baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:5174',
-    permissions: ['microphone', 'camera'],
-    ...projectContextOptions(),
-  });
+  const context = await newProjectContext(browser);
   const page = await context.newPage();
 
   await page.goto('/login');
