@@ -63,7 +63,7 @@ test.describe('i18n', () => {
       });
       await page.goto('/login');
       await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-      await expect(page.getByText('Sign in to FreakItOut.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Sign in to Aetos.', { exact: true })).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     } finally {
       await context.close().catch(() => undefined);

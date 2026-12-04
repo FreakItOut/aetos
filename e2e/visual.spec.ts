@@ -33,6 +33,9 @@ test.describe('Visueller Smoke', () => {
     const dir = path.resolve('test-results', 'visual');
     mkdirSync(dir, { recursive: true });
     const shot = async (page: Page, name: string, fullPage = false): Promise<void> => {
+      // Farbübergänge der Themes (150 ms) abwarten, damit keine Zwischenzustände
+      // mit ausgegrauten Controls im Screenshot landen.
+      await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage });
     };
 

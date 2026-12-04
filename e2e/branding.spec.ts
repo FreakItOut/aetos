@@ -19,7 +19,7 @@ function redHex(value: string): boolean {
   return r > 100 && r > g && r > b;
 }
 
-test.describe('Branding FreakItOut', () => {
+test.describe('Branding Aetos', () => {
   test('Titel, Login-Marke, Manifest, Logo/Icons und Hell/Dunkel-Screenshots', async ({
     page,
     request,
@@ -34,13 +34,19 @@ test.describe('Branding FreakItOut', () => {
     const suffix = mobile ? 'mobile' : 'desktop';
 
     await page.goto('/login');
-    await expect(page).toHaveTitle(/FreakItOut/);
+    await expect(page).toHaveTitle(/Aetos/);
 
     const lockup = page.getByTestId('brand-lockup').first();
     await expect(lockup).toBeVisible();
-    await expect(lockup).toContainText('FreakItOut');
-    await expect(page.getByText('Melde dich bei FreakItOut an.', { exact: true })).toBeVisible();
+    await expect(lockup).toContainText('Aetos');
+    await expect(page.getByText('Melde dich bei Aetos an.', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible();
+    // Der Wortzug wird per CSS in Großbuchstaben (AETOS) gerendert.
+    const wordmark = lockup.locator('.nx-wordmark').first();
+    await expect(wordmark).toHaveText('Aetos');
+    expect(await wordmark.evaluate((element) => getComputedStyle(element).textTransform)).toBe(
+      'uppercase',
+    );
 
     const viewport = page.viewportSize();
     const box = await lockup.boundingBox();
@@ -59,7 +65,7 @@ test.describe('Branding FreakItOut', () => {
     );
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme-resolved', 'light');
-    await expect(page.getByTestId('brand-lockup').first()).toContainText('FreakItOut');
+    await expect(page.getByTestId('brand-lockup').first()).toContainText('Aetos');
     if (mobile) await expectNoHorizontalOverflow(page, 'Branding-Login hell');
     await page.screenshot({ path: path.join(dir, `${suffix}-login-light.png`) });
 
@@ -71,8 +77,8 @@ test.describe('Branding FreakItOut', () => {
       short_name?: string;
       theme_color?: string;
     };
-    expect(manifest.name).toBe('FreakItOut');
-    expect(manifest.short_name).toBe('FreakItOut');
+    expect(manifest.name).toBe('Aetos');
+    expect(manifest.short_name).toBe('Aetos');
     expect(manifest.theme_color, 'Manifest theme_color muss rot sein').toBeTruthy();
     expect(redHex(manifest.theme_color as string)).toBe(true);
 
@@ -85,6 +91,13 @@ test.describe('Branding FreakItOut', () => {
       expect(response.status(), asset).toBe(200);
       expect(response.headers()['content-type'] ?? '', asset).toMatch(type);
     }
+
+    // Wortzug im ausgelieferten Voll-Logo.
+    const logoResponse = await request.get('/logo-full.svg');
+    expect(logoResponse.status(), '/logo-full.svg').toBe(200);
+    const logo = await logoResponse.text();
+    expect(logo).toContain('AETOS');
+    expect(logo.toUpperCase()).not.toContain('FREAKITOUT');
   });
 
   test('Sidebar zeigt Logo/Brand und frisches Profil nutzt roten Akzent', async ({ browser }) => {
@@ -105,7 +118,7 @@ test.describe('Branding FreakItOut', () => {
       const sidebar = alice.page.locator('aside[aria-label="Seitenleiste"]');
       const lockup = sidebar.getByTestId('brand-lockup').first();
       await expect(lockup).toBeVisible();
-      await expect(lockup).toContainText('FreakItOut');
+      await expect(lockup).toContainText('Aetos');
     } finally {
       await closeUsers(alice);
     }
