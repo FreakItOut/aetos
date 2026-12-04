@@ -183,11 +183,19 @@ export function SettingsPage(): ReactNode {
         </nav>
 
         <div className="min-w-0 space-y-5">
-          <label className="block space-y-1.5 lg:hidden">
-            <span className="nx-label">{t('settings.nav.label')}</span>
+          <div
+            data-testid="settings-mobile-nav"
+            className="sticky top-0 z-30 -mx-4 border-b border-nx-border bg-nx-bg/85 px-4 pb-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden"
+            style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
+          >
+            <label htmlFor="settings-section-select" className="sr-only">
+              {t('settings.nav.label')}
+            </label>
             <select
+              id="settings-section-select"
               data-testid="settings-section-select"
-              className="nx-input focus-ring"
+              className="nx-input focus-ring h-10 min-h-10 py-1.5 text-sm"
+              aria-label={t('settings.nav.label')}
               value={section}
               onChange={(event) => setSection(event.target.value as SectionId)}
             >
@@ -197,7 +205,7 @@ export function SettingsPage(): ReactNode {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
           <div
             role="region"

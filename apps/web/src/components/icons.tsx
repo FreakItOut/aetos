@@ -344,6 +344,14 @@ export function ArrowDownLeftIcon(props: IconProps): ReactNode {
   );
 }
 
+export function MoreHorizontalIcon(props: IconProps): ReactNode {
+  return (
+    <Svg {...props}>
+      <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={2.6} />
+    </Svg>
+  );
+}
+
 export function ReplyIcon(props: IconProps): ReactNode {
   return (
     <Svg {...props}>

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.6.1] – 2026-12-04
+
+### Behoben
+
+- **Mobile Einstellungen:** Sektionsauswahl bleibt beim Scrollen sticky
+  (Safe-Area, Backdrop) – Bereichswechsel ohne Hochscrollen.
+- **Mobiler Chat:** Backup-Hinweis kompakt (max. 2 Zeilen, kurze Aktion);
+  Nachrichtenaktionen auf Touch über ein „…“-Aktionsmenü statt dauerhaft
+  sichtbarer Icon-Spalte (Desktop-Hover unverändert).
+- **Manager:** Versionsanzeige nutzt Build-Zeit-Konstanten statt generierter
+  Server-Dateien (CI-Checkout ohne `apps/manager/server`).
 ## [0.6.0 / 0.7.1] – 2026-12-04
 
 ### Geändert

@@ -93,6 +93,12 @@ describe('Einstellungen: Sektions-Navigation', () => {
 
   it('wechselt mobil über die Auswahl', () => {
     renderSettings();
+    const mobileNav = screen.getByTestId('settings-mobile-nav');
+    expect(mobileNav.className).toContain('sticky');
+    expect(mobileNav.className).toContain('top-0');
+    expect(mobileNav.className).toContain('backdrop-blur');
+    expect(mobileNav.getAttribute('style')).toContain('safe-area-inset-top');
+
     fireEvent.change(screen.getByTestId('settings-section-select'), {
       target: { value: 'data' },
     });

@@ -580,5 +580,5 @@ Fern-Anrufe ueber PC/Laptop.
   Standard-Mikrofon/-Ausgabe, stumm starten, Rauschunterdrueckung,
   Klingelton-Lautstaerke, Cache/Entwuerfe loeschen.
 - **Manager:** Auto-Refresh, Logzeilen, Bestaetigungen, Ton, Ueber-Seite.
-- **Verifikation:** Web 406 Tests, Manager 141 Tests; Client 0.6.0 und
+- **Verifikation:** Web 406 Tests, Manager 141 Tests; Client 0.6.1 und
   Manager 0.7.1 installiert, Web ausgerollt, `readyz` 200.

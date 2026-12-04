@@ -1,13 +1,14 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Button } from '../components/ui';
-import { PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from '../components/icons';
+import { MoreHorizontalIcon, PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from '../components/icons';
 import { FileAttachment } from './FileAttachment';
 import { ReactionBar } from './ReactionBar';
 import { highlightSegments, messageMatchesQuery } from './messageSearch';
 import { formatMessageTime } from './timeFormat';
 import type { ChatMessageView, ReactionSummary } from './messageModel';
 import { useI18n } from '../i18n/I18nProvider';
+import { useCoarsePointer } from '../hooks/useCoarsePointer';
 
 /** Markdown/Syntax-Highlighting erst bei der ersten Nachricht laden (kleinerer Entry). */
 const MessageMarkdown = lazy(() =>
@@ -60,6 +61,33 @@ export function MessageItem({
   const searchHit = searchQuery !== '' && messageMatchesQuery(message, searchQuery);
   const memberName = (userId: string): string =>
     conversation?.members.find((m) => m.userId === userId)?.displayName ?? senderName;
+  const coarsePointer = useCoarsePointer();
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setActionsOpen(false);
+      triggerRef.current?.focus();
+    };
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) === true) return;
+      if (triggerRef.current?.contains(target) === true) return;
+      setActionsOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [actionsOpen]);
 
   // Undecryptable → dezente Karte, nie Absturz.
   if (message.undecryptable !== undefined) {
@@ -79,6 +107,54 @@ export function MessageItem({
   }
 
   const quotedSender = quotedMessage ? memberName(quotedMessage.senderUserId) : null;
+
+  function runAction(action: () => void): void {
+    setActionsOpen(false);
+    action();
+  }
+
+  const actions = [
+    {
+      key: 'reply',
+      testId: 'message-action-reply',
+      label: t('chat.message.reply'),
+      ariaLabel: t('chat.message.replyAria'),
+      icon: <ReplyIcon size={14} />,
+      onSelect: () => onReply(message),
+    },
+    {
+      key: 'react',
+      testId: 'message-action-react',
+      label: t('chat.message.react'),
+      ariaLabel: t('chat.message.reactAria'),
+      icon: <SmileIcon size={14} />,
+      onSelect: () => onToggleReaction(message.id, '👍', 'add'),
+    },
+    ...(own && message.kind === 'text' && message.deleted !== true
+      ? [
+          {
+            key: 'edit',
+            testId: 'message-action-edit',
+            label: t('chat.message.edit'),
+            ariaLabel: t('chat.message.editAria'),
+            icon: <PencilIcon size={14} />,
+            onSelect: () => onEdit(message),
+          },
+        ]
+      : []),
+    ...(own && message.deleted !== true
+      ? [
+          {
+            key: 'delete',
+            testId: 'message-action-delete',
+            label: t('chat.message.delete'),
+            ariaLabel: t('chat.message.deleteAria'),
+            icon: <TrashIcon size={14} />,
+            onSelect: () => onDelete(message),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div
@@ -207,55 +283,69 @@ export function MessageItem({
           </div>
         </div>
 
-        {/* Hover-Aktionen */}
-        <div
-          className={`flex items-center gap-0.5 pb-1 transition-opacity duration-150 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100`}
-        >
-          <Button
-            variant="subtle"
-            type="button"
-            className="nx-btn-xs"
-            title={t('chat.message.reply')}
-            aria-label={t('chat.message.replyAria')}
-            onClick={() => onReply(message)}
-          >
-            <ReplyIcon size={14} />
-          </Button>
-          <Button
-            variant="subtle"
-            type="button"
-            className="nx-btn-xs"
-            title={t('chat.message.react')}
-            aria-label={t('chat.message.reactAria')}
-            onClick={() => onToggleReaction(message.id, '👍', 'add')}
-          >
-            <SmileIcon size={14} />
-          </Button>
-          {own && message.kind === 'text' && message.deleted !== true ? (
-            <Button
-              variant="subtle"
+        {/* Aktionen: Desktop-Hover-Reihe, Touch/Coarse nur ein „…“-Menü. */}
+        {coarsePointer ? (
+          <div className="relative flex items-end pb-1">
+            <button
+              ref={triggerRef}
               type="button"
-              className="nx-btn-xs"
-              title={t('chat.message.edit')}
-              aria-label={t('chat.message.editAria')}
-              onClick={() => onEdit(message)}
+              data-testid="message-actions-trigger"
+              aria-label={t('chat.message.actions')}
+              title={t('chat.message.actions')}
+              aria-haspopup="menu"
+              aria-expanded={actionsOpen}
+              onClick={() => setActionsOpen((open) => !open)}
+              className={`focus-ring grid size-10 shrink-0 place-items-center rounded-[var(--nx-radius-control)] transition ${
+                actionsOpen
+                  ? 'bg-nx-accent-soft text-nx-accent'
+                  : 'text-nx-muted hover:bg-nx-surface-2 hover:text-nx-text'
+              }`}
             >
-              <PencilIcon size={14} />
-            </Button>
-          ) : null}
-          {own && message.deleted !== true ? (
-            <Button
-              variant="subtle"
-              type="button"
-              className="nx-btn-xs"
-              title={t('chat.message.delete')}
-              aria-label={t('chat.message.deleteAria')}
-              onClick={() => onDelete(message)}
-            >
-              <TrashIcon size={14} />
-            </Button>
-          ) : null}
-        </div>
+              <MoreHorizontalIcon size={18} />
+            </button>
+            {actionsOpen ? (
+              <div
+                ref={menuRef}
+                data-testid="message-actions-menu"
+                role="menu"
+                aria-label={t('chat.message.actions')}
+                className="nx-card fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] left-1/2 z-50 w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden p-1 shadow-[var(--nx-shadow-pop)]"
+              >
+                {actions.map((action) => (
+                  <button
+                    key={action.key}
+                    type="button"
+                    role="menuitem"
+                    data-testid={action.testId}
+                    aria-label={action.ariaLabel}
+                    onClick={() => runAction(action.onSelect)}
+                    className="focus-ring flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+                  >
+                    <span className="shrink-0 text-nx-muted">{action.icon}</span>
+                    <span className="truncate">{action.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex items-center gap-0.5 pb-1 transition-opacity duration-150 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+            {actions.map((action) => (
+              <Button
+                key={action.key}
+                variant="subtle"
+                type="button"
+                data-testid={action.testId}
+                className="nx-btn-xs"
+                title={action.label}
+                aria-label={action.ariaLabel}
+                onClick={action.onSelect}
+              >
+                {action.icon}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className={`max-w-[90%] sm:max-w-[80%] ${own ? 'pr-1' : 'pl-1'}`}>

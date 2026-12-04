@@ -434,6 +434,7 @@ export const en = {
   'chat.message.edited': '· edited',
   'chat.message.sending': '· sending…',
   'chat.message.reply': 'Reply',
+  'chat.message.actions': 'Message actions',
   'chat.message.replyAria': 'Reply to message',
   'chat.message.react': 'React',
   'chat.message.reactAria': 'React with 👍',
@@ -582,6 +583,7 @@ export const en = {
   'backupReminder.body':
     'Back up your chat keys so you can recover your history after a device change or loss.',
   'backupReminder.link': 'Settings → Backup',
+  'backupReminder.actionShort': 'Back up',
   'backupReminder.dismiss': 'Dismiss backup reminder',
   'backupReminder.dismissTitle': 'Do not show again',
 

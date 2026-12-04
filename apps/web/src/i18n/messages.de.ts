@@ -441,6 +441,7 @@ export const de = {
   'chat.message.edited': '· bearbeitet',
   'chat.message.sending': '· wird gesendet …',
   'chat.message.reply': 'Antworten',
+  'chat.message.actions': 'Nachrichtenaktionen',
   'chat.message.replyAria': 'Auf Nachricht antworten',
   'chat.message.react': 'Reagieren',
   'chat.message.reactAria': 'Mit 👍 reagieren',
@@ -593,6 +594,7 @@ export const de = {
   'backupReminder.body':
     'Sichere deine Chat-Schlüssel, damit du bei Gerätewechsel oder Verlust wieder an deine Verläufe kommst.',
   'backupReminder.link': 'Einstellungen → Sicherung',
+  'backupReminder.actionShort': 'Sichern',
   'backupReminder.dismiss': 'Backup-Erinnerung schließen',
   'backupReminder.dismissTitle': 'Nicht mehr anzeigen',
 
