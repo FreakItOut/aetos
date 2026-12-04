@@ -87,11 +87,12 @@ test.describe('Benachrichtigungs-Einstellungen', () => {
       await expect(status).toHaveAttribute('data-permission', 'default');
       await expect(alice.page.getByTestId('notifications-enable')).toBeVisible();
 
-      // Inhalt standardmäßig aus und ohne Grant deaktiviert.
+      // Inhalt standardmäßig aus und ohne Grant deaktiviert (liegt in „Datenschutz“).
+      await openSettingsSection(alice.page, 'privacy');
       const content = alice.page.getByTestId('notifications-content');
       await expect(content).toBeVisible();
       await expect(content).toBeDisabled();
-      await expect(content).not.toBeChecked();
+      await expect(content).toHaveAttribute('aria-checked', 'false');
 
       // ── Grant simulieren: Status wechselt zu „Erlaubt“. ───────────────
       await alice.page.evaluate(() => localStorage.removeItem('e2e.notify.permission'));
@@ -108,8 +109,9 @@ test.describe('Benachrichtigungs-Einstellungen', () => {
       const enabled = alice.page.getByTestId('notifications-enabled');
       await expect(enabled).toBeVisible();
       await expect(enabled).toBeChecked();
+      await openSettingsSection(alice.page, 'privacy');
       await expect(content).toBeEnabled();
-      await expect(content).not.toBeChecked();
+      await expect(content).toHaveAttribute('aria-checked', 'false');
     } finally {
       await closeUsers(alice);
     }

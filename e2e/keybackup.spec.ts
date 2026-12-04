@@ -120,7 +120,8 @@ test.describe('Key-Backup / Geräte-Umzug', () => {
       // Optionaler Multi-Device-Beleg: Gerät A + B sind zwei Geräte.
       const devicesSection = aliceB.page
         .locator('section')
-        .filter({ has: aliceB.page.getByRole('heading', { name: 'Geräte' }) });
+        .filter({ has: aliceB.page.getByRole('heading', { name: 'Geräte' }) })
+        .last();
       await expect(devicesSection.locator('li')).toHaveCount(2, { timeout: 15_000 });
       await aliceB.page.getByTestId('e2ee-backup-file').setInputFiles(backupPath as string);
       await aliceB.page
