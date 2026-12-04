@@ -4,7 +4,6 @@ import {
   closeUsers,
   createDm,
   ensureSidebar,
-  openConversation,
   registerUser,
   sendMessage,
 } from './helpers';
@@ -19,14 +18,10 @@ test.describe('Chatübergreifende Suche', () => {
 
     try {
       const marker = `globalsuche-${randomBytes(4).toString('hex')}`;
+      // Direkt nach dem Anlegen senden — kein explizites Öffnen als Umweg.
       await createDm(alice, bob);
-      await createDm(alice, carol);
-
-      // Erst nach explizitem Öffnen senden: direkt nach dem Create-Dialog kann
-      // der Composer auf Desktop noch hinter dem schließenden Dialog liegen.
-      await openConversation(alice.page, bob.displayName);
       await sendMessage(alice.page, `Nachricht an Bob ${marker}`);
-      await openConversation(alice.page, carol.displayName);
+      await createDm(alice, carol);
       await sendMessage(alice.page, `Nachricht an Carol ${marker}`);
 
       // ── Öffnen über die Lupe in der Sidebar. ──────────────────────────

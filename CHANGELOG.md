@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.5.1] – 2026-12-04
+
+### Behoben
+
+- **DM anlegen → sofort senden:** Text konnte im alten Composer landen bzw. beim
+  Wechsel durch den neuen (leeren) Entwurf ersetzt werden; `useConversation`
+  hielt kurzzeitig Nachrichten/Lesestände der alten Konversation.
+  Der Hook liefert bei ID-Wechsel jetzt sofort leere Daten (`ready=false`),
+  Senden/Laden/Tippen sind bis zur Initialisierung gesperrt, der Composer wird
+  pro Konversation neu gemountet und ist während des Anlege-Dialogs deaktiviert.
+  Regressionstest `e2e/dm-create-send.spec.ts` (Desktop + Mobile).
 ## [0.5.0 / 0.6.1] – 2026-12-04
 
 ### Hinzugefügt

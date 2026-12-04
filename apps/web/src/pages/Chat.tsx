@@ -527,8 +527,9 @@ function ChatShell(): ReactNode {
               <TypingIndicator names={conv.typingUsers.map((userId) => memberName(userId))} />
 
               <Composer
+                key={conversationId ?? 'none'}
                 conversationId={conversationId}
-                disabled={false}
+                disabled={creating || !conv.ready}
                 sending={conv.sending}
                 replyTo={replying}
                 editing={editing}
@@ -599,7 +600,9 @@ function ChatShell(): ReactNode {
           onClose={() => setCreating(false)}
           onCreate={async (input) => {
             const conversation = await chat.createConversation(input);
-            chat.selectConversation(conversation.id);
+            // Lokaler Switch: setzt Reply/Edit/Suche zurück und schließt auf
+            // Mobile den Drawer; die neue ID wird atomar vom Loader übernommen.
+            selectConversation(conversation.id);
           }}
         />
       ) : null}

@@ -327,7 +327,11 @@ export async function createDm(sender: TestUser, recipient: TestUser): Promise<v
   await sender.page.getByTestId('conversation-dm').click();
   await sender.page.getByTestId('conversation-handles').fill(recipient.handle);
   await sender.page.getByTestId('conversation-submit').click();
+  // Dialog muss weg und der Composer zur NEUEN Konversation bereit sein —
+  // sonst tippt der Aufrufer noch in die zuvor offene DM.
+  await expect(sender.page.getByRole('dialog')).toHaveCount(0, { timeout: 45_000 });
   await expect(sender.page.getByTestId('message-input')).toBeVisible({ timeout: 45_000 });
+  await expect(sender.page.getByTestId('message-input')).toBeEnabled({ timeout: 45_000 });
   await closeSidebar(sender.page);
 }
 
@@ -345,7 +349,9 @@ export async function createGroup(
     .fill(members.map((member) => member.handle).join(', '));
   await creator.page.getByLabel(/^Titel/).fill(title);
   await creator.page.getByTestId('conversation-submit').click();
+  await expect(creator.page.getByRole('dialog')).toHaveCount(0, { timeout: 45_000 });
   await expect(creator.page.getByTestId('message-input')).toBeVisible({ timeout: 45_000 });
+  await expect(creator.page.getByTestId('message-input')).toBeEnabled({ timeout: 45_000 });
   await closeSidebar(creator.page);
 }
 

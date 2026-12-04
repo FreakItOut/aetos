@@ -1,0 +1,63 @@
+import { randomBytes } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import {
+  closeUsers,
+  createDm,
+  ensureSidebar,
+  openConversation,
+  registerUser,
+  sendMessage,
+} from './helpers';
+
+/**
+ * Regression: Nach „Neue Konversation" (DM) muss sofortiges Tippen/Senden in
+ * der neuen DM landen — ohne die Konversation vorher explizit zu öffnen.
+ */
+test.describe('DM anlegen und sofort senden', () => {
+  test('erste und zweite DM direkt nach dem Anlegen beschicken', async ({ browser }) => {
+    test.setTimeout(240_000);
+
+    const alice = await registerUser(browser, 'alice');
+    const bob = await registerUser(browser, 'bob');
+    const carol = await registerUser(browser, 'carol');
+
+    try {
+      const marker = `dm-create-${randomBytes(4).toString('hex')}`;
+
+      // Erste DM: zuvor ist keine Konversation ausgewählt.
+      await createDm(alice, bob);
+      const toBob = `${marker}-bob`;
+      await sendMessage(alice.page, toBob);
+
+      // Zweite DM bei bereits geöffneter Bob-DM. Bewusst OHNE Warten auf das
+      // Dialog-Schließen: Der Composer muss während des Wechsels gesperrt sein
+      // und darf erst für die neue Konversation Eingaben annehmen.
+      await ensureSidebar(alice.page);
+      await alice.page.getByTestId('conversation-create').click();
+      await alice.page.getByTestId('conversation-dm').click();
+      await alice.page.getByTestId('conversation-handles').fill(carol.handle);
+      await alice.page.getByTestId('conversation-submit').click();
+      const toCarol = `${marker}-carol`;
+      await sendMessage(alice.page, toCarol);
+
+      // Nachricht liegt in der Carol-DM …
+      await expect(alice.page.getByText(toCarol, { exact: true })).toBeVisible({
+        timeout: 45_000,
+      });
+
+      // … und nicht versehentlich in der zuvor offenen Bob-DM.
+      await openConversation(alice.page, bob.displayName);
+      await expect(alice.page.getByText(toBob, { exact: true })).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(alice.page.getByText(toCarol, { exact: true })).toHaveCount(0);
+
+      await openConversation(alice.page, carol.displayName);
+      await expect(alice.page.getByText(toCarol, { exact: true })).toBeVisible({
+        timeout: 45_000,
+      });
+    } finally {
+      await closeUsers(alice, bob, carol);
+    }
+  });
+});

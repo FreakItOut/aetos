@@ -560,3 +560,13 @@ Fern-Anrufe ueber PC/Laptop.
   Einstellungen, Markdown, LiveKit lazy.
 - **Deployment:** API-Runtime mit Audit-Endpunkt, Web-Dist, Client 0.5.0,
   Manager 0.6.1 installiert; `readyz` 200. Endpunkt live geprueft.
+### 10.16 DM-Create-Race behoben (04.12.2026)
+
+- Ursache: Composer blieb beim Konversationswechsel kurz an der alten DM; der
+  Entwurf der neuen DM ueberschrieb eingegebenen Text. `useConversation` hielt
+  Nachrichten/Lesestaende der alten ID.
+- Fix: `stateConversationId`/`ready`, leere Daten bei ID-Wechsel, Sende-/Lade-/
+  Typing-Guards, `key={conversationId}` fuer den Composer, deaktiviert waehrend
+  des Dialogs.
+- Regression: `e2e/dm-create-send.spec.ts` 3x Desktop + 2x Mobile gruen;
+  Suche/Entwuerfe/Global-Suche/Chat weiter gruen. Client 0.5.1 ausgerollt.

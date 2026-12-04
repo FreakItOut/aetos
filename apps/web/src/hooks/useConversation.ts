@@ -45,6 +45,8 @@ export type SendFileStage = 'reading' | 'encrypting' | 'uploading' | 'sending' |
 
 export interface UseConversationResult {
   conversation: ConversationSummary | null;
+  /** State gehört vollständig zu `conversation.id` (kein Wechsel-Fenster). */
+  ready: boolean;
   messages: ChatMessageView[];
   loading: boolean;
   error: string | null;
@@ -109,6 +111,12 @@ export function useConversation(conversationId: string | null): UseConversationR
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [catchUpNotice, setCatchUpNotice] = useState<string | null>(null);
+  /**
+   * Konversation, zu der der aktuelle Hook-State gehört. Wechselt die ID, ist
+   * `ready` bis zum synchronen Reset im Loader-Effekt false — alte Messages
+   * werden nie unter der neuen ID gerendert oder versendet.
+   */
+  const [stateConversationId, setStateConversationId] = useState<string | null>(null);
 
   const [typing, setTyping] = useState<TypingState>(EMPTY_TYPING);
 
@@ -118,6 +126,15 @@ export function useConversation(conversationId: string | null): UseConversationR
   );
   const conversationRef = useRef<ConversationSummary | null>(null);
   conversationRef.current = conversation;
+
+  /** Liegt der Hook-State bereits vollständig bei `conversationId`? */
+  const conversationAvailable = conversation !== null;
+  const ready =
+    conversationId === null
+      ? true
+      : stateConversationId === conversationId && conversationAvailable;
+  const readyRef = useRef(false);
+  readyRef.current = ready;
 
   // Serialisierte Entschlüsselung (Ratchet-State ist zustandsbehaftet!) —
   // global geteilt mit Notification-Previews (siehe lib/decryptQueue).
@@ -195,8 +212,19 @@ export function useConversation(conversationId: string | null): UseConversationR
     setTyping(EMPTY_TYPING);
     pendingRef.current = new Map();
     pendingControlsRef.current = new Map();
+    // Erst wenn die Konversation wirklich vorliegt, gilt der State als
+    // initialisiert. So gibt es keinen Frame mit alten Messages unter neuer ID.
+    setStateConversationId(
+      conversationId !== null && conversationAvailable ? conversationId : null,
+    );
     if (conversationId === null || e2ee === null) {
       setLoading(false);
+      return;
+    }
+    if (!conversationAvailable) {
+      // Konversationsliste ist noch nicht nachgezogen; Effekt läuft erneut,
+      // sobald `conversationAvailable` true wird.
+      setLoading(true);
       return;
     }
     setLoading(true);
@@ -254,7 +282,7 @@ export function useConversation(conversationId: string | null): UseConversationR
       // invalidiert diesen Lauf (cleanup bei StrictMode-Remount/Unmount)
       loadGenRef.current += 1;
     };
-  }, [conversationId, e2ee, enqueueDecrypt, retryControls]);
+  }, [conversationId, conversationAvailable, e2ee, enqueueDecrypt, retryControls]);
 
   // ── msg.new + typing ───────────────────────────────────────────────────
 
@@ -367,6 +395,8 @@ export function useConversation(conversationId: string | null): UseConversationR
   const markConversationRead = chat.markConversationRead;
   const markRead = useCallback((): void => {
     if (conversationId === null) return;
+    // Während eines Konversationswechsels gehören `messages` noch zur alten ID.
+    if (!readyRef.current) return;
     if (!viewVisible()) return;
     const seq = highestSeq(messagesRef.current);
     if (seq === null) return;
@@ -396,6 +426,7 @@ export function useConversation(conversationId: string | null): UseConversationR
 
   const loadOlder = useCallback(async (): Promise<void> => {
     if (conversationId === null || e2ee === null || loadingOlder || !hasMore) return;
+    if (!readyRef.current) return;
     const conv = conversationRef.current;
     if (conv === null) return;
     setLoadingOlder(true);
@@ -467,6 +498,10 @@ export function useConversation(conversationId: string | null): UseConversationR
       const e2eeInstance = e2ee;
       if (conversationId === null || conv === null || e2eeInstance === null) {
         throw new Error('Keine Konversation oder E2EE nicht bereit.');
+      }
+      // Niemals mit dem State der vorherigen Konversation senden.
+      if (!readyRef.current || conv.id !== conversationId) {
+        throw new Error('Konversation wird gewechselt. Bitte erneut senden.');
       }
       const senderUserId = myUserIdRef.current ?? '';
       const senderDeviceId = apiClient.currentDeviceId ?? '';
@@ -764,6 +799,7 @@ export function useConversation(conversationId: string | null): UseConversationR
 
   const notifyTyping = useCallback((): void => {
     if (conversationId === null) return;
+    if (!readyRef.current) return;
     const now = Date.now();
     if (!typingActiveRef.current || shouldSendTypingStart(lastTypingStartAt.current, now)) {
       sendTyping(conversationId, 'start');
@@ -797,18 +833,21 @@ export function useConversation(conversationId: string | null): UseConversationR
     [typing, myUserId],
   );
 
+  const reactionsForReady = ready ? reactionsFor : (): ReactionSummary[] => [];
+
   return {
     conversation,
-    messages,
-    loading,
-    error,
-    hasMore,
-    loadingOlder,
+    ready,
+    messages: ready ? messages : [],
+    loading: ready ? loading : conversationId !== null,
+    error: ready ? error : null,
+    hasMore: ready ? hasMore : false,
+    loadingOlder: ready ? loadingOlder : false,
     loadOlder,
-    visibleMessages,
-    reactionsFor,
-    sending,
-    sendError,
+    visibleMessages: ready ? visibleMessages : [],
+    reactionsFor: reactionsForReady,
+    sending: ready ? sending : false,
+    sendError: ready ? sendError : null,
     clearSendError: () => setSendError(null),
     sendText,
     sendFile,
@@ -816,12 +855,12 @@ export function useConversation(conversationId: string | null): UseConversationR
     sendEdit,
     sendDelete,
     retryMessage,
-    typingUsers,
+    typingUsers: ready ? typingUsers : [],
     notifyTyping,
     stopTyping,
-    readByUser,
+    readByUser: ready ? readByUser : {},
     myUserId,
-    catchUpNotice,
+    catchUpNotice: ready ? catchUpNotice : null,
   };
 }
 
