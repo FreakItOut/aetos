@@ -6,6 +6,7 @@ import { ReactionBar } from './ReactionBar';
 import { highlightSegments, messageMatchesQuery } from './messageSearch';
 import { formatMessageTime } from './timeFormat';
 import type { ChatMessageView, ReactionSummary } from './messageModel';
+import { useI18n } from '../i18n/I18nProvider';
 
 /** Markdown/Syntax-Highlighting erst bei der ersten Nachricht laden (kleinerer Entry). */
 const MessageMarkdown = lazy(() =>
@@ -51,6 +52,7 @@ export function MessageItem({
   onDelete: (message: ChatMessageView) => void;
   onRetry: (clientId: string) => void;
 }): ReactNode {
+  const { language, t } = useI18n();
   const failed = message.status === 'failed';
   const sending = message.status === 'sending';
   const searchQuery = highlightQuery.trim();
@@ -66,9 +68,9 @@ export function MessageItem({
           className="max-w-[80%] rounded-xl border border-amber-400/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200/90"
           title={message.undecryptable.reason}
         >
-          🔒 Nachricht kann nicht entschlüsselt werden
+          {t('chat.message.undecryptable')}
           <span className="mt-0.5 block text-[10px] text-amber-200/50">
-            Grund: {message.undecryptable.reason}
+            {t('chat.message.reason', { reason: message.undecryptable.reason })}
           </span>
         </div>
       </div>
@@ -101,15 +103,18 @@ export function MessageItem({
               type="button"
               data-testid="reply-jump"
               onClick={() => onJumpToMessage(quotedMessage.id)}
-              aria-label={`Zur Originalnachricht von ${quotedSender ?? 'Unbekannt'} springen`}
-              title="Zur Originalnachricht springen"
+              aria-label={t('chat.message.jumpOriginalAria', {
+                name: quotedSender ?? t('common.unknown'),
+              })}
+              title={t('chat.message.jumpOriginal')}
               className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-indigo-400/60 bg-black/20 px-2 py-1 text-left text-xs text-zinc-400 transition hover:border-indigo-300 hover:bg-black/30"
             >
               <p className="font-medium text-zinc-300">{quotedSender}</p>
               <p className="line-clamp-2">
                 {quotedMessage.deleted === true
-                  ? 'Nachricht gelöscht'
-                  : (quotedMessage.body ?? (quotedMessage.kind === 'file' ? '📎 Anhang' : ''))}
+                  ? t('chat.message.deleted')
+                  : (quotedMessage.body ??
+                    (quotedMessage.kind === 'file' ? t('chat.message.attachment') : ''))}
               </p>
             </button>
           ) : message.replyToMessageId !== undefined && message.replyToMessageId !== null ? (
@@ -117,16 +122,16 @@ export function MessageItem({
               type="button"
               data-testid="reply-jump"
               onClick={() => onJumpToMessage(message.replyToMessageId ?? '')}
-              aria-label="Originalnachricht ist nicht geladen — Hinweis anzeigen"
-              title="Originalnachricht ist nicht geladen"
+              aria-label={t('chat.message.originalNotLoadedAria')}
+              title={t('chat.message.originalNotLoadedTitle')}
               className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-zinc-500/40 bg-black/20 px-2 py-1 text-left text-xs text-zinc-500 transition hover:bg-black/30"
             >
-              ↩ Antwort auf eine nicht geladene Nachricht
+              {t('chat.message.replyNotLoaded')}
             </button>
           ) : null}
 
           {message.deleted === true ? (
-            <p className="italic text-zinc-500">Nachricht gelöscht</p>
+            <p className="italic text-zinc-500">{t('chat.message.deleted')}</p>
           ) : (
             <>
               {message.body !== undefined && message.body !== '' ? (
@@ -188,14 +193,16 @@ export function MessageItem({
           )}
 
           <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
-            <span className="tabular-nums">{formatMessageTime(message.createdAt)}</span>
+            <span className="tabular-nums">
+              {formatMessageTime(message.createdAt, language)}
+            </span>
             {message.editedAt !== null && message.deleted !== true ? (
-              <span>· bearbeitet</span>
+              <span>{t('chat.message.edited')}</span>
             ) : null}
             {own && !message.local ? (
-              <span className="text-zinc-400/80">{readReceipt ?? 'gesendet'}</span>
+              <span className="text-zinc-400/80">{readReceipt ?? t('chat.receipt.sent')}</span>
             ) : null}
-            {sending ? <span>· wird gesendet …</span> : null}
+            {sending ? <span>{t('chat.message.sending')}</span> : null}
           </div>
         </div>
 
@@ -207,8 +214,8 @@ export function MessageItem({
             variant="subtle"
             type="button"
             className="px-1.5 py-1 text-xs"
-            title="Antworten"
-            aria-label="Auf Nachricht antworten"
+            title={t('chat.message.reply')}
+            aria-label={t('chat.message.replyAria')}
             onClick={() => onReply(message)}
           >
             ↩
@@ -217,8 +224,8 @@ export function MessageItem({
             variant="subtle"
             type="button"
             className="px-1.5 py-1 text-xs"
-            title="Reagieren"
-            aria-label="Mit 👍 reagieren"
+            title={t('chat.message.react')}
+            aria-label={t('chat.message.reactAria')}
             onClick={() => onToggleReaction(message.id, '👍', 'add')}
           >
             😊
@@ -228,8 +235,8 @@ export function MessageItem({
               variant="subtle"
               type="button"
               className="px-1.5 py-1 text-xs"
-              title="Bearbeiten"
-              aria-label="Nachricht bearbeiten"
+              title={t('chat.message.edit')}
+              aria-label={t('chat.message.editAria')}
               onClick={() => onEdit(message)}
             >
               ✏️
@@ -240,8 +247,8 @@ export function MessageItem({
               variant="subtle"
               type="button"
               className="px-1.5 py-1 text-xs"
-              title="Löschen"
-              aria-label="Nachricht löschen"
+              title={t('chat.message.delete')}
+              aria-label={t('chat.message.deleteAria')}
               onClick={() => onDelete(message)}
             >
               🗑️
@@ -259,14 +266,14 @@ export function MessageItem({
 
       {failed ? (
         <div className="mt-1 flex items-center gap-2 text-xs text-rose-300">
-          <span>Nicht gesendet</span>
+          <span>{t('chat.message.notSent')}</span>
           {message.clientId !== null ? (
             <Button
               variant="danger"
               className="px-2 py-1 text-xs"
               onClick={() => onRetry(message.clientId ?? '')}
             >
-              Erneut senden
+              {t('chat.message.resend')}
             </Button>
           ) : null}
         </div>

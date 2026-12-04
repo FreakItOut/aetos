@@ -3,11 +3,8 @@ import { Alert, Button, Card, Input, Spinner } from '../components/ui';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { ResetE2EEAction } from '../e2ee/ResetE2EEAction';
 import { markBackupReminderPending } from './BackupReminder';
-import {
-  E2EE_MIN_PASSPHRASE_LENGTH,
-  ORPHANED_STORE_MESSAGE,
-  WRONG_PASSPHRASE_MESSAGE,
-} from '../lib/e2ee';
+import { E2EE_MIN_PASSPHRASE_LENGTH } from '../lib/e2ee';
+import { useT } from '../i18n/I18nProvider';
 
 /**
  * E2EE-Entsperrung. Setup (noch kein Salt): Passphrase + Bestätigung,
@@ -16,6 +13,7 @@ import {
  * abgebrochenen Setup → Orphan-Hinweis mit Reset.
  */
 export function E2EEUnlockScreen(): ReactNode {
+  const t = useT();
   const { hasSalt, status, error, orphanedStore, unlock, setup, resetLocalData } = useE2EE();
   const setupMode = !hasSalt;
 
@@ -29,11 +27,11 @@ export function E2EEUnlockScreen(): ReactNode {
     event.preventDefault();
     setLocalError(null);
     if (passphrase.length < E2EE_MIN_PASSPHRASE_LENGTH) {
-      setLocalError(`Passphrase muss mindestens ${E2EE_MIN_PASSPHRASE_LENGTH} Zeichen haben.`);
+      setLocalError(t('e2ee.error.minLength', { min: E2EE_MIN_PASSPHRASE_LENGTH }));
       return;
     }
     if (setupMode && passphrase !== confirmation) {
-      setLocalError('Passphrasen stimmen nicht überein.');
+      setLocalError(t('e2ee.error.mismatch'));
       return;
     }
     try {
@@ -49,7 +47,7 @@ export function E2EEUnlockScreen(): ReactNode {
     } catch (cause) {
       // Fehler kommt bereits verständlich aus dem Provider; kein Stacktrace.
       const message =
-        cause instanceof Error && cause.message ? cause.message : WRONG_PASSPHRASE_MESSAGE;
+        cause instanceof Error && cause.message ? cause.message : t('e2ee.error.wrongPassphrase');
       setLocalError(message);
     }
   }
@@ -61,14 +59,11 @@ export function E2EEUnlockScreen(): ReactNode {
       <div className="flex h-full items-center justify-center bg-zinc-950 px-4 py-10">
         <Card
           className="w-full max-w-md space-y-4"
-          title="Lokale Schlüssel aus abgebrochener Einrichtung"
-          description="Der lokale verschlüsselte Schlüsselspeicher existiert, aber der zugehörige Salt fehlt."
+          title={t('e2ee.orphan.title')}
+          description={t('e2ee.orphan.description')}
         >
-          <Alert>{error ?? ORPHANED_STORE_MESSAGE}</Alert>
-          <p className="text-sm text-zinc-400">
-            Ein erneutes Einrichten mit einer neuen Passphrase ist nicht möglich, solange der alte
-            Store existiert. Setze die lokalen E2EE-Daten zurück, um neu zu starten.
-          </p>
+          <Alert>{error ?? t('e2ee.error.orphanedStore')}</Alert>
+          <p className="text-sm text-zinc-400">{t('e2ee.orphan.body')}</p>
           <ResetE2EEAction onReset={resetLocalData} />
         </Card>
       </div>
@@ -81,33 +76,28 @@ export function E2EEUnlockScreen(): ReactNode {
     <div className="flex h-full items-center justify-center bg-zinc-950 px-4 py-10">
       <Card
         className="w-full max-w-md"
-        title={setupMode ? 'Ende-zu-Ende-Verschlüsselung einrichten' : 'Chat entsperren'}
+        title={setupMode ? t('e2ee.setup.title') : t('e2ee.unlock.title')}
         description={
           setupMode
-            ? `Vergib eine Passphrase (min. ${E2EE_MIN_PASSPHRASE_LENGTH} Zeichen). Sie verlässt nie dieses Gerät; ohne sie sind die Schlüssel nicht zu entsperren.`
-            : 'Gib deine Passphrase ein, um die lokalen Schlüssel zu entschlüsseln.'
+            ? t('e2ee.setup.description', { min: E2EE_MIN_PASSPHRASE_LENGTH })
+            : t('e2ee.unlock.description')
         }
       >
         <form onSubmit={(event) => void onSubmit(event)} className="space-y-4">
           {setupMode ? (
             <div className="rounded-lg border border-indigo-400/20 bg-indigo-500/5 px-3 py-2 text-xs leading-relaxed text-indigo-100/90">
-              <p className="font-semibold">Bestehendes Gerät oder Backup?</p>
-              <p className="mt-1">
-                Zuerst auf einem bereits entsperrten Gerät entsperren und unter{' '}
-                <strong>Einstellungen → Sicherung</strong> einspielen. Ein Backup kann erst nach dem
-                Entsperren eingespielt werden — hier auf diesem Gerät startest du sonst eine neue,
-                eigene E2EE-Identität.
-              </p>
+              <p className="font-semibold">{t('e2ee.existing.title')}</p>
+              <p className="mt-1">{t('e2ee.existing.body')}</p>
             </div>
           ) : null}
           <Input
             data-testid="e2ee-passphrase"
-            label="Passphrase"
+            label={t('e2ee.passphrase')}
             type="password"
             autoComplete={setupMode ? 'new-password' : 'current-password'}
             value={passphrase}
             onChange={(event) => setPassphrase(event.target.value)}
-            placeholder={`Mindestens ${E2EE_MIN_PASSPHRASE_LENGTH} Zeichen`}
+            placeholder={t('e2ee.placeholderMin', { min: E2EE_MIN_PASSPHRASE_LENGTH })}
             required
             minLength={E2EE_MIN_PASSPHRASE_LENGTH}
             autoFocus
@@ -116,12 +106,12 @@ export function E2EEUnlockScreen(): ReactNode {
           {setupMode ? (
             <Input
               data-testid="e2ee-confirm"
-              label="Passphrase bestätigen"
+              label={t('e2ee.confirm')}
               type="password"
               autoComplete="new-password"
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
-              placeholder="Passphrase wiederholen"
+              placeholder={t('e2ee.confirmPlaceholder')}
               required
               minLength={E2EE_MIN_PASSPHRASE_LENGTH}
               disabled={unlocking}
@@ -139,25 +129,24 @@ export function E2EEUnlockScreen(): ReactNode {
           >
             {unlocking ? (
               <>
-                <Spinner /> {setupMode ? 'Richte ein …' : 'Entsperre …'}
+                <Spinner />{' '}
+                {setupMode ? t('e2ee.pending.setup') : t('e2ee.pending.unlock')}
               </>
             ) : setupMode ? (
-              'Einrichten'
+              t('e2ee.submit.setup')
             ) : (
-              'Entsperren'
+              t('e2ee.submit.unlock')
             )}
           </Button>
 
           {setupMode ? (
             <p className="rounded-lg border border-sky-400/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-200/90">
-              Dieses Gerät erhält eine <strong>eigene E2EE-Identität</strong>. Bestehende Verläufe
-              aus dem Browser werden <strong>nicht</strong> übernommen (Key-Backup/Transfer folgt).
+              {t('e2ee.identityNotice')}
             </p>
           ) : null}
 
           <p className="text-xs text-zinc-500">
-            Schlüssel bleiben verschlüsselt im Browser (IndexedDB); der Server erhält nie deine
-            Passphrase. {setupMode ? null : '„Sperren" verwirft die Sitzung im Speicher.'}
+            {t('e2ee.footer')} {setupMode ? null : t('e2ee.footer.lock')}
           </p>
         </form>
       </Card>

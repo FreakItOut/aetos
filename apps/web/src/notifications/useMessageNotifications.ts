@@ -3,6 +3,7 @@ import type { ConversationSummary, WsServerMessage } from '@nexus/protocol';
 import type { NexusE2EE } from '@nexus/sdk';
 import { conversationTitle } from '../chat/conversationSort';
 import { enqueueDecrypt } from '../lib/decryptQueue';
+import { useI18n } from '../i18n/I18nProvider';
 import {
   decideMessageNotification,
   maybeNotifyMessage,
@@ -26,6 +27,9 @@ export function useMessageNotifications(input: {
   e2ee: NexusE2EE | null;
   onOpenConversation: (conversationId: string) => void;
 }): void {
+  const { language } = useI18n();
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const conversationsRef = useRef(input.conversations);
   conversationsRef.current = input.conversations;
   const selectedRef = useRef(input.selectedConversationId);
@@ -60,6 +64,7 @@ export function useMessageNotifications(input: {
           isActiveConversation: selectedRef.current === conversation.id,
           visible: typeof document === 'undefined' || document.visibilityState === 'visible',
           contentEnabled,
+          locale: languageRef.current,
         } as const;
 
         // Suppression zuerst prüfen — ohne Inhalt entschlüsseln zu müssen.

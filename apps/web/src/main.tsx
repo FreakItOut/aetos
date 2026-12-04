@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
-import { E2EEProvider } from './e2ee/E2EEProvider';
+import { I18nProvider } from './i18n/I18nProvider';
 import { isTauriRuntime } from './lib/client';
 import { installServerDeepLinkHandler } from './lib/deep-link';
 import { registerServiceWorker } from './lib/pwa';
@@ -26,11 +26,11 @@ if (isTauriRuntime()) {
 createRoot(container).render(
   <StrictMode>
     <Router>
-      <AuthProvider>
-        <E2EEProvider>
+      <I18nProvider>
+        <AuthProvider>
           <App />
-        </E2EEProvider>
-      </AuthProvider>
+        </AuthProvider>
+      </I18nProvider>
     </Router>
   </StrictMode>,
 );

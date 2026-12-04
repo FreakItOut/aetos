@@ -8,6 +8,7 @@ import {
   type ServerLinkPayload,
 } from '../lib/deep-link';
 import { displayServerUrl } from '../lib/server-url';
+import { useT } from '../i18n/I18nProvider';
 
 export interface ServerLinkDialogProps {
   /** Injizierbar für Tests; Default ist ein echter Seiten-Reload. */
@@ -30,6 +31,7 @@ function hostOf(url: string): string {
  * erscheint auch beim Kaltstart, wenn die Pending-URL vor dem Mount eintrifft.
  */
 export function ServerLinkDialog({ reload }: ServerLinkDialogProps): ReactNode {
+  const t = useT();
   const [pending, setPending] = useState<ServerLinkPayload | null>(() => getPendingServerLink());
 
   useEffect(() => {
@@ -70,12 +72,14 @@ export function ServerLinkDialog({ reload }: ServerLinkDialogProps): ReactNode {
         className="card w-full max-w-md p-5"
       >
         <h2 id="server-link-title" className="text-base font-semibold text-zinc-100">
-          Server wechseln?
+          {t('serverLink.title')}
         </h2>
 
         <dl className="mt-3 space-y-2 text-sm">
           <div>
-            <dt className="text-xs tracking-wide text-zinc-500 uppercase">Aktuell</dt>
+            <dt className="text-xs tracking-wide text-zinc-500 uppercase">
+              {t('serverLink.current')}
+            </dt>
             <dd>
               <code
                 data-testid="server-link-current"
@@ -86,7 +90,9 @@ export function ServerLinkDialog({ reload }: ServerLinkDialogProps): ReactNode {
             </dd>
           </div>
           <div>
-            <dt className="text-xs tracking-wide text-zinc-500 uppercase">Neu</dt>
+            <dt className="text-xs tracking-wide text-zinc-500 uppercase">
+              {t('serverLink.new')}
+            </dt>
             <dd>
               <code
                 data-testid="server-link-next"
@@ -99,22 +105,20 @@ export function ServerLinkDialog({ reload }: ServerLinkDialogProps): ReactNode {
         </dl>
 
         <p className="mt-3 text-sm text-zinc-400">
-          Ziel-Host: <strong className="break-all font-semibold text-zinc-100">{nextHost}</strong>
+          {t('serverLink.targetHost')}{' '}
+          <strong className="break-all font-semibold text-zinc-100">{nextHost}</strong>
         </p>
 
         <div className="mt-3">
-          <Alert tone="info">
-            Die lokale Sitzung wird beendet. E2EE-Schlüssel bleiben lokal. Wechsle nur zu Servern,
-            denen du vertraust.
-          </Alert>
+          <Alert tone="info">{t('serverLink.warning')}</Alert>
         </div>
 
         <div className="mt-4 flex justify-end gap-2">
           <Button data-testid="server-link-cancel" variant="ghost" onClick={onCancel}>
-            Abbrechen
+            {t('serverLink.cancel')}
           </Button>
           <Button data-testid="server-link-confirm" onClick={onConfirm}>
-            Wechseln
+            {t('serverLink.confirm')}
           </Button>
         </div>
       </div>

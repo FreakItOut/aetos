@@ -1,9 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { NexusE2EE } from '@nexus/sdk';
 import { useAuth } from '../auth/AuthProvider';
+import { useT } from '../i18n/I18nProvider';
 import {
-  ORPHANED_STORE_MESSAGE,
-  WRONG_PASSPHRASE_MESSAGE,
   classifyE2EEError,
   getE2EE,
   getE2EEFingerprint,
@@ -39,6 +38,7 @@ export interface E2EEContextValue {
 const E2EEContext = createContext<E2EEContextValue | null>(null);
 
 export function E2EEProvider({ children }: { children: ReactNode }): ReactNode {
+  const t = useT();
   const { status: authStatus } = useAuth();
   const [status, setStatus] = useState<E2EEStatus>('locked');
   const [fingerprint, setFingerprint] = useState<string | null>(null);
@@ -81,17 +81,17 @@ export function E2EEProvider({ children }: { children: ReactNode }): ReactNode {
       const failure = classifyE2EEError(cause, mode);
       const message =
         failure === 'orphaned-store'
-          ? ORPHANED_STORE_MESSAGE
+          ? t('e2ee.error.orphanedStore')
           : failure === 'wrong-passphrase'
-            ? WRONG_PASSPHRASE_MESSAGE
+            ? t('e2ee.error.wrongPassphrase')
             : cause instanceof Error && cause.message
               ? cause.message
-              : 'Entsperren fehlgeschlagen.';
+              : t('e2ee.error.unlock');
       setOrphanedStore(failure === 'orphaned-store');
       setError(message);
       throw new Error(message);
     }
-  }, []);
+  }, [t]);
 
   const unlock = useCallback((passphrase: string): Promise<void> => run(() => unlockE2EE(passphrase), 'unlock'), [run]);
   const setup = useCallback((passphrase: string): Promise<void> => run(() => setupE2EE(passphrase), 'setup'), [run]);

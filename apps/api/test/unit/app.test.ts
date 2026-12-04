@@ -154,6 +154,48 @@ describe('Authentifizierungspflicht', () => {
   });
 });
 
+describe('Admin-Audit-Route (ohne DB)', () => {
+  const managerToken = Buffer.alloc(32, 7).toString('base64');
+  const authorization = `Bearer ${managerToken}`;
+
+  it('verlangt den Manager-Token', async () => {
+    const { app } = await buildTestApp({ MANAGER_TOKEN: managerToken });
+    const missing = await app.inject({ method: 'GET', url: '/api/v1/admin/audit' });
+    expect(missing.statusCode).toBe(401);
+    expect(missing.json().error.code).toBe('manager_unauthorized');
+
+    const wrong = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/audit',
+      headers: { authorization: 'Bearer falsch' },
+    });
+    expect(wrong.statusCode).toBe(401);
+    expect(wrong.json().error.code).toBe('manager_unauthorized');
+    await app.close();
+  });
+
+  it.each([
+    'limit=0',
+    'limit=201',
+    'before=0',
+    'action=*',
+    'action=session*foo',
+    'actorUserId=kein-uuid',
+    'from=gestern',
+    'from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z',
+  ])('lehnt ungültige Query %s vor der DB-Abfrage ab', async (query) => {
+    const { app } = await buildTestApp({ MANAGER_TOKEN: managerToken });
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/v1/admin/audit?${query}`,
+      headers: { authorization },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('validation_failed');
+    await app.close();
+  });
+});
+
 describe('CSRF-Origin-Check', () => {
   it('blockiert zustandsändernde Requests von fremden Origins', async () => {
     const { app } = await buildTestApp();

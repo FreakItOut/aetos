@@ -10,9 +10,7 @@ import {
   validatePassphrase,
   type KeyBackupRestoreResult,
 } from '../lib/e2ee';
-
-const MISMATCH_MESSAGE = 'Passphrasen stimmen nicht überein.';
-const NO_FILE_MESSAGE = 'Bitte eine Sicherungsdatei auswählen.';
+import { useT } from '../i18n/I18nProvider';
 
 /** Lokaler Download via Blob-URL (kein Server-Upload). */
 function downloadTextFile(fileName: string, text: string): void {
@@ -52,6 +50,7 @@ export interface KeyBackupActionsProps {
  * Kein automatischer Upload; Restore füllt nur Lücken.
  */
 export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): ReactNode {
+  const t = useT();
   const { status } = useE2EE();
   const ready = status === 'ready';
   const reload = onReload ?? (() => window.location.reload());
@@ -78,18 +77,18 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
       return;
     }
     if (passphrase !== confirm) {
-      setCreateError(MISMATCH_MESSAGE);
+      setCreateError(t('keyBackup.error.mismatch'));
       return;
     }
     setCreateBusy(true);
     try {
       const { fileName, text } = await createKeyBackup(passphrase);
       downloadTextFile(fileName, text);
-      setCreateNotice('Sicherung heruntergeladen.');
+      setCreateNotice(t('keyBackup.notice.created'));
       setPassphrase('');
       setConfirm('');
     } catch (cause) {
-      setCreateError(messageOf(cause, 'Sicherung konnte nicht erstellt werden.'));
+      setCreateError(messageOf(cause, t('keyBackup.error.create')));
     } finally {
       setCreateBusy(false);
     }
@@ -111,7 +110,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
       return;
     }
     if (file === null) {
-      setImportError(NO_FILE_MESSAGE);
+      setImportError(t('keyBackup.error.noFile'));
       return;
     }
     // Größe VOR dem Einlesen prüfen: riesige Datei darf den Tab nicht blockieren.
@@ -127,7 +126,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
       setImportPassphrase('');
       setFile(null);
     } catch (cause) {
-      setImportError(messageOf(cause, 'Sicherung konnte nicht eingespielt werden.'));
+      setImportError(messageOf(cause, t('keyBackup.error.import')));
     } finally {
       setImportBusy(false);
     }
@@ -137,18 +136,15 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
     <section className="space-y-4 border-t border-white/10 pt-4">
       <div>
         <p className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
-          Sicherung &amp; Geräte-Umzug
+          {t('keyBackup.section')}
         </p>
-        <p className="mt-1 text-xs text-zinc-500">
-          Verschlüsselte Sicherung des Verlaufs (Chats, Sitzungen, Sender-Keys) für ein neues
-          Gerät. Die Datei bleibt lokal; es findet kein Upload statt.
-        </p>
+        <p className="mt-1 text-xs text-zinc-500">{t('keyBackup.description')}</p>
       </div>
 
       <form onSubmit={(event) => void submitCreate(event)} className="space-y-2">
-        <p className="text-sm font-medium text-zinc-200">Sicherung erstellen</p>
+        <p className="text-sm font-medium text-zinc-200">{t('keyBackup.create')}</p>
         <Input
-          label="Backup-Passphrase"
+          label={t('keyBackup.passphrase')}
           type="password"
           data-testid="e2ee-backup-passphrase"
           value={passphrase}
@@ -157,7 +153,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
           onChange={(event) => setPassphrase(event.target.value)}
         />
         <Input
-          label="Passphrase bestätigen"
+          label={t('keyBackup.confirm')}
           type="password"
           data-testid="e2ee-backup-confirm"
           value={confirm}
@@ -165,9 +161,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
           disabled={!ready || createBusy}
           onChange={(event) => setConfirm(event.target.value)}
         />
-        <p className="text-xs text-zinc-500">
-          Diese Passphrase ist unabhängig vom Login und nicht wiederherstellbar.
-        </p>
+        <p className="text-xs text-zinc-500">{t('keyBackup.independent')}</p>
         {createError !== null ? <Alert>{createError}</Alert> : null}
         {createNotice !== null ? <Alert tone="success">{createNotice}</Alert> : null}
         <div className="flex justify-end">
@@ -177,7 +171,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
             pending={createBusy}
             disabled={!ready || createBusy}
           >
-            Sicherung erstellen
+            {t('keyBackup.createButton')}
           </Button>
         </div>
       </form>
@@ -186,9 +180,9 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
         onSubmit={(event) => void submitImport(event)}
         className="space-y-2 border-t border-white/5 pt-3"
       >
-        <p className="text-sm font-medium text-zinc-200">Sicherung einspielen</p>
+        <p className="text-sm font-medium text-zinc-200">{t('keyBackup.import')}</p>
         <Input
-          label="Sicherungsdatei"
+          label={t('keyBackup.file')}
           type="file"
           accept=".json,application/json"
           data-testid="e2ee-backup-file"
@@ -196,7 +190,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
           onChange={onFileChange}
         />
         <Input
-          label="Backup-Passphrase"
+          label={t('keyBackup.passphrase')}
           type="password"
           data-testid="e2ee-backup-import-passphrase"
           value={importPassphrase}
@@ -208,14 +202,15 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
         {importResult !== null ? (
           <div className="space-y-2">
             <p className="text-sm text-emerald-200" data-testid="e2ee-backup-result">
-              {importResult.imported} Einträge übernommen, {importResult.skipped} übersprungen
+              {t('keyBackup.result', {
+                imported: importResult.imported,
+                skipped: importResult.skipped,
+              })}
             </p>
-            <p className="text-xs text-zinc-500">
-              Seite neu laden, damit der Verlauf erscheint.
-            </p>
+            <p className="text-xs text-zinc-500">{t('keyBackup.resultHint')}</p>
             <div className="flex justify-end">
               <Button type="button" data-testid="e2ee-backup-reload" onClick={reload}>
-                Neu laden
+                {t('keyBackup.reload')}
               </Button>
             </div>
           </div>
@@ -227,7 +222,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
             pending={importBusy}
             disabled={!ready || importBusy}
           >
-            Sicherung einspielen
+            {t('keyBackup.importButton')}
           </Button>
         </div>
       </form>

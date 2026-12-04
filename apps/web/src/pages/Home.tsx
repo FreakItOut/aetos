@@ -3,22 +3,32 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useDirectory, type SettablePresence } from '../hooks/useDirectory';
 import { Alert, Badge, Button, PresenceDot, Spinner } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/messages.de';
 
-const STATUS_OPTIONS: Array<{ value: SettablePresence; label: string }> = [
-  { value: 'online', label: 'Online' },
-  { value: 'idle', label: 'Abwesend' },
-  { value: 'dnd', label: 'Nicht stören' },
+const STATUS_OPTIONS: Array<{ value: SettablePresence; labelKey: TranslationKey }> = [
+  { value: 'online', labelKey: 'presence.online' },
+  { value: 'idle', labelKey: 'presence.idle' },
+  { value: 'dnd', labelKey: 'presence.dnd' },
 ];
 
-const CONNECTION_LABELS: Record<string, string> = {
-  idle: 'Verbindung wird aufgebaut …',
-  connecting: 'Verbinde …',
-  open: 'Live',
-  reconnecting: 'Neuverbindung …',
-  closed: 'Getrennt',
+const CONNECTION_KEYS: Record<string, TranslationKey> = {
+  idle: 'connection.idle',
+  connecting: 'connection.connecting',
+  open: 'connection.open',
+  reconnecting: 'connection.reconnecting',
+  closed: 'connection.closed',
+};
+
+const PRESENCE_KEYS: Record<string, TranslationKey> = {
+  online: 'presence.online',
+  idle: 'presence.idle',
+  dnd: 'presence.dnd',
+  offline: 'presence.offline',
 };
 
 export function HomePage(): ReactNode {
+  const t = useT();
   const { profile, signOut } = useAuth();
   const { users, socketStatus, myPresence, setPresence, loading, error, reload } =
     useDirectory(true);
@@ -33,7 +43,8 @@ export function HomePage(): ReactNode {
           <div>
             <h1 className="text-lg font-semibold tracking-tight">Nexus</h1>
             <p className="text-sm text-zinc-400">
-              Angemeldet als <span className="text-zinc-200">@{profile?.user.handle}</span>
+              {t('home.signedInAs')}{' '}
+              <span className="text-zinc-200">@{profile?.user.handle}</span>
             </p>
           </div>
         </div>
@@ -44,16 +55,19 @@ export function HomePage(): ReactNode {
             ) : (
               <Spinner />
             )}
-            {CONNECTION_LABELS[socketStatus] ?? socketStatus}
+            {(() => {
+              const key = CONNECTION_KEYS[socketStatus];
+              return key === undefined ? socketStatus : t(key);
+            })()}
           </Badge>
           <Link to="/">
-            <Button variant="ghost">Chat</Button>
+            <Button variant="ghost">{t('app.chat')}</Button>
           </Link>
           <Link to="/settings">
-            <Button variant="ghost">Einstellungen</Button>
+            <Button variant="ghost">{t('app.settings')}</Button>
           </Link>
           <Button variant="subtle" onClick={() => void signOut()}>
-            Abmelden
+            {t('app.signOut')}
           </Button>
         </div>
       </header>
@@ -62,7 +76,7 @@ export function HomePage(): ReactNode {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm text-zinc-300">
             <PresenceDot status={myPresence} />
-            Dein Status
+            {t('home.yourStatus')}
           </div>
           <div className="flex gap-1 rounded-lg bg-white/5 p-1">
             {STATUS_OPTIONS.map((option) => (
@@ -76,7 +90,7 @@ export function HomePage(): ReactNode {
                     : 'text-zinc-300 hover:bg-white/5'
                 }`}
               >
-                {option.label}
+                {t(option.labelKey)}
               </button>
             ))}
           </div>
@@ -88,17 +102,17 @@ export function HomePage(): ReactNode {
       <section className="card flex-1 p-4">
         <header className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold tracking-wide text-zinc-400 uppercase">
-            Nutzer ({users.length})
+            {t('home.usersCount', { count: users.length })}
           </h2>
           <Button variant="subtle" onClick={() => void reload()} pending={loading}>
-            Aktualisieren
+            {t('home.refresh')}
           </Button>
         </header>
 
         {users.length === 0 && !loading ? (
           <div className="py-10 text-center">
-            <p className="text-sm text-zinc-400">Noch keine weiteren Nutzer</p>
-            <p className="mt-1 text-xs text-zinc-500">Sobald sich jemand registriert, erscheint die Person hier live.</p>
+            <p className="text-sm text-zinc-400">{t('home.empty.title')}</p>
+            <p className="mt-1 text-xs text-zinc-500">{t('home.empty.body')}</p>
           </div>
         ) : null}
 
@@ -118,13 +132,10 @@ export function HomePage(): ReactNode {
                 </div>
               </div>
               <Badge tone={user.presence.status === 'online' ? 'success' : 'neutral'}>
-                {user.presence.status === 'online'
-                  ? 'Online'
-                  : user.presence.status === 'idle'
-                    ? 'Abwesend'
-                    : user.presence.status === 'dnd'
-                      ? 'Nicht stören'
-                      : 'Offline'}
+                {(() => {
+                  const key = PRESENCE_KEYS[user.presence.status];
+                  return key === undefined ? user.presence.status : t(key);
+                })()}
               </Badge>
             </li>
           ))}
@@ -132,7 +143,7 @@ export function HomePage(): ReactNode {
       </section>
 
       <footer className="pb-2 text-center text-xs text-zinc-600">
-        Nexus · Ende-zu-Ende-verschlüsselte Kommunikation
+        {t('home.footer')}
       </footer>
     </div>
   );

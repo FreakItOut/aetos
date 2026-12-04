@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Spinner } from '../components/ui';
 import { qualityLabel } from './callState';
 import { routeLabel } from './callDiagnostics';
 import type { UseCallResult } from './useCall';
+import { useI18n } from '../i18n/I18nProvider';
 
 /**
  * Sprachchat als angedocktes Panel (kein Modal):
@@ -14,6 +15,7 @@ import type { UseCallResult } from './useCall';
  * Remote-Audio hängt unsichtbar im DOM (siehe `useCall`).
  */
 export function CallOverlay({ call, title }: { call: UseCallResult; title: string }): ReactNode {
+  const { language, t } = useI18n();
   const { status, endCall } = call;
   const active = status === 'active';
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -53,25 +55,25 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
   const statusBadge = active ? (
     <Badge tone="success">
       <span className="inline-block size-1.5 animate-pulse rounded-full bg-emerald-400" />
-      Verbunden · {call.durationLabel}
+      {t('call.connected', { duration: call.durationLabel })}
     </Badge>
   ) : status === 'ringing' ? (
     <Badge tone="brand">
       <span className="inline-block size-1.5 animate-pulse rounded-full bg-indigo-300" />
-      Klingelt …
+      {t('call.ringing')}
     </Badge>
   ) : status === 'connecting' ? (
     <Badge>
-      <Spinner /> Warte auf Verbindung
+      <Spinner /> {t('call.connecting')}
     </Badge>
   ) : (
-    <Badge tone="neutral">Fehler</Badge>
+    <Badge tone="neutral">{t('call.error')}</Badge>
   );
 
   if (collapsed) {
     return (
       <aside
-        aria-label="Sprachchat"
+        aria-label={t('call.sidebar')}
         data-testid="call-overlay"
         data-collapsed="true"
         className="flex shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-white/10 bg-zinc-900/90 text-zinc-100 shadow-[0_-12px_32px_-18px_rgba(0,0,0,0.8)] backdrop-blur lg:hidden"
@@ -85,12 +87,12 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             <p className="truncate text-xs font-semibold text-zinc-100">{title}</p>
             <p className="truncate text-[10px] text-zinc-400">
               {active
-                ? `Verbunden · ${call.durationLabel}`
+                ? t('call.connected', { duration: call.durationLabel })
                 : status === 'ringing'
-                  ? 'Klingelt …'
+                  ? t('call.ringing')
                   : status === 'connecting'
-                    ? 'Warte auf Verbindung'
-                    : 'Fehler'}
+                    ? t('call.connecting')
+                    : t('call.error')}
             </p>
           </div>
           {call.sframe ? (
@@ -105,8 +107,8 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           <button
             type="button"
             data-testid="call-mute"
-            aria-label={call.micEnabled ? 'Mikrofon stummschalten' : 'Mikrofon aktivieren'}
-            title={call.micEnabled ? 'Mikrofon stummschalten' : 'Mikrofon aktivieren'}
+            aria-label={call.micEnabled ? t('call.mute') : t('call.unmute')}
+            title={call.micEnabled ? t('call.mute') : t('call.unmute')}
             disabled={!active}
             onClick={() => void call.toggleMic()}
             className={`focus-ring grid size-8 shrink-0 place-items-center rounded-lg border text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -120,8 +122,8 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           <button
             type="button"
             data-testid="call-expand"
-            aria-label="Call vergrößern"
-            title="Call vergrößern"
+            aria-label={t('call.expand')}
+            title={t('call.expand')}
             aria-expanded={false}
             onClick={() => setCollapsed(false)}
             className="focus-ring grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/5 text-xs text-zinc-300 transition hover:bg-white/10"
@@ -134,7 +136,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             className="px-2.5 py-1.5 text-xs"
             onClick={() => void endCall()}
           >
-            Verlassen
+            {t('call.leave')}
           </Button>
         </div>
       </aside>
@@ -143,7 +145,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
 
   return (
     <aside
-      aria-label="Sprachchat"
+      aria-label={t('call.sidebar')}
       data-testid="call-overlay"
       className="flex max-h-[45dvh] min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-white/10 bg-zinc-900/85 text-zinc-100 shadow-[0_-12px_32px_-18px_rgba(0,0,0,0.8)] backdrop-blur lg:max-h-none lg:w-[344px] lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-[-12px_0_32px_-20px_rgba(0,0,0,0.8)]"
     >
@@ -151,7 +153,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
       <header className="flex shrink-0 items-start gap-2 border-b border-white/10 px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-semibold tracking-[0.14em] text-indigo-300 uppercase">
-            Sprachchat
+            {t('call.sidebar')}
           </p>
           <h2 className="truncate text-sm font-semibold text-zinc-100" title={title}>
             {title}
@@ -160,24 +162,24 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             {statusBadge}
             {call.sframe && call.remoteEncryption !== 'partial' ? (
               <span data-testid="call-sframe">
-                <Badge tone="success">🔒 E2EE (SFrame)</Badge>
+                <Badge tone="success">{t('call.e2eeSframe')}</Badge>
               </span>
             ) : null}
             {call.remoteEncryption === 'partial' ? (
               <span data-testid="call-sframe-incomplete">
-                <Badge tone="neutral">⚠ E2EE unvollständig</Badge>
+                <Badge tone="neutral">{t('call.e2eeIncomplete')}</Badge>
               </span>
             ) : null}
             <Badge tone={call.quality === 'poor' ? 'neutral' : 'brand'}>
-              Qualität: {qualityLabel(call.quality)}
+              {t('call.quality', { quality: qualityLabel(call.quality, language) })}
             </Badge>
           </div>
         </div>
         <button
           type="button"
           data-testid="call-collapse"
-          aria-label="Call einklappen"
-          title="Call einklappen"
+          aria-label={t('call.collapse')}
+          title={t('call.collapse')}
           aria-expanded
           onClick={() => setCollapsed(true)}
           className="focus-ring -mr-1 grid size-8 shrink-0 place-items-center rounded-lg text-sm text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200 lg:hidden"
@@ -195,7 +197,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
               <button
                 type="button"
                 className="focus-ring shrink-0 rounded px-1 text-xs text-rose-200/80 hover:text-rose-100"
-                aria-label="Fehler schließen"
+                aria-label={t('app.closeError')}
                 onClick={call.clearError}
               >
                 ✕
@@ -211,7 +213,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             role="alert"
             className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200"
           >
-            Mindestens ein Teilnehmer nutzt keine SFrame-Verschlüsselung.
+            {t('call.e2eePartialWarning')}
           </p>
         ) : null}
 
@@ -219,14 +221,16 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
         <section className="rounded-xl border border-white/5 bg-black/20 p-2">
           <div className="mb-1 flex items-center justify-between gap-2 px-1">
             <h3 className="text-[10px] font-semibold tracking-[0.12em] text-zinc-500 uppercase">
-              Teilnehmer ({call.participants.length})
+              {t('call.participants', { count: call.participants.length })}
             </h3>
             {call.participants.some((participant) => participant.isSpeaking) ? (
-              <span className="text-[10px] font-medium text-emerald-300">spricht</span>
+              <span className="text-[10px] font-medium text-emerald-300">
+                {t('call.speaking')}
+              </span>
             ) : null}
           </div>
           {call.participants.length === 0 ? (
-            <p className="px-1 py-2 text-center text-xs text-zinc-500">Noch niemand im Raum.</p>
+            <p className="px-1 py-2 text-center text-xs text-zinc-500">{t('call.empty')}</p>
           ) : (
             <ul className="max-h-44 space-y-0.5 overflow-y-auto" data-testid="call-participants">
               {call.participants.map((participant) => (
@@ -249,13 +253,15 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
                   <span className="min-w-0 flex-1 truncate text-xs text-zinc-200">
                     {participant.name}
                   </span>
-                  <span className="sr-only">{participant.isSpeaking ? 'spricht' : 'still'}</span>
+                  <span className="sr-only">
+                    {participant.isSpeaking ? t('call.speaking') : t('call.silent')}
+                  </span>
                   {participant.isSpeaking ? (
                     <span
                       aria-hidden
                       className="text-[9px] font-medium tracking-wide text-emerald-300 uppercase"
                     >
-                      spricht
+                      {t('call.speaking')}
                     </span>
                   ) : null}
                 </li>
@@ -278,7 +284,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
               />
             </div>
             <p className="mt-1 truncate text-[10px] text-zinc-400">
-              Bildschirm von {call.remoteScreen.participantName}
+              {t('call.screenFrom', { name: call.remoteScreen.participantName })}
             </p>
           </section>
         ) : null}
@@ -306,14 +312,10 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
                   call.sframe ? 'text-emerald-200/90' : 'text-sky-200/90'
                 }`}
               >
-                {call.sframe
-                  ? 'Medien sind Ende-zu-Ende-verschlüsselt (SFrame); der SFU sieht nur Chiffrat.'
-                  : 'Medien sind transportverschlüsselt (DTLS-SRTP); SFrame-E2EE folgt.'}
+                {call.sframe ? t('call.e2eeOn') : t('call.e2eeTransport')}
               </span>
               <span className="mt-0.5 block text-[10px] leading-snug text-zinc-400">
-                {detailsOpen
-                  ? 'Beim Screen-Share wird auch Systemaudio übertragen, sofern Browser und Betriebssystem es freigeben.'
-                  : 'Details'}
+                {detailsOpen ? t('call.detailsBody') : t('call.details')}
               </span>
             </span>
             <span aria-hidden className="mt-px shrink-0 text-[10px] text-zinc-500">
@@ -335,7 +337,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
               📶
             </span>
             <span className="min-w-0 flex-1 text-[10px] text-zinc-400">
-              Handy-Anrufe nur im WLAN
+              {t('call.networkHint')}
             </span>
             <span aria-hidden className="shrink-0 text-[10px] text-zinc-500">
               {networkHintOpen ? '▴' : '▾'}
@@ -346,8 +348,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
               data-testid="call-network-hint"
               className="px-2 pb-2 text-[10px] leading-snug text-zinc-500"
             >
-              Sprachanrufe übertragen dauerhaft Daten. Im Mobilfunknetz kann das Datenvolumen
-              belasten — im WLAN ist es stabiler und günstiger.
+              {t('call.networkHintBody')}
             </p>
           ) : null}
         </div>
@@ -358,9 +359,13 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             data-testid="call-diagnostics"
             className="flex items-center justify-between gap-2 px-0.5 text-[10px] text-zinc-500"
           >
-            <span className="truncate">Verbindung: {routeLabel(call.diagnostics.route)}</span>
+            <span className="truncate">
+              {t('call.diagnostics', { route: routeLabel(call.diagnostics.route, language) })}
+            </span>
             <span className="shrink-0 tabular-nums">
-              {call.diagnostics.rttMs !== null ? `${call.diagnostics.rttMs} ms RTT` : 'RTT —'}
+              {call.diagnostics.rttMs !== null
+                ? t('call.rtt', { ms: call.diagnostics.rttMs })
+                : t('call.rttUnknown')}
             </span>
           </div>
         ) : null}
@@ -368,9 +373,9 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           <span
             data-testid="call-key-fp"
             className="font-mono"
-            title="Call-Key-Fingerprint (SHA-256, 8 Hex)"
+            title={t('call.keyFingerprintTitle')}
           >
-            Key {call.keyFingerprint ?? '—'}
+            {t('call.keyFingerprint', { fingerprint: call.keyFingerprint ?? '—' })}
           </span>
           <span className="sr-only" data-testid="call-screen-encrypted">
             {call.screenEncrypted ? 'true' : 'false'}
@@ -378,7 +383,9 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           <span className="sr-only" data-testid="call-remote-e2ee">
             {call.remoteEncryption}
           </span>
-          <span className="truncate">{call.sframe ? 'SFrame aktiv' : 'Transport-E2EE'}</span>
+          <span className="truncate">
+            {call.sframe ? t('call.sframeActive') : t('call.transportE2EE')}
+          </span>
         </div>
       </div>
 
@@ -391,9 +398,9 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             className="col-span-2 px-2 py-1.5 text-xs"
             disabled={!active}
             onClick={() => void call.toggleMic()}
-            title={call.micEnabled ? 'Mikrofon stummschalten' : 'Mikrofon aktivieren'}
+            title={call.micEnabled ? t('call.mute') : t('call.unmute')}
           >
-            {call.micEnabled ? '🎙️ Mikrofon an' : '🔇 Stumm'}
+            {call.micEnabled ? t('call.micOn') : t('call.micOff')}
           </Button>
           <Button
             data-testid="call-share-text"
@@ -401,9 +408,9 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             className="px-2 py-1.5 text-xs"
             disabled={!active}
             onClick={() => void call.setScreenShareMode('text')}
-            title="Bildschirm teilen (Text/Schärfe)"
+            title={t('call.shareTextTitle')}
           >
-            🖥️ Text
+            {t('call.shareText')}
           </Button>
           <Button
             data-testid="call-share-motion"
@@ -411,9 +418,9 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             className="px-2 py-1.5 text-xs"
             disabled={!active}
             onClick={() => void call.setScreenShareMode('motion')}
-            title="Bildschirm teilen (Bewegung/Framerate)"
+            title={t('call.shareMotionTitle')}
           >
-            🎞️ Bewegung
+            {t('call.shareMotion')}
           </Button>
           {call.screenShare !== 'off' ? (
             <Button
@@ -423,7 +430,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
               disabled={!active}
               onClick={() => void call.setScreenShareMode(null)}
             >
-              Teilen beenden
+              {t('call.shareStop')}
             </Button>
           ) : null}
         </div>
@@ -431,7 +438,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
         <div className="flex items-end gap-1.5">
           <label className="min-w-0 flex-1">
             <span className="mb-1 block text-[10px] font-medium tracking-[0.1em] text-zinc-500 uppercase">
-              Mikrofon
+              {t('call.micSelect')}
             </span>
             <select
               value={call.activeMicDeviceId ?? ''}
@@ -440,7 +447,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
               className="focus-ring w-full rounded-lg border border-white/10 bg-zinc-900/80 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
             >
               {call.micDevices.length === 0 ? (
-                <option value="">Kein Mikrofon gefunden</option>
+                <option value="">{t('call.noMic')}</option>
               ) : null}
               {call.micDevices.map((device) => (
                 <option key={device.deviceId} value={device.deviceId}>
@@ -452,8 +459,8 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           <Button
             variant="subtle"
             className="px-2 py-1.5 text-xs"
-            aria-label="Geräteliste aktualisieren"
-            title="Geräteliste aktualisieren"
+            aria-label={t('call.refreshDevices')}
+            title={t('call.refreshDevices')}
             onClick={() => void call.refreshDevices()}
           >
             ⟳
@@ -465,10 +472,10 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
             data-testid="call-end-all"
             variant="subtle"
             className="w-full px-2 py-1.5 text-xs text-rose-200 hover:bg-rose-500/10"
-            title="Beendet den Anruf für alle Teilnehmer (nur Initiator)"
+            title={t('call.endAllTitle')}
             onClick={() => void call.endCallForAll()}
           >
-            Für alle beenden
+            {t('call.endAll')}
           </Button>
         ) : null}
 
@@ -478,7 +485,7 @@ export function CallOverlay({ call, title }: { call: UseCallResult; title: strin
           className="w-full px-2 py-1.5 text-xs"
           onClick={() => void endCall()}
         >
-          Verlassen
+          {t('call.leave')}
         </Button>
       </footer>
     </aside>

@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 import { Button } from './ui';
 import { useInstallPrompt } from '../lib/pwa';
+import { useT } from '../i18n/I18nProvider';
 
 /**
  * Dezenter Installationshinweis unter `beforeinstallprompt`.
  * Nicht auf Desktop-App (Tauri), nicht in Dev, nicht nach Dismiss.
  */
 export function InstallBanner(): ReactNode {
+  const t = useT();
   const { available, install, dismiss } = useInstallPrompt();
   if (!available) return null;
 
@@ -22,20 +24,18 @@ export function InstallBanner(): ReactNode {
         N
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">Nexus installieren</p>
-        <p className="text-[11px] leading-snug text-zinc-400">
-          Als App öffnen — ohne Adressleiste, mit Benachrichtigungen.
-        </p>
+        <p className="text-sm font-medium">{t('install.title')}</p>
+        <p className="text-[11px] leading-snug text-zinc-400">{t('install.body')}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Button className="px-2.5 py-1.5 text-xs" onClick={() => void install()}>
-          Installieren
+          {t('install.action')}
         </Button>
         <Button
           variant="subtle"
           className="px-2 py-1 text-xs"
-          aria-label="Installationshinweis schließen"
-          title="Nicht jetzt"
+          aria-label={t('install.dismiss')}
+          title={t('install.dismissTitle')}
           onClick={dismiss}
         >
           ✕

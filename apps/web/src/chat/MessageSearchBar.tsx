@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 
 /**
  * Suche im geladenen Verlauf: Trefferzähler („3 von 12"), Pfeile zum
@@ -23,8 +24,12 @@ export function MessageSearchBar({
   onNext: () => void;
   onClose: () => void;
 }): ReactNode {
+  const t = useT();
   const safeIndex = total === 0 ? 0 : Math.min(Math.max(currentIndex, 0), total - 1);
-  const counter = total === 0 ? '0 Treffer' : `${safeIndex + 1} von ${total}`;
+  const counter =
+    total === 0
+      ? t('search.noHits')
+      : t('search.count', { current: safeIndex + 1, total });
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   // Ctrl/Cmd+K fokussiert die (bereits geöffnete) Nachrichtensuche.
@@ -66,8 +71,8 @@ export function MessageSearchBar({
         value={query}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Im Verlauf suchen …"
-        aria-label="Nachrichten im Verlauf durchsuchen"
+        placeholder={t('search.placeholder')}
+        aria-label={t('search.aria')}
         autoFocus
         className="focus-ring min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-900/80 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500"
       />
@@ -82,8 +87,8 @@ export function MessageSearchBar({
         data-testid="message-search-prev"
         variant="subtle"
         className="px-2 py-1 text-xs"
-        aria-label="Vorheriger Treffer"
-        title="Vorheriger Treffer (Shift+Enter)"
+        aria-label={t('search.prev')}
+        title={t('search.prevTitle')}
         disabled={total === 0}
         onClick={onPrev}
       >
@@ -93,8 +98,8 @@ export function MessageSearchBar({
         data-testid="message-search-next"
         variant="subtle"
         className="px-2 py-1 text-xs"
-        aria-label="Nächster Treffer"
-        title="Nächster Treffer (Enter)"
+        aria-label={t('search.next')}
+        title={t('search.nextTitle')}
         disabled={total === 0}
         onClick={onNext}
       >
@@ -104,8 +109,8 @@ export function MessageSearchBar({
         data-testid="message-search-close"
         variant="subtle"
         className="px-2 py-1 text-xs"
-        aria-label="Suche schließen"
-        title="Suche schließen (Esc)"
+        aria-label={t('search.close')}
+        title={t('search.closeTitle')}
         onClick={onClose}
       >
         ✕

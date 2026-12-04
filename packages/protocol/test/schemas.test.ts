@@ -1,6 +1,9 @@
 ﻿import { describe, expect, it } from 'vitest';
 import {
   ErrorCodes,
+  adminAuditActionFilterSchema,
+  adminAuditQuerySchema,
+  adminAuditResponseSchema,
   handleSchema,
   loginRequestSchema,
   messageEnvelopeSchema,
@@ -179,5 +182,88 @@ describe('messageSchema.envelope.prekeyMessage', () => {
     const { prekeyMessage: _omit, ...envelope } = message.envelope;
     const result = messageSchema.safeParse({ ...message, envelope });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('adminAuditQuerySchema', () => {
+  it('setzt den Default-Limit auf 50', () => {
+    const query = adminAuditQuerySchema.parse({});
+    expect(query.limit).toBe(50);
+    expect(query.before).toBeUndefined();
+    expect(query.action).toBeUndefined();
+  });
+
+  it('akzeptiert Limit-Grenzen 1 und 200, lehnt 0 und 201 ab', () => {
+    expect(adminAuditQuerySchema.safeParse({ limit: '1' }).success).toBe(true);
+    expect(adminAuditQuerySchema.safeParse({ limit: '200' }).success).toBe(true);
+    expect(adminAuditQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+    expect(adminAuditQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
+    expect(adminAuditQuerySchema.safeParse({ limit: '1.5' }).success).toBe(false);
+  });
+
+  it('coerced before zu einer positiven Ganzzahl', () => {
+    const parsed = adminAuditQuerySchema.parse({ before: '42' });
+    expect(parsed.before).toBe(42);
+    expect(adminAuditQuerySchema.safeParse({ before: '0' }).success).toBe(false);
+    expect(adminAuditQuerySchema.safeParse({ before: 'abc' }).success).toBe(false);
+  });
+
+  it.each(['user.login', 'session.*', 'admin.user.passkeys.revoke'])(
+    'akzeptiert den Aktionsfilter %j',
+    (action) => {
+      expect(adminAuditActionFilterSchema.safeParse(action).success).toBe(true);
+    },
+  );
+
+  it.each(['', '*', 'session*foo', 'session.**', ' user.login '])(
+    'lehnt den Aktionsfilter %j nach dem Trimmen ab, wenn er ungültig ist',
+    (action) => {
+      const result = adminAuditActionFilterSchema.safeParse(action);
+      // Nur der getrimmte exakte Wert ist gültig.
+      expect(result.success).toBe(action.trim() === 'user.login');
+    },
+  );
+
+  it('validiert actorUserId als UUID', () => {
+    expect(
+      adminAuditQuerySchema.safeParse({ actorUserId: '8f14e45f-ceea-467a-9f5c-3a1a2b3c4d5e' })
+        .success,
+    ).toBe(true);
+    expect(adminAuditQuerySchema.safeParse({ actorUserId: 'kein-uuid' }).success).toBe(false);
+  });
+
+  it('akzeptiert ISO-Zeitstempel und lehnt from > to ab', () => {
+    expect(
+      adminAuditQuerySchema.safeParse({
+        from: '2026-01-01T00:00:00Z',
+        to: '2026-01-02T00:00:00.000Z',
+      }).success,
+    ).toBe(true);
+    expect(
+      adminAuditQuerySchema.safeParse({
+        from: '2026-01-02T00:00:00Z',
+        to: '2026-01-01T00:00:00Z',
+      }).success,
+    ).toBe(false);
+    expect(adminAuditQuerySchema.safeParse({ from: 'gestern' }).success).toBe(false);
+  });
+
+  it('liefert die erwartete Antwortform', () => {
+    const entry = {
+      id: 7,
+      action: 'user.login',
+      actorUserId: null,
+      actorHandle: null,
+      target: null,
+      ip: '127.0.0.1',
+      meta: { ok: true },
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    expect(adminAuditResponseSchema.safeParse({ entries: [entry], nextBefore: 7 }).success).toBe(
+      true,
+    );
+    expect(adminAuditResponseSchema.safeParse({ entries: [entry], nextBefore: null }).success).toBe(
+      true,
+    );
   });
 });

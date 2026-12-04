@@ -22,6 +22,7 @@ import { parseCallDiagnostics, type CallDiagnostics } from './callDiagnostics';
 import { apiClient } from '../lib/client';
 import { useAuth } from '../auth/AuthProvider';
 import { useE2EE } from '../e2ee/E2EEProvider';
+import { readStoredLanguage, translate, useI18n } from '../i18n/I18nProvider';
 import {
   callConversationTitle,
   incomingCallRemainingMs,
@@ -133,11 +134,12 @@ function sleep(ms: number): Promise<void> {
 
 /** Einheitliche, deutsche Fehlermeldung für Call-REST-Aufrufe. */
 function callFailureMessage(cause: unknown, fallback: string): string {
+  const language = readStoredLanguage();
   if (cause instanceof ApiError) {
-    if (cause.code === 'network_error') return 'Server nicht erreichbar.';
-    if (cause.status === 403) return 'Du bist kein Mitglied dieser Konversation.';
-    if (cause.status === 503) return 'Anrufe sind auf diesem Server nicht verfügbar.';
-    if (cause.status === 409) return 'Der Anruf ist nicht mehr verfügbar.';
+    if (cause.code === 'network_error') return translate(language, 'call.error.serverUnreachable');
+    if (cause.status === 403) return translate(language, 'call.error.notMember');
+    if (cause.status === 503) return translate(language, 'call.error.unavailable');
+    if (cause.status === 409) return translate(language, 'call.error.notAvailable');
     return cause.message.trim() !== '' ? cause.message : fallback;
   }
   return cause instanceof Error && cause.message.trim() !== '' ? cause.message : fallback;
@@ -150,11 +152,12 @@ function hasCallApi(name: 'inviteCall' | 'answerCall' | 'declineCall' | 'endCall
 
 /** Kurzer Hinweis nach einem beendeten Anruf. */
 function callEndNotice(reason: string | null | undefined): string {
-  if (reason === 'declined') return 'Anruf abgelehnt.';
-  if (reason === 'timeout' || reason === 'missed') return 'Anruf verpasst.';
-  if (reason === 'busy') return 'Teilnehmer ist besetzt.';
-  if (reason === 'cancelled') return 'Anruf abgebrochen.';
-  return 'Anruf beendet.';
+  const language = readStoredLanguage();
+  if (reason === 'declined') return translate(language, 'call.notice.declined');
+  if (reason === 'timeout' || reason === 'missed') return translate(language, 'call.notice.missed');
+  if (reason === 'busy') return translate(language, 'call.notice.busy');
+  if (reason === 'cancelled') return translate(language, 'call.notice.cancelled');
+  return translate(language, 'call.notice.ended');
 }
 
 interface StoredCallKey {
@@ -231,6 +234,7 @@ function participantState(participant: {
  * damit der Haupt-Chunk schlank bleibt.
  */
 export function useCall(): UseCallResult {
+  const { t } = useI18n();
   const { e2ee } = useE2EE();
   const { profile } = useAuth();
   const chat = useChat();
@@ -643,7 +647,7 @@ export function useCall(): UseCallResult {
           // Unerwarteter Disconnect: volles Teardown (Mic/Screen/Audio).
           startGenRef.current += 1;
           void session.disconnect().catch(() => undefined);
-          resetCallState('error', 'Verbindung zum Sprachserver beendet.');
+          resetCallState('error', t('call.error.serverClosed'));
         }),
       );
 
@@ -782,7 +786,7 @@ export function useCall(): UseCallResult {
       conversationTitle: callConversationTitle(
         conversation,
         ownerUserIdRef.current,
-        call.initiatorName.trim() !== '' ? call.initiatorName : 'Anruf',
+        call.initiatorName.trim() !== '' ? call.initiatorName : t('call.fallbackTitle'),
       ),
       receivedAt: Date.now(),
     };
@@ -802,7 +806,7 @@ export function useCall(): UseCallResult {
         // Die API kennt (noch) keinen Grund; „Besetzt" nutzt denselben Aufruf.
         await apiClient.declineCall(current.call.id);
       } catch (cause) {
-        setNotice(callFailureMessage(cause, 'Anruf konnte nicht abgelehnt werden.'));
+        setNotice(callFailureMessage(cause, t('call.error.declineFailed')));
       }
     },
     [dismissIncomingCall],
@@ -833,7 +837,7 @@ export function useCall(): UseCallResult {
           if (!isCurrent()) return;
           let message = 'Call konnte nicht gestartet werden.';
           if (cause instanceof ApiError && cause.status === 403) {
-            message = 'Du bist kein Mitglied dieser Konversation.';
+            message = t('call.error.notMember');
           } else if (cause instanceof ApiError && cause.code === 'network_error') {
             message = 'Sprachserver nicht erreichbar.';
           } else if (cause instanceof Error) {
@@ -869,7 +873,7 @@ export function useCall(): UseCallResult {
         } catch {
           if (!isCurrent()) return;
           setStatus('error');
-          setError('Callschlüssel konnte nicht ausgehandelt werden. Bitte erneut versuchen.');
+          setError(t('call.error.keyNegotiation'));
           return;
         }
         if (!isCurrent()) return;
@@ -880,7 +884,7 @@ export function useCall(): UseCallResult {
         }
         if (devices === null) {
           setStatus('error');
-          setError('Callschlüssel konnte nicht ausgehandelt werden. Bitte erneut versuchen.');
+          setError(t('call.error.keyNegotiation'));
           return;
         }
 
@@ -947,7 +951,7 @@ export function useCall(): UseCallResult {
             } catch {
               if (!isCurrent()) return;
               setStatus('error');
-              setError('Callschlüssel konnte nicht ausgehandelt werden. Bitte erneut versuchen.');
+              setError(t('call.error.keyNegotiation'));
               return;
             }
             if (!isCurrent()) return;
@@ -961,7 +965,7 @@ export function useCall(): UseCallResult {
               if (!isCurrent()) return;
               // Kein Commit, kein Connect → kein vergifteter Key.
               setStatus('error');
-              setError('Callschlüssel konnte nicht zugestellt werden. Bitte erneut versuchen.');
+              setError(t('call.error.keyDelivery'));
               return;
             }
             if (!isCurrent()) return;
@@ -991,7 +995,7 @@ export function useCall(): UseCallResult {
         } catch {
           if (!isCurrent()) return;
           setStatus('error');
-          setError('Sprachmodul konnte nicht geladen werden. Bitte neu laden.');
+          setError(t('call.error.moduleLoad'));
           return;
         }
         if (!isCurrent()) return;
@@ -1173,7 +1177,7 @@ export function useCall(): UseCallResult {
             return;
           }
           setConversationId(null);
-          setNotice('In dieser Konversation klingelt oder läuft bereits ein Anruf.');
+          setNotice(t('call.notice.alreadyRinging'));
           return;
         }
 
@@ -1188,7 +1192,7 @@ export function useCall(): UseCallResult {
 
         resetCallState(
           'error',
-          callFailureMessage(cause, 'Anruf konnte nicht gestartet werden.'),
+          callFailureMessage(cause, t('call.error.startFailed')),
         );
       }
     },
@@ -1204,7 +1208,7 @@ export function useCall(): UseCallResult {
     }
     if (!hasCallApi('answerCall')) {
       await declineIncomingCall();
-      setNotice('Anrufe sind auf diesem Server nicht verfügbar.');
+      setNotice(t('call.error.unavailable'));
       return;
     }
 
@@ -1231,7 +1235,7 @@ export function useCall(): UseCallResult {
       activeCallIdRef.current = null;
       activeCallRef.current = null;
       setActiveCall(null);
-      setNotice(callFailureMessage(cause, 'Anruf konnte nicht angenommen werden.'));
+      setNotice(callFailureMessage(cause, t('call.error.acceptFailed')));
     }
   }, [declineIncomingCall, dismissIncomingCall, startCall]);
 

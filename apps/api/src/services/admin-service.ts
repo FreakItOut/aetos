@@ -1,6 +1,27 @@
-import { and, asc, count, eq, gt, ilike, inArray, isNull, max, or, sum } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  like,
+  lt,
+  lte,
+  max,
+  or,
+  sum,
+  type SQL,
+} from 'drizzle-orm';
 import {
   ErrorCodes,
+  type AdminAuditEntry,
+  type AdminAuditQuery,
+  type AdminAuditResponse,
   type AdminCreateUserRequest,
   type AdminStats,
   type AdminUpdateUserRequest,
@@ -9,6 +30,7 @@ import {
 import type { Db } from '../db/client';
 import {
   attachments,
+  auditLog,
   conversations,
   devices,
   messages,
@@ -112,6 +134,71 @@ export class AdminService {
     return {
       users: page.map((row) => AdminService.toAdminUser(row, lastSeen.get(row.id) ?? null)),
       nextCursor: hasMore ? (page.at(-1)?.handle ?? null) : null,
+    };
+  }
+
+  /**
+   * Admin-Audit-Log lesen (neueste zuerst). Authentifizierung erfolgt bereits
+   * über `requireManager`; `meta` wird unverändert durchgereicht.
+   */
+  async listAudit(query: AdminAuditQuery): Promise<AdminAuditResponse> {
+    const filters: SQL[] = [];
+
+    if (query.before !== undefined) {
+      filters.push(lt(auditLog.id, query.before));
+    }
+    if (query.action !== undefined && query.action.length > 0) {
+      if (query.action.endsWith('*')) {
+        const prefix = query.action.slice(0, -1);
+        filters.push(like(auditLog.action, `${escapeLike(prefix)}%`));
+      } else {
+        filters.push(eq(auditLog.action, query.action));
+      }
+    }
+    if (query.actorUserId !== undefined) {
+      filters.push(eq(auditLog.actorUserId, query.actorUserId));
+    }
+    if (query.target !== undefined && query.target.length > 0) {
+      filters.push(ilike(auditLog.target, `%${escapeLike(query.target)}%`));
+    }
+    if (query.from !== undefined) {
+      filters.push(gte(auditLog.createdAt, new Date(query.from)));
+    }
+    if (query.to !== undefined) {
+      filters.push(lte(auditLog.createdAt, new Date(query.to)));
+    }
+
+    const rows = await this.deps.db
+      .select({
+        id: auditLog.id,
+        action: auditLog.action,
+        actorUserId: auditLog.actorUserId,
+        actorHandle: users.handle,
+        target: auditLog.target,
+        ip: auditLog.ip,
+        meta: auditLog.meta,
+        createdAt: auditLog.createdAt,
+      })
+      .from(auditLog)
+      .leftJoin(users, eq(auditLog.actorUserId, users.id))
+      .where(filters.length > 0 ? and(...filters) : undefined)
+      .orderBy(desc(auditLog.id))
+      .limit(query.limit + 1);
+
+    const hasMore = rows.length > query.limit;
+    const page = rows.slice(0, query.limit);
+    return {
+      entries: page.map((row): AdminAuditEntry => ({
+        id: row.id,
+        action: row.action,
+        actorUserId: row.actorUserId,
+        actorHandle: row.actorHandle,
+        target: row.target,
+        ip: row.ip,
+        meta: row.meta ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      nextBefore: hasMore ? (page.at(-1)?.id ?? null) : null,
     };
   }
 

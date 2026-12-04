@@ -93,7 +93,7 @@ fn manager_token(data_dir: &std::path::Path) -> Result<String, String> {
     Ok(token)
 }
 
-fn request(
+pub(crate) fn request(
     config: &ServerConfig,
     method: &str,
     path: &str,
@@ -143,10 +143,10 @@ pub fn list_users(
 ) -> Result<ListUsers, String> {
     let mut params: Vec<String> = Vec::new();
     if let Some(query) = query.filter(|value| !value.trim().is_empty()) {
-        params.push(format!("query={}", urlencoding(query)));
+        params.push(format!("query={}", percent_encode(query)));
     }
     if let Some(cursor) = cursor.filter(|value| !value.trim().is_empty()) {
-        params.push(format!("cursor={}", urlencoding(cursor)));
+        params.push(format!("cursor={}", percent_encode(cursor)));
     }
     if let Some(limit) = limit {
         params.push(format!("limit={}", limit.clamp(1, 200)));
@@ -213,7 +213,7 @@ pub fn update_user(
     let value = request(
         config,
         "PATCH",
-        &format!("/api/v1/admin/users/{}", urlencoding(id)),
+        &format!("/api/v1/admin/users/{}", percent_encode(id)),
         Some(serde_json::Value::Object(body).to_string()),
     )?;
     let user = value
@@ -227,7 +227,7 @@ pub fn reset_password(config: &ServerConfig, id: &str, password: &str) -> Result
     request(
         config,
         "POST",
-        &format!("/api/v1/admin/users/{}/password", urlencoding(id)),
+        &format!("/api/v1/admin/users/{}/password", percent_encode(id)),
         Some(serde_json::json!({ "password": password }).to_string()),
     )
     .map(|_| ())
@@ -237,7 +237,7 @@ pub fn revoke_sessions(config: &ServerConfig, id: &str) -> Result<Revoked, Strin
     let value = request(
         config,
         "POST",
-        &format!("/api/v1/admin/users/{}/revoke-sessions", urlencoding(id)),
+        &format!("/api/v1/admin/users/{}/revoke-sessions", percent_encode(id)),
         Some("{}".into()),
     )?;
     serde_json::from_value(value).map_err(|error| format!("Revoke-Antwort: {error}"))
@@ -258,6 +258,6 @@ pub fn set_registration(config: &ServerConfig, open: bool) -> Result<AdminSettin
     serde_json::from_value(value).map_err(|error| format!("Settings-Antwort: {error}"))
 }
 
-fn urlencoding(value: &str) -> String {
+pub(crate) fn percent_encode(value: &str) -> String {
     percent_encoding::utf8_percent_encode(value, percent_encoding::NON_ALPHANUMERIC).to_string()
 }

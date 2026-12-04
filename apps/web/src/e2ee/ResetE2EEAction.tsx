@@ -1,7 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Alert, Button, Input } from '../components/ui';
-
-const CONFIRM_WORD = 'ZURÜCKSETZEN';
+import { useT } from '../i18n/I18nProvider';
 
 /**
  * Gefahrenzone-Aktion: löscht lokale E2EE-Daten erst nach expliziter
@@ -9,6 +8,8 @@ const CONFIRM_WORD = 'ZURÜCKSETZEN';
  * Einstellungen.
  */
 export function ResetE2EEAction({ onReset }: { onReset: () => Promise<void> }): ReactNode {
+  const t = useT();
+  const confirmWord = t('resetE2EE.confirmWord');
   const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -16,13 +17,13 @@ export function ResetE2EEAction({ onReset }: { onReset: () => Promise<void> }): 
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
-    if (text !== CONFIRM_WORD) return;
+    if (text !== confirmWord) return;
     setBusy(true);
     setError(null);
     try {
       await onReset();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Zurücksetzen fehlgeschlagen.');
+      setError(cause instanceof Error ? cause.message : t('resetE2EE.error'));
     } finally {
       setBusy(false);
     }
@@ -31,25 +32,20 @@ export function ResetE2EEAction({ onReset }: { onReset: () => Promise<void> }): 
   if (!confirming) {
     return (
       <Button variant="danger" onClick={() => setConfirming(true)}>
-        Lokale E2EE-Daten zurücksetzen
+        {t('resetE2EE.action')}
       </Button>
     );
   }
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-lg border border-rose-400/20 bg-rose-500/5 p-3">
-      <p className="text-sm text-rose-200">
-        Achtung: Die lokalen Schlüssel und der bisherige Verlauf auf diesem Gerät werden
-        <strong> unwiderruflich unlesbar</strong>. Der Server behält nur Ciphertext.
-      </p>
-      <p className="text-xs text-rose-200/80">
-        Nach dem Zurücksetzen ist eine erneute Anmeldung erforderlich.
-      </p>
+      <p className="text-sm text-rose-200">{t('resetE2EE.warning')}</p>
+      <p className="text-xs text-rose-200/80">{t('resetE2EE.loginRequired')}</p>
       <Input
-        label={`Zum Bestätigen „${CONFIRM_WORD}" eingeben`}
+        label={t('resetE2EE.confirmLabel', { word: confirmWord })}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder={CONFIRM_WORD}
+        placeholder={confirmWord}
         autoComplete="off"
         disabled={busy}
         autoFocus
@@ -66,10 +62,10 @@ export function ResetE2EEAction({ onReset }: { onReset: () => Promise<void> }): 
             setError(null);
           }}
         >
-          Abbrechen
+          {t('common.cancel')}
         </Button>
-        <Button type="submit" variant="danger" pending={busy} disabled={text !== CONFIRM_WORD}>
-          Endgültig zurücksetzen
+        <Button type="submit" variant="danger" pending={busy} disabled={text !== confirmWord}>
+          {t('resetE2EE.submit')}
         </Button>
       </div>
     </form>

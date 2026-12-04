@@ -34,5 +34,34 @@ export default defineConfig({
   },
   build: {
     sourcemap: true,
+    rolldownOptions: {
+      output: {
+        // Stabile Vendor-Chunks: React/Router und die @nexus-Bibliotheken ändern
+        // sich seltener als die App und bleiben so über Deployments cachebar.
+        // Die Abhängigkeiten (scheduler, @noble, zod, …) landen über
+        // `includeDependenciesRecursively` im jeweiligen Vendor-Chunk.
+        // `@nexus/media` bleibt bewusst außerhalb: es importiert livekit-client,
+        // das nur zusammen mit CallOverlay lazy geladen werden darf.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'router-vendor',
+              test: /[\\/]node_modules[\\/]react-router(-dom)?[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'nexus-vendor',
+              test: /[\\/]packages[\\/](crypto|protocol|sdk)[\\/]/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
   },
 });

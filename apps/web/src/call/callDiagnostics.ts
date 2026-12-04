@@ -4,6 +4,8 @@
  * über den ausgewählten Kandidaten-Pfad meldet. Fehlt die Info → null.
  */
 
+import { messagesFor, type Language } from '../i18n/I18nProvider';
+
 export type ConnectionRoute = 'direct' | 'relay' | 'unknown';
 
 export interface CallDiagnostics {
@@ -72,13 +74,17 @@ export function parseCallDiagnostics(
   return null;
 }
 
-export function routeLabel(route: ConnectionRoute): string {
+export function routeLabel(
+  route: ConnectionRoute,
+  language: Language = 'de',
+): string {
+  const messages = messagesFor(language);
   switch (route) {
     case 'direct':
-      return 'Direkt';
+      return messages['call.route.direct'];
     case 'relay':
-      return 'Relay/TURN';
+      return messages['call.route.relay'];
     case 'unknown':
-      return 'Unbekannt';
+      return messages['call.route.unknown'];
   }
 }

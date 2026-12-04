@@ -1,5 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
+  adminAuditQuerySchema,
+  adminAuditResponseSchema,
   adminCreateUserRequestSchema,
   adminResetPasswordRequestSchema,
   adminResetPasswordResponseSchema,
@@ -33,6 +35,18 @@ export function adminRoutes(services: AppServices): FastifyPluginAsyncZod {
         schema: { response: { 200: adminStatsSchema } },
       },
       async () => services.admin.stats(),
+    );
+
+    app.get(
+      '/audit',
+      {
+        ...rateLimit,
+        schema: {
+          querystring: adminAuditQuerySchema,
+          response: { 200: adminAuditResponseSchema },
+        },
+      },
+      async (request) => services.admin.listAudit(request.query),
     );
 
     app.get(

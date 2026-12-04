@@ -5,14 +5,15 @@ import { formatConversationTime } from '../chat/timeFormat';
 import { conversationTitle } from '../chat/conversationSort';
 import { apiClient } from '../lib/client';
 import {
-  CALL_DIRECTION_LABEL,
-  CALL_HISTORY_STATUS_LABEL,
   callDirection,
+  callDirectionLabel,
   callDurationLabel,
   callHistoryStatus,
+  callHistoryStatusLabel,
   mergeCallPages,
   nextCallHistoryBefore,
 } from './callSignaling';
+import { useI18n } from '../i18n/I18nProvider';
 
 const PAGE_SIZE = 50;
 
@@ -33,6 +34,7 @@ export function CallHistoryPanel({
   onOpenConversation: (conversationId: string) => void;
   onRedial: (conversationId: string) => void;
 }): ReactNode {
+  const { language, t } = useI18n();
   const [calls, setCalls] = useState<CallSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -59,7 +61,7 @@ export function CallHistoryPanel({
         setHasMore(page.length >= PAGE_SIZE);
       } catch (cause) {
         if (cancelled) return;
-        setError(cause instanceof Error ? cause.message : 'Anrufe konnten nicht geladen werden.');
+        setError(cause instanceof Error ? cause.message : t('call.history.loadError'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -81,7 +83,7 @@ export function CallHistoryPanel({
       setHasMore(page.length >= PAGE_SIZE);
     } catch (cause) {
       if (!mountedRef.current) return;
-      setError(cause instanceof Error ? cause.message : 'Weitere Anrufe konnten nicht geladen werden.');
+      setError(cause instanceof Error ? cause.message : t('call.history.loadMoreError'));
     } finally {
       if (mountedRef.current) setLoadingMore(false);
     }
@@ -90,8 +92,8 @@ export function CallHistoryPanel({
   function titleFor(conversationId: string): string {
     const conversation = conversations.find((item) => item.id === conversationId);
     return conversation !== undefined
-      ? conversationTitle(conversation, myUserId)
-      : 'Unbekannte Konversation';
+      ? conversationTitle(conversation, myUserId, language)
+      : t('call.history.unknownConversation');
   }
 
   return (
@@ -103,17 +105,18 @@ export function CallHistoryPanel({
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="Anrufe"
+        aria-label={t('call.history.title')}
         data-testid="call-history"
         className="card flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-b-none sm:max-w-lg sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-zinc-100">Anrufe</h2>
+            <h2 className="text-sm font-semibold text-zinc-100">{t('call.history.title')}</h2>
             <p className="text-[11px] text-zinc-500">
-              Zuletzt {calls.length > 0 ? calls.length : PAGE_SIZE} Anrufe · Klick öffnet die
-              Konversation
+              {t('call.history.subtitle', {
+                count: calls.length > 0 ? calls.length : PAGE_SIZE,
+              })}
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -121,7 +124,7 @@ export function CallHistoryPanel({
               data-testid="call-history-close"
               variant="ghost"
               className="px-2 py-1 text-xs"
-              aria-label="Anrufe schließen"
+              aria-label={t('call.history.close')}
               onClick={onClose}
             >
               ✕
@@ -132,7 +135,7 @@ export function CallHistoryPanel({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400">
-              <Spinner /> Anrufe werden geladen …
+              <Spinner /> {t('call.history.loading')}
             </div>
           ) : null}
 
@@ -144,7 +147,7 @@ export function CallHistoryPanel({
 
           {!loading && error === null && calls.length === 0 ? (
             <div className="px-3 py-10 text-center text-sm text-zinc-500">
-              Noch keine Anrufe. Starte einen Anruf über den Hörer im Chat.
+              {t('call.history.empty')}
             </div>
           ) : null}
 
@@ -169,7 +172,7 @@ export function CallHistoryPanel({
                     <button
                       type="button"
                       className="focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5"
-                      title={`${CALL_DIRECTION_LABEL[direction]} · ${title}`}
+                      title={`${callDirectionLabel(direction, language)} · ${title}`}
                       onClick={() => onOpenConversation(call.conversationId)}
                     >
                       <span
@@ -190,13 +193,15 @@ export function CallHistoryPanel({
                             {counterpart}
                           </span>
                           <Badge tone={status === 'answered' ? 'success' : 'neutral'}>
-                            {CALL_HISTORY_STATUS_LABEL[status]}
+                            {callHistoryStatusLabel(status, language)}
                           </Badge>
                         </span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
-                          <span>{CALL_DIRECTION_LABEL[direction]}</span>
+                          <span>{callDirectionLabel(direction, language)}</span>
                           <span aria-hidden>·</span>
-                          <span>{formatConversationTime(call.startedAt)}</span>
+                          <span>
+                            {formatConversationTime(call.startedAt, new Date(), language)}
+                          </span>
                           <span aria-hidden>·</span>
                           <span data-testid="call-history-duration" className="tabular-nums">
                             {callDurationLabel(call)}
@@ -208,8 +213,8 @@ export function CallHistoryPanel({
                       data-testid="call-history-redial"
                       variant="ghost"
                       className="shrink-0 px-2 py-1 text-[11px]"
-                      title="Zurückrufen"
-                      aria-label={`${counterpart} zurückrufen`}
+                      title={t('call.history.redial')}
+                      aria-label={t('call.history.redialAria', { name: counterpart })}
                       onClick={() => onRedial(call.conversationId)}
                     >
                       📞
@@ -229,7 +234,7 @@ export function CallHistoryPanel({
                 pending={loadingMore}
                 onClick={() => void loadMore()}
               >
-                Mehr laden
+                {t('call.history.loadMore')}
               </Button>
             </div>
           ) : null}

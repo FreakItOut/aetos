@@ -10,6 +10,7 @@ import { ConversationList } from '../chat/ConversationList';
 import { ConversationHeader } from '../chat/ConversationHeader';
 import { MessageList } from '../chat/MessageList';
 import { MessageSearchBar } from '../chat/MessageSearchBar';
+import { GlobalSearchDialog } from '../chat/GlobalSearchDialog';
 import { matchingMessageIds } from '../chat/messageSearch';
 import { BackupReminder } from '../chat/BackupReminder';
 import { Composer } from '../chat/Composer';
@@ -27,24 +28,26 @@ import { useMessageNotifications } from '../notifications/useMessageNotification
 import { useCallNotifications } from '../notifications/useCallNotifications';
 import type { ChatMessageView } from '../chat/messageModel';
 import type { SettablePresence } from '../hooks/useDirectory';
+import { useI18n } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/messages.de';
 
 /** Call-Overlay erst bei Bedarf laden (hält `livekit-client` aus dem Haupt-Chunk). */
 const CallOverlay = lazy(() =>
   import('../call/CallOverlay').then((module) => ({ default: module.CallOverlay })),
 );
 
-const STATUS_OPTIONS: Array<{ value: SettablePresence; label: string }> = [
-  { value: 'online', label: 'Online' },
-  { value: 'idle', label: 'Abwesend' },
-  { value: 'dnd', label: 'Nicht stören' },
+const STATUS_OPTIONS: Array<{ value: SettablePresence; labelKey: TranslationKey }> = [
+  { value: 'online', labelKey: 'presence.online' },
+  { value: 'idle', labelKey: 'presence.idle' },
+  { value: 'dnd', labelKey: 'presence.dnd' },
 ];
 
-const CONNECTION_LABELS: Record<string, string> = {
-  idle: 'Verbindung wird aufgebaut …',
-  connecting: 'Verbinde …',
-  open: 'Live',
-  reconnecting: 'Neuverbindung …',
-  closed: 'Getrennt',
+const CONNECTION_KEYS: Record<string, TranslationKey> = {
+  idle: 'connection.idle',
+  connecting: 'connection.connecting',
+  open: 'connection.open',
+  reconnecting: 'connection.reconnecting',
+  closed: 'connection.closed',
 };
 
 /** `/` → Chat. E2EE-entsperrt rendert das Chat-Layout. */
@@ -59,6 +62,7 @@ export function ChatPage(): ReactNode {
 }
 
 function ChatShell(): ReactNode {
+  const { language, t } = useI18n();
   const chat = useChat();
   const { lock, e2ee } = useE2EE();
   const { signOut } = useAuth();
@@ -80,6 +84,13 @@ function ChatShell(): ReactNode {
   const [activeMatch, setActiveMatch] = useState(0);
   /** Globale Anrufhistorie (Sidebar-Button). */
   const [historyOpen, setHistoryOpen] = useState(false);
+  /** Chatübergreifende Suche (Dialog). */
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  /** Zielnachricht nach Klick auf einen Suchtreffer. */
+  const [pendingJump, setPendingJump] = useState<{
+    conversationId: string;
+    messageId: string;
+  } | null>(null);
 
   const navigate = useNavigate();
   const conversation = conv.conversation;
@@ -89,7 +100,7 @@ function ChatShell(): ReactNode {
   const callActive = call.status !== 'idle';
 
   const memberName = (userId: string): string =>
-    conversation?.members.find((m) => m.userId === userId)?.displayName ?? 'Unbekannt';
+    conversation?.members.find((m) => m.userId === userId)?.displayName ?? t('common.unknown');
 
   const epochNotice = conversationId !== null ? chat.epochNotices[conversationId] : undefined;
 
@@ -107,15 +118,17 @@ function ChatShell(): ReactNode {
       ? (chat.conversations.find((item) => item.id === call.conversationId) ?? null)
       : null;
   const callTitle =
-    callConversation !== null ? conversationTitle(callConversation, myUserId) : 'Sprachchat';
+    callConversation !== null
+      ? conversationTitle(callConversation, myUserId, language)
+      : t('call.sidebar');
   const callLabel =
     call.conversationId === conversationId
       ? call.status === 'active'
-        ? `Im Gespräch · ${call.durationLabel}`
+        ? t('call.connected', { duration: call.durationLabel })
         : call.status === 'ringing'
-          ? 'Klingelt …'
+          ? t('call.ringing')
           : call.status === 'connecting'
-            ? 'Verbinde …'
+            ? t('call.connecting')
             : null
       : null;
   const callBusy = call.status !== 'idle' && call.status !== 'error';
@@ -138,6 +151,22 @@ function ChatShell(): ReactNode {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [sidebarOpen]);
+
+  // Ctrl/Cmd+Shift+F öffnet die chatübergreifende Suche.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === 'f'
+      ) {
+        event.preventDefault();
+        setGlobalSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Neue Suche/Konversation → beim ersten Treffer beginnen.
   useEffect(() => {
@@ -176,6 +205,14 @@ function ChatShell(): ReactNode {
     setSidebarOpen(false);
     setSearchOpen(false);
     setSearchQuery('');
+    setPendingJump(null);
+  }
+
+  /** Klick auf globalen Suchtreffer: Chat öffnen und zur Nachricht springen. */
+  function openGlobalSearchHit(conversationId: string, messageId: string): void {
+    setGlobalSearchOpen(false);
+    selectConversation(conversationId);
+    setPendingJump({ conversationId, messageId });
   }
 
   function toggleSearch(): void {
@@ -216,14 +253,14 @@ function ChatShell(): ReactNode {
       {sidebarOpen ? (
         <button
           type="button"
-          aria-label="Seitenleiste schließen"
+          aria-label={t('app.sidebarClose')}
           className="fixed inset-0 z-30 cursor-default bg-black/60 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       ) : null}
 
       <aside
-        aria-label="Seitenleiste"
+        aria-label={t('app.sidebarLabel')}
         className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-white/5 bg-zinc-900/80 backdrop-blur transition-transform duration-200 ease-out lg:static lg:z-auto lg:translate-x-0 lg:shadow-none ${
           sidebarOpen ? 'translate-x-0 shadow-2xl shadow-black/50' : '-translate-x-full'
         }`}
@@ -241,7 +278,7 @@ function ChatShell(): ReactNode {
           </div>
           <button
             type="button"
-            aria-label="Seitenleiste schließen"
+            aria-label={t('app.sidebarClose')}
             onClick={() => setSidebarOpen(false)}
             className="focus-ring grid size-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200 lg:hidden"
           >
@@ -254,7 +291,7 @@ function ChatShell(): ReactNode {
           <div
             className="flex gap-1 rounded-lg bg-white/5 p-1"
             role="group"
-            aria-label="Präsenzstatus"
+            aria-label={t('app.presenceLabel')}
           >
             {STATUS_OPTIONS.map((option) => (
               <button
@@ -268,7 +305,7 @@ function ChatShell(): ReactNode {
                     : 'text-zinc-300 hover:bg-white/5'
                 }`}
               >
-                {option.label}
+                {t(option.labelKey)}
               </button>
             ))}
           </div>
@@ -276,18 +313,30 @@ function ChatShell(): ReactNode {
 
         <div className="flex items-center justify-between px-3 py-2">
           <span className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
-            Konversationen
+            {t('app.conversations')}
           </span>
-          <Button
-            data-testid="conversation-create"
-            variant="ghost"
-            className="px-2 py-1 text-sm"
-            title="Neue Konversation"
-            aria-label="Neue Konversation"
-            onClick={() => setCreating(true)}
-          >
-            +
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              data-testid="global-search-open"
+              variant="ghost"
+              className="px-2 py-1 text-sm"
+              title={t('app.searchAllTitle')}
+              aria-label={t('app.searchAllAria')}
+              onClick={() => setGlobalSearchOpen(true)}
+            >
+              🔍
+            </Button>
+            <Button
+              data-testid="conversation-create"
+              variant="ghost"
+              className="px-2 py-1 text-sm"
+              title={t('app.newConversation')}
+              aria-label={t('app.newConversation')}
+              onClick={() => setCreating(true)}
+            >
+              +
+            </Button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 pb-2">
@@ -303,17 +352,20 @@ function ChatShell(): ReactNode {
           <div className="flex items-center justify-between gap-2">
             <Badge tone={chat.socketStatus === 'open' ? 'success' : 'neutral'}>
               {chat.socketStatus === 'open'
-                ? 'Live'
-                : (CONNECTION_LABELS[chat.socketStatus] ?? chat.socketStatus)}
+                ? t('connection.open')
+                : (() => {
+                    const key = CONNECTION_KEYS[chat.socketStatus];
+                    return key === undefined ? chat.socketStatus : t(key);
+                  })()}
             </Badge>
-            <span className="truncate text-[11px] text-zinc-500">Nexus</span>
+            <span className="truncate text-[11px] text-zinc-500">{t('app.nexus')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1">
             <Link
               to="/directory"
               className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
             >
-              Nutzer
+              {t('app.users')}
             </Link>
             <button
               type="button"
@@ -321,24 +373,24 @@ function ChatShell(): ReactNode {
               className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
               onClick={() => setHistoryOpen(true)}
             >
-              Anrufe
+              {t('app.calls')}
             </button>
             <Link
               to="/settings"
               className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
             >
-              Einstellungen
+              {t('app.settings')}
             </Link>
             <Button
               variant="subtle"
               className="px-2 py-1 text-xs"
-              title="Abmelden"
+              title={t('app.signOut')}
               onClick={() => {
                 lock();
                 void signOut();
               }}
             >
-              Abmelden
+              {t('app.signOut')}
             </Button>
           </div>
         </footer>
@@ -394,7 +446,7 @@ function ChatShell(): ReactNode {
                         <button
                           type="button"
                           className="focus-ring rounded px-1 text-xs text-zinc-400 hover:text-zinc-200"
-                          aria-label="Hinweis schließen"
+                          aria-label={t('app.closeNotice')}
                           onClick={() => chat.clearEpochNotice(conversationId)}
                         >
                           ✕
@@ -425,11 +477,11 @@ function ChatShell(): ReactNode {
                 <div className="px-4 py-2">
                   <Alert>
                     <div className="flex items-center justify-between gap-3">
-                      <span>Senden fehlgeschlagen: {conv.sendError}</span>
+                      <span>{t('app.sendFailed', { error: conv.sendError })}</span>
                       <button
                         type="button"
                         className="focus-ring rounded px-1 text-xs"
-                        aria-label="Fehler schließen"
+                        aria-label={t('app.closeError')}
                         onClick={conv.clearSendError}
                       >
                         ✕
@@ -451,6 +503,12 @@ function ChatShell(): ReactNode {
                 readByUser={conv.readByUser}
                 searchQuery={searchOpen ? searchQuery : ''}
                 activeMatchMessageId={activeMatchMessageId}
+                jumpToMessageId={
+                  pendingJump !== null && pendingJump.conversationId === conversationId
+                    ? pendingJump.messageId
+                    : null
+                }
+                onJumpToMessageHandled={() => setPendingJump(null)}
                 onReply={(message) => {
                   setEditing(null);
                   setReplying(message);
@@ -491,13 +549,13 @@ function ChatShell(): ReactNode {
                 <Button
                   variant="ghost"
                   className="px-2.5 py-1.5 text-sm"
-                  aria-label="Seitenleiste öffnen"
-                  title="Konversationen"
+                  aria-label={t('app.sidebarOpen')}
+                  title={t('app.conversations')}
                   onClick={() => setSidebarOpen(true)}
                 >
                   ☰
                 </Button>
-                <span className="text-sm font-semibold text-zinc-200">Nexus</span>
+                <span className="text-sm font-semibold text-zinc-200">{t('app.nexus')}</span>
               </div>
               <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
                 {chat.conversationsLoading ? (
@@ -508,13 +566,12 @@ function ChatShell(): ReactNode {
                       💬
                     </div>
                     <h2 className="text-base font-semibold text-zinc-200">
-                      Wähle eine Konversation
+                      {t('app.selectConversation.title')}
                     </h2>
                     <p className="max-w-sm text-sm leading-relaxed text-zinc-500">
-                      Oder lege mit „+" eine neue DM oder Gruppe an. Alle Nachrichten sind
-                      Ende-zu-Ende-verschlüsselt.
+                      {t('app.selectConversation.body')}
                     </p>
-                    <Button onClick={() => setCreating(true)}>Neue Konversation</Button>
+                    <Button onClick={() => setCreating(true)}>{t('app.newConversation')}</Button>
                   </>
                 )}
               </div>
@@ -551,6 +608,16 @@ function ChatShell(): ReactNode {
         <SafetyNumberDialog conversationId={conversationId} onClose={() => setSafetyOpen(false)} />
       ) : null}
 
+      {globalSearchOpen ? (
+        <GlobalSearchDialog
+          conversations={chat.conversations}
+          myUserId={myUserId}
+          e2ee={e2ee}
+          onClose={() => setGlobalSearchOpen(false)}
+          onOpenHit={openGlobalSearchHit}
+        />
+      ) : null}
+
       {/* Kurzer Hinweis, wenn kein Call-Panel mehr sichtbar ist (z. B. abgelehnt). */}
       {!callActive && call.notice !== null ? (
         <div
@@ -563,7 +630,7 @@ function ChatShell(): ReactNode {
               <button
                 type="button"
                 className="focus-ring shrink-0 rounded px-1 text-xs"
-                aria-label="Hinweis schließen"
+                aria-label={t('app.closeNotice')}
                 onClick={call.clearNotice}
               >
                 ✕

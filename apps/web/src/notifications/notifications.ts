@@ -1,4 +1,5 @@
 import type { MessageKind } from '@nexus/protocol';
+import { translate, type Language } from '../i18n/I18nProvider';
 
 /**
  * Web-Notifications (Browser). Datenschutz-Default: Inhalt AUS — standardmäßig
@@ -93,6 +94,8 @@ export interface MessageNotificationInput {
   /** Optionaler Klartext-Preview; nur bei aktivierter Inhalts-Option. */
   preview?: string | undefined;
   now?: number | undefined;
+  /** Sprache der System-Benachrichtigung (Default: Deutsch). */
+  locale?: Language | undefined;
 }
 
 export type MessageNotificationDecision =
@@ -113,7 +116,9 @@ export function decideMessageNotification(
   if (input.visible) return { notify: false, reason: 'visible' };
   if (input.isActiveConversation) return { notify: false, reason: 'active' };
 
-  const title = `Neue Nachricht in ${input.conversationTitle}`;
+  const title = translate(input.locale ?? 'de', 'notifications.message.title', {
+    title: input.conversationTitle,
+  });
   const preview = input.preview?.trim() ?? '';
   const body = input.contentEnabled ? preview : '';
   return { notify: true, title, body, tag: `nexus-msg-${input.conversationId}` };
@@ -190,7 +195,13 @@ export function maybeNotifyMessage(
 export function showIncomingCallNotification(
   conversationTitle: string,
   options: MaybeNotifyOptions = {},
+  language: Language = 'de',
 ): Notification | null {
   if (!notificationsEnabled()) return null;
-  return showNotification(`Eingehender Anruf von ${conversationTitle}`, '', 'nexus-call', options);
+  return showNotification(
+    translate(language, 'notifications.call.title', { title: conversationTitle }),
+    '',
+    'nexus-call',
+    options,
+  );
 }

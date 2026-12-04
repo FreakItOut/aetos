@@ -4,6 +4,8 @@
  * `invoke` einen verständlichen Fehler statt still zu scheitern.
  */
 
+import type { AuditPage, AuditQuery } from './audit';
+
 export type Mode = 'local' | 'lan' | 'public' | 'tailscale' | 'native';
 
 export type NativeNetwork = 'local' | 'lan' | 'tailscale' | 'public';
@@ -402,6 +404,13 @@ export function resetUserPassword(id: string, password: string, revokePasskeys =
 
 export function revokeUserSessions(id: string): Promise<{ revoked: number }> {
   return call<{ revoked: number }>('revokeUserSessions', { id });
+}
+
+// ── Audit-Log ─────────────────────────────────────────────────────────────
+
+/** Liest eine Audit-Log-Seite (neueste zuerst); Filter sind optional. */
+export function auditLog(query: AuditQuery): Promise<AuditPage> {
+  return call<AuditPage>('auditLog', { query });
 }
 
 // ── Einstellungen / Registrierung ─────────────────────────────────────────

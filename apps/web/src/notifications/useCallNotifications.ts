@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { CallStatus } from '../call/callState';
 import { showIncomingCallNotification } from './notifications';
+import { useI18n } from '../i18n/I18nProvider';
 
 /**
  * Benachrichtigt über einen Anruf, der (während der Tab im Hintergrund ist)
@@ -11,6 +12,7 @@ export function useCallNotifications(input: {
   conversationId: string | null;
   title: string;
 }): void {
+  const { language } = useI18n();
   const notifiedForRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -24,10 +26,14 @@ export function useCallNotifications(input: {
     if (notifiedForRef.current === input.conversationId) return;
 
     notifiedForRef.current = input.conversationId;
-    showIncomingCallNotification(input.title, {
-      onClick: () => {
-        if (typeof window !== 'undefined') window.focus();
+    showIncomingCallNotification(
+      input.title,
+      {
+        onClick: () => {
+          if (typeof window !== 'undefined') window.focus();
+        },
       },
-    });
-  }, [input.status, input.conversationId, input.title]);
+      language,
+    );
+  }, [input.status, input.conversationId, input.title, language]);
 }

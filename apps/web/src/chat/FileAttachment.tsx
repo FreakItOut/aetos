@@ -4,6 +4,7 @@ import type { FileReference } from '@nexus/sdk';
 import { Button, Spinner } from '../components/ui';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { formatFileSize } from './timeFormat';
+import { useI18n } from '../i18n/I18nProvider';
 
 /** Obergrenze für Bild-/PDF-Vorschauen (entschlüsselte Bytes im Speicher). */
 export const FILE_PREVIEW_MAX_BYTES = 20 * 1024 * 1024;
@@ -28,6 +29,7 @@ export function filePreviewKind(mime: string, name: string): FilePreviewKind {
 
 /** Verschlüsselte Datei-Karte: Inline-Bild, Vorschau für PDF/Text, Download. */
 export function FileAttachment({ reference }: { reference: FileReference }): ReactNode {
+  const { language, t } = useI18n();
   const { e2ee } = useE2EE();
   const previewKind = filePreviewKind(reference.mime, reference.name);
   const imageTooLarge = reference.size > FILE_PREVIEW_MAX_BYTES;
@@ -71,7 +73,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
-        setImageError(cause instanceof Error ? cause.message : 'Bildvorschau fehlgeschlagen.');
+        setImageError(cause instanceof Error ? cause.message : t('file.error.image'));
       })
       .finally(() => {
         if (!cancelled) setImageLoading(false);
@@ -128,7 +130,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Download fehlgeschlagen.');
+      setError(cause instanceof Error ? cause.message : t('file.error.download'));
     } finally {
       setBusy(false);
     }
@@ -137,7 +139,11 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
   async function openPdfPreview(): Promise<void> {
     if (!e2ee) return;
     if (imageTooLarge) {
-      setPdfError(`Vorschau nur bis ${formatFileSize(FILE_PREVIEW_MAX_BYTES)} — bitte herunterladen.`);
+      setPdfError(
+        t('file.tooLargePreview', {
+          size: formatFileSize(FILE_PREVIEW_MAX_BYTES, language),
+        }),
+      );
       return;
     }
     setPdfBusy(true);
@@ -149,14 +155,14 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       const win = window.open(url, '_blank');
       if (win === null) {
         URL.revokeObjectURL(url);
-        setPdfError('Neues Tab wurde vom Browser blockiert. Bitte Popups erlauben.');
+        setPdfError(t('file.error.popup'));
         return;
       }
       win.opener = null;
       // Genug Zeit für den PDF-Viewer; danach Blob-URL freigeben.
       setTimeout(() => URL.revokeObjectURL(url), 300_000);
     } catch (cause) {
-      setPdfError(cause instanceof Error ? cause.message : 'PDF-Vorschau fehlgeschlagen.');
+      setPdfError(cause instanceof Error ? cause.message : t('file.error.pdf'));
     } finally {
       setPdfBusy(false);
     }
@@ -171,12 +177,14 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
     if (textContent !== null) return;
     if (reference.size > TEXT_PREVIEW_MAX_BYTES) {
       setTextError(
-        `Textvorschau nur bis ${formatFileSize(TEXT_PREVIEW_MAX_BYTES)}. Bitte herunterladen.`,
+        t('file.tooLargePreview', {
+          size: formatFileSize(TEXT_PREVIEW_MAX_BYTES, language),
+        }),
       );
       return;
     }
     if (!e2ee) {
-      setTextError('Vorschau nicht verfügbar.');
+      setTextError(t('file.error.unavailable'));
       return;
     }
     const request = ++textRequestRef.current;
@@ -187,14 +195,16 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       if (request !== textRequestRef.current) return;
       if (bytes.byteLength > TEXT_PREVIEW_MAX_BYTES) {
         setTextError(
-          `Textvorschau nur bis ${formatFileSize(TEXT_PREVIEW_MAX_BYTES)}. Bitte herunterladen.`,
+          t('file.tooLargePreview', {
+            size: formatFileSize(TEXT_PREVIEW_MAX_BYTES, language),
+          }),
         );
         return;
       }
       setTextContent(new TextDecoder('utf-8', { fatal: false }).decode(bytes));
     } catch (cause) {
       if (request !== textRequestRef.current) return;
-      setTextError(cause instanceof Error ? cause.message : 'Vorschau fehlgeschlagen.');
+      setTextError(cause instanceof Error ? cause.message : t('file.error.text'));
     } finally {
       if (request === textRequestRef.current) setTextLoading(false);
     }
@@ -231,7 +241,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
             {reference.name}
           </p>
           <p className="truncate text-xs text-zinc-500">
-            {formatFileSize(reference.size)}
+            {formatFileSize(reference.size, language)}
             {reference.mime ? ` · ${reference.mime}` : ''}
           </p>
           {error ? <p className="text-xs text-rose-300">{error}</p> : null}
@@ -244,10 +254,10 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               type="button"
               className="px-2.5 py-1.5 text-xs"
               disabled={pdfBusy}
-              aria-label={`Vorschau von ${reference.name} in neuem Tab öffnen`}
+              aria-label={t('file.previewPdfAria', { name: reference.name })}
               onClick={() => void openPdfPreview()}
             >
-              {pdfBusy ? <Spinner /> : 'Vorschau'}
+              {pdfBusy ? <Spinner /> : t('common.preview')}
             </Button>
           ) : null}
           {previewKind === 'text' ? (
@@ -257,11 +267,17 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               type="button"
               className="px-2.5 py-1.5 text-xs"
               disabled={textLoading}
-              aria-label={`Textvorschau von ${reference.name}`}
+              aria-label={t('file.previewTextAria', { name: reference.name })}
               aria-expanded={textOpen}
               onClick={() => void toggleTextPreview()}
             >
-              {textLoading ? <Spinner /> : textOpen ? 'Vorschau schließen' : 'Vorschau'}
+              {textLoading ? (
+                <Spinner />
+              ) : textOpen ? (
+                t('common.previewClose')
+              ) : (
+                t('common.preview')
+              )}
             </Button>
           ) : null}
           <Button
@@ -271,9 +287,9 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
             className="px-2.5 py-1.5 text-xs"
             onClick={() => void download()}
             disabled={busy}
-            aria-label={`${reference.name} herunterladen`}
+            aria-label={t('file.downloadAria', { name: reference.name })}
           >
-            {busy ? <Spinner /> : 'Download'}
+            {busy ? <Spinner /> : t('common.download')}
           </Button>
         </div>
       </div>
@@ -286,13 +302,13 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               type="button"
               data-testid="file-image-preview"
               onClick={openLightbox}
-              aria-label={`Bild vergrößern: ${reference.name}`}
-              title="Vollbild öffnen"
+              aria-label={t('file.imageZoom', { name: reference.name })}
+              title={t('file.openFullscreen')}
               className="focus-ring block max-w-full rounded-lg"
             >
               <img
                 src={imageUrl}
-                alt={reference.name}
+                alt={t('file.imageAlt', { name: reference.name })}
                 loading="lazy"
                 className="max-h-72 max-w-full rounded-lg object-contain transition hover:opacity-90"
               />
@@ -300,12 +316,14 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
           ) : null}
           {imageLoading ? (
             <p className="flex items-center gap-2 text-xs text-zinc-500">
-              <Spinner /> Bildvorschau wird geladen …
+              <Spinner /> {t('file.loadingImage')}
             </p>
           ) : null}
           {imageTooLarge ? (
             <p className="text-xs text-zinc-500">
-              Vorschau nur bis {formatFileSize(FILE_PREVIEW_MAX_BYTES)} — bitte herunterladen.
+              {t('file.tooLargePreview', {
+                size: formatFileSize(FILE_PREVIEW_MAX_BYTES, language),
+              })}
             </p>
           ) : null}
         </div>
@@ -320,16 +338,18 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       {textOpen ? (
         <div
           role="region"
-          aria-label={`Textvorschau: ${reference.name}`}
+          aria-label={t('file.textPreviewAria', { name: reference.name })}
           data-testid="file-text-preview"
           className="mt-1 rounded-lg border border-white/10 bg-black/30 p-2"
         >
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium text-zinc-300">Textvorschau</span>
+            <span className="truncate text-xs font-medium text-zinc-300">
+              {t('file.textPreview')}
+            </span>
             <button
               type="button"
               onClick={cancelTextPreview}
-              aria-label="Textvorschau schließen"
+              aria-label={t('file.textPreviewClose')}
               className="focus-ring rounded px-1 text-xs text-zinc-400 hover:text-zinc-200"
             >
               ✕
@@ -337,13 +357,13 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
           </div>
           {textLoading ? (
             <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <Spinner /> Wird geladen …
+              <Spinner /> {t('file.loading')}
               <button
                 type="button"
                 onClick={cancelTextPreview}
                 className="focus-ring rounded px-1 text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
               >
-                Abbrechen
+                {t('common.cancel')}
               </button>
             </div>
           ) : textError !== null ? (
@@ -364,7 +384,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               data-testid="file-lightbox"
               role="dialog"
               aria-modal="true"
-              aria-label={`Bildvorschau: ${reference.name}`}
+              aria-label={t('file.imagePreviewAria', { name: reference.name })}
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
               onClick={closeLightbox}
             >
@@ -374,7 +394,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               >
                 <img
                   src={imageUrl}
-                  alt={reference.name}
+                  alt={t('file.imageAlt', { name: reference.name })}
                   className="max-h-[80vh] max-w-full rounded-lg object-contain"
                 />
                 <div className="flex items-center justify-between gap-3">
@@ -384,10 +404,10 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
                     type="button"
                     data-testid="file-lightbox-close"
                     onClick={closeLightbox}
-                    aria-label="Bildvorschau schließen"
+                    aria-label={t('file.imagePreviewClose')}
                     className="focus-ring rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-100 transition hover:bg-white/10"
                   >
-                    Schließen
+                    {t('common.close')}
                   </button>
                 </div>
               </div>

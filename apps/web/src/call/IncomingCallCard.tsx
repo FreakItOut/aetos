@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button } from '../components/ui';
 import type { IncomingCallState } from './callSignaling';
+import { useT } from '../i18n/I18nProvider';
 
 /**
  * Kleine, global sichtbare Klingel-Karte (kein Vollbild-Modal): Anrufer,
@@ -24,6 +25,7 @@ export function IncomingCallCard({
   onDecline: (busy: boolean) => void;
   onToggleMute: () => void;
 }): ReactNode {
+  const t = useT();
   const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
   const title = incoming.conversationTitle;
   const caller = incoming.call.initiatorName;
@@ -32,7 +34,7 @@ export function IncomingCallCard({
   return (
     <section
       role="alertdialog"
-      aria-label="Eingehender Anruf"
+      aria-label={t('call.incomingAria')}
       aria-describedby="incoming-call-desc"
       data-testid="incoming-call"
       className="fixed inset-x-3 bottom-3 z-50 mx-auto w-auto max-w-sm overflow-hidden rounded-2xl border border-indigo-400/25 bg-zinc-900/95 text-zinc-100 shadow-2xl shadow-black/50 backdrop-blur sm:inset-x-auto sm:right-4 sm:bottom-4 sm:mx-0 sm:w-[22rem]"
@@ -54,7 +56,7 @@ export function IncomingCallCard({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-semibold tracking-[0.14em] text-indigo-300 uppercase">
-            Eingehender Anruf
+            {t('call.incoming')}
           </p>
           <p className="truncate text-sm font-semibold text-zinc-50" title={caller}>
             {caller}
@@ -67,14 +69,14 @@ export function IncomingCallCard({
             className="mt-1 text-[11px] tabular-nums text-zinc-500"
             aria-live="off"
           >
-            Klingelt noch {seconds} s
+            {t('call.remaining', { seconds })}
           </p>
         </div>
         <button
           type="button"
           data-testid="incoming-mute"
-          aria-label={muted ? 'Klingelton einschalten' : 'Klingelton stummschalten'}
-          title={muted ? 'Klingelton einschalten' : 'Klingelton stummschalten'}
+          aria-label={muted ? t('call.ringToneOn') : t('call.ringToneOff')}
+          title={muted ? t('call.ringToneOn') : t('call.ringToneOff')}
           aria-pressed={muted}
           onClick={onToggleMute}
           className={`focus-ring grid size-8 shrink-0 place-items-center rounded-lg border text-sm transition ${
@@ -94,7 +96,7 @@ export function IncomingCallCard({
           variant={busy ? 'danger' : 'primary'}
           onClick={busy ? () => onDecline(true) : onAccept}
         >
-          {busy ? 'Besetzt' : 'Annehmen'}
+          {busy ? t('call.busy') : t('call.accept')}
         </Button>
         <Button
           data-testid="incoming-decline"
@@ -102,7 +104,7 @@ export function IncomingCallCard({
           variant="danger"
           onClick={() => onDecline(false)}
         >
-          Ablehnen
+          {t('call.decline')}
         </Button>
       </div>
     </section>

@@ -12,14 +12,18 @@ import { clearDraft, readDraft, writeDraft } from './drafts';
 import { formatFileSize } from './timeFormat';
 import type { ChatMessageView } from './messageModel';
 import type { SendFileStage } from '../hooks/useConversation';
+import { useT } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/messages.de';
 
-const STAGE_LABELS: Record<SendFileStage, string> = {
-  reading: 'Datei wird gelesen …',
-  encrypting: 'Datei wird verschlüsselt …',
-  uploading: 'Verschlüsselter Anhang wird hochgeladen …',
-  sending: 'Nachricht wird gesendet …',
-  done: 'Fertig',
+const STAGE_KEYS: Record<SendFileStage, TranslationKey> = {
+  reading: 'composer.stage.reading',
+  encrypting: 'composer.stage.encrypting',
+  uploading: 'composer.stage.uploading',
+  sending: 'composer.stage.sending',
+  done: 'composer.stage.done',
 };
+
+type Translate = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
 /** Obergrenze pro Anhang (wie im bisherigen Upload-Pfad, hier nur sichtbar geprüft). */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -40,15 +44,19 @@ const BLOCKED_EXTENSIONS = new Set([
 ]);
 
 /** Liefert eine sichtbare Fehlermeldung oder `null`, wenn die Datei ok ist. */
-export function attachmentValidationError(file: File): string | null {
-  if (file.size <= 0) return 'Datei ist leer.';
+export function attachmentValidationError(file: File, t?: Translate): string | null {
+  if (file.size <= 0) return t ? t('composer.error.empty') : 'Datei ist leer.';
   if (file.size > MAX_ATTACHMENT_BYTES) {
-    return `Datei ist zu groß (max. ${formatFileSize(MAX_ATTACHMENT_BYTES)}).`;
+    return t
+      ? t('composer.error.tooLarge', { size: formatFileSize(MAX_ATTACHMENT_BYTES) })
+      : `Datei ist zu groß (max. ${formatFileSize(MAX_ATTACHMENT_BYTES)}).`;
   }
   const dot = file.name.lastIndexOf('.');
   const extension = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : '';
   if (BLOCKED_EXTENSIONS.has(extension)) {
-    return 'Dieser Dateityp ist aus Sicherheitsgründen nicht erlaubt.';
+    return t
+      ? t('composer.error.blockedType')
+      : 'Dieser Dateityp ist aus Sicherheitsgründen nicht erlaubt.';
   }
   return null;
 }
@@ -85,6 +93,7 @@ export function Composer({
   onTyping: () => void;
   onStopTyping: () => void;
 }): ReactNode {
+  const t = useT();
   const [text, setText] = useState('');
   const [fileStage, setFileStage] = useState<SendFileStage | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -193,7 +202,7 @@ export function Composer({
     } catch (cause) {
       setRetryFile(file);
       setFileError(
-        cause instanceof Error && cause.message ? cause.message : 'Anhang-Upload fehlgeschlagen.',
+        cause instanceof Error && cause.message ? cause.message : t('composer.error.upload'),
       );
       return false;
     } finally {
@@ -205,7 +214,7 @@ export function Composer({
     if (!canAttach || files.length === 0) return;
     const problems = files
       .map((file) => {
-        const problem = attachmentValidationError(file);
+        const problem = attachmentValidationError(file, t);
         return problem === null ? null : `${file.name}: ${problem}`;
       })
       .filter((problem): problem is string => problem !== null);
@@ -257,7 +266,7 @@ export function Composer({
     dragDepthRef.current = 0;
     setDragActive(false);
     if (!canAttach) {
-      setFileError('Anhänge sind während des Bearbeitens nicht möglich.');
+      setFileError(t('composer.error.attachWhileEditing'));
       return;
     }
     const files = event.dataTransfer?.files;
@@ -276,7 +285,7 @@ export function Composer({
     if (files.length === 0) return;
     event.preventDefault();
     if (!canAttach) {
-      setFileError('Anhänge sind während des Bearbeitens nicht möglich.');
+      setFileError(t('composer.error.attachWhileEditing'));
       return;
     }
     void uploadFiles(files);
@@ -298,17 +307,17 @@ export function Composer({
           data-testid="composer-drop-hint"
           className="pointer-events-none absolute inset-1.5 z-10 grid place-items-center rounded-xl border-2 border-dashed border-indigo-400/60 bg-zinc-950/85 text-sm font-medium text-indigo-200"
         >
-          Dateien hier ablegen, um sie anzuhängen
+          {t('composer.dropHint')}
         </div>
       ) : null}
 
       {editing !== null ? (
         <div className="mb-2 flex items-center justify-between rounded-lg border-l-2 border-amber-400/60 bg-white/5 px-3 py-1.5 text-xs text-zinc-400">
-          <span>Nachricht bearbeiten</span>
+          <span>{t('composer.editing')}</span>
           <button
             type="button"
             onClick={onCancelEdit}
-            aria-label="Bearbeiten abbrechen"
+            aria-label={t('composer.cancelEdit')}
             className="focus-ring rounded px-1 text-zinc-400 hover:text-zinc-200"
           >
             ✕
@@ -316,11 +325,13 @@ export function Composer({
         </div>
       ) : replyTo !== null ? (
         <div className="mb-2 flex items-center justify-between rounded-lg border-l-2 border-indigo-400/60 bg-white/5 px-3 py-1.5 text-xs text-zinc-400">
-          <span className="truncate">Antwort: {replyTo.body ?? '📎 Anhang'}</span>
+          <span className="truncate">
+            {t('composer.reply', { body: replyTo.body ?? t('chat.message.attachment') })}
+          </span>
           <button
             type="button"
             onClick={onCancelReply}
-            aria-label="Antwort abbrechen"
+            aria-label={t('composer.cancelReply')}
             className="focus-ring rounded px-1 text-zinc-400 hover:text-zinc-200"
           >
             ✕
@@ -330,7 +341,7 @@ export function Composer({
 
       {fileStage !== null ? (
         <div role="status" aria-live="polite" className="mb-2 flex items-center gap-2 text-xs text-zinc-400">
-          <Spinner /> {STAGE_LABELS[fileStage]}
+          <Spinner /> {t(STAGE_KEYS[fileStage])}
         </div>
       ) : null}
 
@@ -350,7 +361,7 @@ export function Composer({
                 if (file !== null) void upload(file);
               }}
             >
-              Erneut versuchen
+              {t('common.retry')}
             </Button>
           ) : null}
         </div>
@@ -367,8 +378,8 @@ export function Composer({
         <Button
           variant="ghost"
           type="button"
-          title="Anhang hinzufügen"
-          aria-label="Anhang hinzufügen"
+          title={t('composer.attach')}
+          aria-label={t('composer.attach')}
           disabled={!canAttach || fileStage !== null || sending}
           onClick={() => fileInputRef.current?.click()}
           className="px-2.5"
@@ -379,7 +390,7 @@ export function Composer({
         <textarea
           ref={textareaRef}
           data-testid="message-input"
-          aria-label="Nachricht schreiben"
+          aria-label={t('composer.inputAria')}
           value={text}
           disabled={disabled === true}
           onChange={(event) => {
@@ -394,7 +405,7 @@ export function Composer({
           onPaste={onPaste}
           onBlur={onStopTyping}
           onKeyDown={onKeyDown}
-          placeholder="Nachricht schreiben … (Enter sendet, Shift+Enter = Zeilenumbruch)"
+          placeholder={t('composer.placeholder')}
           rows={1}
           className="focus-ring max-h-40 min-h-10 flex-1 resize-none rounded-xl border border-white/10 bg-zinc-900/80 px-3 py-2 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500"
         />
@@ -406,7 +417,7 @@ export function Composer({
           disabled={disabled === true || text.trim() === ''}
           pending={sending}
         >
-          {editing !== null ? 'Speichern' : 'Senden'}
+          {editing !== null ? t('composer.save') : t('composer.send')}
         </Button>
       </div>
     </div>

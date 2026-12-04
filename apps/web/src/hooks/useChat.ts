@@ -19,13 +19,18 @@ import type {
 } from '@nexus/protocol';
 import { apiClient } from '../lib/client';
 import { useAuth } from '../auth/AuthProvider';
+import { readStoredLanguage, translate } from '../i18n/I18nProvider';
 import { sortConversations } from '../chat/conversationSort';
 import { isPreviewDecryptable } from '../chat/messageModel';
 import type { DirectoryUser, PresenceState, SettablePresence } from './useDirectory';
 
 /** KeyEpoch-Hinweis (PROTOCOL §conversations: Epoche erhöht sich). */
-export const KEY_EPOCH_NOTICE =
-  'Neue Epoche – Sender Keys werden beim nächsten Senden neu ausgehandelt';
+export const KEY_EPOCH_NOTICE = 'Neue Epoche - Sender Keys werden beim nächsten Senden neu ausgehandelt';
+
+/** Lokalisierter Epoche-Hinweis (Default Deutsch). */
+export function keyEpochNotice(): string {
+  return translate(readStoredLanguage(), 'chat.epoch.new');
+}
 
 export type ChatEventListener = (message: WsServerMessage) => void;
 
@@ -123,7 +128,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
   const upsertConversation = useCallback((conversation: ConversationSummary): void => {
     const existing = conversationsRef.current.find((item) => item.id === conversation.id);
     if (existing && existing.keyEpoch < conversation.keyEpoch) {
-      setEpochNotices((notices) => ({ ...notices, [conversation.id]: KEY_EPOCH_NOTICE }));
+      setEpochNotices((notices) => ({ ...notices, [conversation.id]: keyEpochNotice() }));
     }
     setConversations((current) => {
       const rest = current.filter((item) => item.id !== conversation.id);
@@ -269,7 +274,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       for (const conversation of list) {
         const previous = previousById.get(conversation.id);
         if (previous && previous.keyEpoch < conversation.keyEpoch) {
-          setEpochNotices((notices) => ({ ...notices, [conversation.id]: KEY_EPOCH_NOTICE }));
+          setEpochNotices((notices) => ({ ...notices, [conversation.id]: keyEpochNotice() }));
         }
       }
       setConversations(sortConversations(list));

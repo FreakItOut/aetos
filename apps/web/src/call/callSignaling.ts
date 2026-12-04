@@ -1,6 +1,7 @@
 import type { CallSummary, ConversationSummary } from '@nexus/protocol';
 import { conversationTitle } from '../chat/conversationSort';
 import { formatDuration } from './callState';
+import { messagesFor, type Language } from '../i18n/I18nProvider';
 
 /**
  * Klingel-Signalisierung (`call.*`) und Anrufhistorie — reine Helfer,
@@ -66,6 +67,16 @@ export function callDirection(call: CallSummary, myUserId: string | null): CallD
   return myUserId !== null && call.initiatorUserId === myUserId ? 'outgoing' : 'incoming';
 }
 
+/** Lokalisierte Richtungs-Bezeichnung (Default Deutsch). */
+export function callDirectionLabel(
+  direction: CallDirection,
+  language: Language = 'de',
+): string {
+  return messagesFor(language)[
+    direction === 'incoming' ? 'call.direction.incoming' : 'call.direction.outgoing'
+  ];
+}
+
 export type CallHistoryStatus = 'answered' | 'missed' | 'declined' | 'ringing' | 'ended';
 
 export const CALL_HISTORY_STATUS_LABEL: Record<CallHistoryStatus, string> = {
@@ -75,6 +86,22 @@ export const CALL_HISTORY_STATUS_LABEL: Record<CallHistoryStatus, string> = {
   ringing: 'Klingelt',
   ended: 'Beendet',
 };
+
+const HISTORY_STATUS_KEYS: Record<CallHistoryStatus, keyof ReturnType<typeof messagesFor>> = {
+  answered: 'call.status.answered',
+  missed: 'call.status.missed',
+  declined: 'call.status.declined',
+  ringing: 'call.status.ringing',
+  ended: 'call.status.ended',
+};
+
+/** Lokalisierter Status der Anrufhistorie (Default Deutsch). */
+export function callHistoryStatusLabel(
+  status: CallHistoryStatus,
+  language: Language = 'de',
+): string {
+  return messagesFor(language)[HISTORY_STATUS_KEYS[status]];
+}
 
 export function callHistoryStatus(call: CallSummary): CallHistoryStatus {
   if (call.state === 'missed') return 'missed';

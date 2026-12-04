@@ -3,6 +3,7 @@ import type { ConversationSummary } from '@nexus/protocol';
 import { conversationTitle } from './conversationSort';
 import { conversationPreview, filterConversations } from './conversationSearch';
 import { formatConversationTime } from './timeFormat';
+import { useI18n } from '../i18n/I18nProvider';
 
 const SEARCH_DEBOUNCE_MS = 180;
 
@@ -17,6 +18,7 @@ export function ConversationList({
   myUserId: string | null;
   onSelect: (id: string) => void;
 }): ReactNode {
+  const { language, t } = useI18n();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
 
@@ -26,17 +28,15 @@ export function ConversationList({
   }, [query]);
 
   const filtered = useMemo(
-    () => filterConversations(conversations, myUserId, debouncedQuery),
-    [conversations, myUserId, debouncedQuery],
+    () => filterConversations(conversations, myUserId, debouncedQuery, language),
+    [conversations, myUserId, debouncedQuery, language],
   );
 
   if (conversations.length === 0) {
     return (
       <div className="mx-1 rounded-xl border border-dashed border-white/10 px-3 py-8 text-center">
-        <p className="text-sm text-zinc-400">Noch keine Konversationen</p>
-        <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-          Lege mit „+" eine DM oder Gruppe an.
-        </p>
+        <p className="text-sm text-zinc-400">{t('chat.empty.title')}</p>
+        <p className="mt-1 text-xs leading-relaxed text-zinc-500">{t('chat.empty.body')}</p>
       </div>
     );
   }
@@ -63,16 +63,16 @@ export function ConversationList({
           onKeyDown={(event) => {
             if (event.key === 'Escape') resetSearch();
           }}
-          placeholder="Konversationen filtern …"
-          aria-label="Konversationen nach Titel und letzter Nachricht filtern"
+          placeholder={t('chat.filter.placeholder')}
+          aria-label={t('chat.filter.aria')}
           className="focus-ring w-full rounded-lg border border-white/10 bg-zinc-900/80 py-1.5 pr-8 pl-7 text-xs text-zinc-100 placeholder:text-zinc-500"
         />
         {query !== '' ? (
           <button
             type="button"
             data-testid="conversation-search-clear"
-            aria-label="Filter zurücksetzen"
-            title="Filter zurücksetzen"
+            aria-label={t('chat.filter.reset')}
+            title={t('chat.filter.reset')}
             onClick={resetSearch}
             className="focus-ring absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-xs text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
           >
@@ -83,16 +83,16 @@ export function ConversationList({
 
       {filtered.length === 0 ? (
         <div className="mx-1 rounded-xl border border-dashed border-white/10 px-3 py-6 text-center">
-          <p className="text-sm text-zinc-400">Keine Treffer</p>
+          <p className="text-sm text-zinc-400">{t('chat.noHits.title')}</p>
           <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-            Keine Konversation passt zu „{debouncedQuery.trim()}".
+            {t('chat.noHits.body', { query: debouncedQuery.trim() })}
           </p>
           <button
             type="button"
             onClick={resetSearch}
             className="focus-ring mt-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/10"
           >
-            Filter zurücksetzen
+            {t('chat.filter.reset')}
           </button>
         </div>
       ) : (
@@ -101,8 +101,8 @@ export function ConversationList({
             const active = conversation.id === selectedId;
             const last = conversation.lastMessage;
             const unread = conversation.unreadCount > 0;
-            const title = conversationTitle(conversation, myUserId);
-            const preview = conversationPreview(conversation);
+            const title = conversationTitle(conversation, myUserId, language);
+            const preview = conversationPreview(conversation, language);
             return (
               <li key={conversation.id}>
                 <button
@@ -141,7 +141,7 @@ export function ConversationList({
                       </span>
                       {last ? (
                         <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
-                          {formatConversationTime(last.createdAt)}
+                          {formatConversationTime(last.createdAt, new Date(), language)}
                         </span>
                       ) : null}
                     </div>
@@ -153,13 +153,13 @@ export function ConversationList({
                         {last !== null && conversation.kind === 'group' ? (
                           <span className="text-zinc-600">
                             {' '}
-                            · {conversation.members.length} Mitglieder
+                            · {t('chat.members', { count: conversation.members.length })}
                           </span>
                         ) : null}
                       </p>
                       {unread ? (
                         <span
-                          aria-label={`${conversation.unreadCount} ungelesen`}
+                          aria-label={t('chat.unread', { count: conversation.unreadCount })}
                           className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-indigo-500 px-1.5 text-[10px] font-semibold text-white"
                         >
                           {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}

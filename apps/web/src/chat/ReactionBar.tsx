@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { REACTION_EMOJIS, type ReactionSummary } from './messageModel';
+import { useT } from '../i18n/I18nProvider';
 
 export function ReactionBar({
   reactions,
@@ -8,6 +9,7 @@ export function ReactionBar({
   reactions: ReactionSummary[];
   onToggle: (emoji: string, action: 'add' | 'remove') => void;
 }): ReactNode {
+  const t = useT();
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
       {reactions.map((reaction) => (
@@ -15,7 +17,10 @@ export function ReactionBar({
           key={reaction.emoji}
           type="button"
           title={reaction.users.join(', ')}
-          aria-label={`${reaction.emoji} Reaktion, ${reaction.count} ${reaction.count === 1 ? 'Person' : 'Personen'}${reaction.mine ? ', von dir' : ''}`}
+          aria-label={`${t('chat.reactionAria', {
+            emoji: reaction.emoji,
+            people: t('chat.reaction', { count: reaction.count }),
+          })}${reaction.mine ? t('chat.reactionMine') : ''}`}
           aria-pressed={reaction.mine}
           onClick={() => onToggle(reaction.emoji, reaction.mine ? 'remove' : 'add')}
           className={`focus-ring inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs transition ${
@@ -33,8 +38,8 @@ export function ReactionBar({
           <button
             key={emoji}
             type="button"
-            title={`Mit ${emoji} reagieren`}
-            aria-label={`Mit ${emoji} reagieren`}
+            title={t('chat.reactWith', { emoji })}
+            aria-label={t('chat.reactWith', { emoji })}
             onClick={() => onToggle(emoji, 'add')}
             className="focus-ring rounded-full px-1 py-0.5 text-xs opacity-60 hover:bg-white/10 hover:opacity-100"
           >

@@ -4,6 +4,7 @@ import { Spinner } from '../components/ui';
 import { MessageItem } from './MessageItem';
 import { formatDayLabel, shouldShowDaySeparator } from './timeFormat';
 import type { ChatMessageView, ReactionSummary } from './messageModel';
+import { useI18n } from '../i18n/I18nProvider';
 
 /** Wie lange eine angesprungene Nachricht hervorgehoben bleibt. */
 const HIGHLIGHT_DURATION_MS = 1800;
@@ -11,6 +12,8 @@ const HIGHLIGHT_DURATION_MS = 1800;
 const JUMP_NOTICE_DURATION_MS = 4000;
 /** Abstand zum Ende, ab dem „am Ende" angenommen wird. */
 const NEAR_BOTTOM_PX = 120;
+/** Max. automatisch nachgeladene Seiten beim Sprung zu einem Suchtreffer. */
+const MAX_JUMP_LOAD_PAGES = 20;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -36,6 +39,8 @@ export function MessageList({
   readByUser,
   searchQuery = '',
   activeMatchMessageId = null,
+  jumpToMessageId = null,
+  onJumpToMessageHandled,
   onReply,
   onToggleReaction,
   onEdit,
@@ -53,12 +58,16 @@ export function MessageList({
   readByUser: Record<string, number>;
   searchQuery?: string | undefined;
   activeMatchMessageId?: string | null | undefined;
+  /** Ziel aus der chatübergreifenden Suche (springt ggf. über „älter laden"). */
+  jumpToMessageId?: string | null | undefined;
+  onJumpToMessageHandled?: (() => void) | undefined;
   onReply: (message: ChatMessageView) => void;
   onToggleReaction: (targetMessageId: string, emoji: string, action: 'add' | 'remove') => void;
   onEdit: (message: ChatMessageView) => void;
   onDelete: (message: ChatMessageView) => void;
   onRetry: (clientId: string) => void;
 }): ReactNode {
+  const { language, t } = useI18n();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const lastCountRef = useRef(0);
@@ -68,6 +77,10 @@ export function MessageList({
   const jumpNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressNewButtonRef = useRef(false);
   const suppressNewButtonTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Zustand für den Sprung aus der chatübergreifenden Suche. */
+  const jumpLoadRef = useRef<{ id: string; pages: number } | null>(null);
+  const jumpFetchingRef = useRef(false);
+  const resolvedJumpRef = useRef<string | null>(null);
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
@@ -143,9 +156,7 @@ export function MessageList({
       return;
     }
     // Original ist (noch) nicht geladen — nicht stillschweigend nichts tun.
-    setJumpNotice(
-      'Die Originalnachricht ist nicht geladen. Lade ältere Nachrichten, um sie anzuzeigen.',
-    );
+    setJumpNotice(t('chat.jump.originalMissing'));
     if (jumpNoticeTimerRef.current !== null) clearTimeout(jumpNoticeTimerRef.current);
     jumpNoticeTimerRef.current = setTimeout(() => {
       setJumpNotice(null);
@@ -242,6 +253,67 @@ export function MessageList({
     });
   }, [activeMatchMessageId]);
 
+  // Sprung aus der chatübergreifenden Suche: ggf. ältere Seiten nachladen,
+  // bis die Nachricht im DOM ist — mit sichtbarem Ladehinweis.
+  useEffect(() => {
+    if (!loadingOlder) jumpFetchingRef.current = false;
+  }, [loadingOlder]);
+
+  useEffect(() => {
+    const targetId = jumpToMessageId ?? null;
+    if (targetId === null || targetId === '') {
+      jumpLoadRef.current = null;
+      resolvedJumpRef.current = null;
+      return;
+    }
+    if (resolvedJumpRef.current === targetId) return;
+
+    if (loading) {
+      setJumpNotice(t('chat.jump.loading'));
+      return;
+    }
+
+    if (jumpLoadRef.current === null || jumpLoadRef.current.id !== targetId) {
+      jumpLoadRef.current = { id: targetId, pages: 0 };
+    }
+
+    if (scrollToMessage(targetId, { highlight: true })) {
+      jumpLoadRef.current = null;
+      resolvedJumpRef.current = targetId;
+      if (jumpNoticeTimerRef.current !== null) clearTimeout(jumpNoticeTimerRef.current);
+      setJumpNotice(null);
+      onJumpToMessageHandled?.();
+      return;
+    }
+
+    const state = jumpLoadRef.current;
+    if (hasMore && !loadingOlder && !jumpFetchingRef.current && state.pages < MAX_JUMP_LOAD_PAGES) {
+      state.pages += 1;
+      jumpFetchingRef.current = true;
+      setJumpNotice(t('chat.jump.loading'));
+      onLoadOlder();
+      return;
+    }
+
+    if (hasMore) {
+      // Seite lädt gerade — Hinweis bleibt sichtbar.
+      setJumpNotice(t('chat.jump.loading'));
+      return;
+    }
+
+    // Verlauf vollständig geladen, Ziel aber nicht dabei.
+    resolvedJumpRef.current = targetId;
+    jumpLoadRef.current = null;
+    if (jumpNoticeTimerRef.current !== null) clearTimeout(jumpNoticeTimerRef.current);
+    setJumpNotice(t('chat.jump.messageMissing'));
+    jumpNoticeTimerRef.current = setTimeout(() => {
+      setJumpNotice(null);
+      jumpNoticeTimerRef.current = null;
+    }, JUMP_NOTICE_DURATION_MS);
+    onJumpToMessageHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur Ziel/Ladezustand steuern den Sprung
+  }, [jumpToMessageId, messages, loading, hasMore, loadingOlder, onLoadOlder, onJumpToMessageHandled]);
+
   // Screenreader: neue eingehende Nachrichten ansagen (nicht die erste Ladung).
   const announcedConversationRef = useRef<string | null>(null);
   const lastAnnouncedIdRef = useRef<string | null>(null);
@@ -258,8 +330,8 @@ export function MessageList({
     if (myUserId !== null && latest.senderUserId === myUserId) return;
     const sender =
       conversation?.members.find((member) => member.userId === latest.senderUserId)?.displayName ??
-      'Unbekannt';
-    setAnnouncement(`Neue Nachricht von ${sender}`);
+      t('common.unknown');
+    setAnnouncement(t('chat.announcement.newFrom', { name: sender }));
   }, [messages, conversationId, conversation, myUserId]);
 
   // Trenner-/Button-Zustand beim Konversationswechsel zurücksetzen.
@@ -278,16 +350,16 @@ export function MessageList({
 
   const byId = new Map(messages.map((m) => [m.id, m]));
   const memberName = (userId: string): string =>
-    conversation?.members.find((m) => m.userId === userId)?.displayName ?? 'Unbekannt';
+    conversation?.members.find((m) => m.userId === userId)?.displayName ?? t('common.unknown');
 
   const readReceiptFor = (message: ChatMessageView): string | undefined => {
     if (myUserId === null || message.senderUserId !== myUserId) return undefined;
     const others = conversation?.members.filter((m) => m.userId !== myUserId) ?? [];
-    if (others.length === 0) return 'gelesen';
+    if (others.length === 0) return t('chat.receipt.read');
     const readCount = others.filter((m) => (readByUser[m.userId] ?? 0) >= message.seq).length;
-    if (readCount === 0) return 'gesendet';
-    if (readCount >= others.length) return 'gelesen';
-    return `gelesen von ${readCount}/${others.length}`;
+    if (readCount === 0) return t('chat.receipt.sent');
+    if (readCount >= others.length) return t('chat.receipt.read');
+    return t('chat.receipt.readBy', { read: readCount, total: others.length });
   };
 
   return (
@@ -321,7 +393,7 @@ export function MessageList({
               disabled={loadingOlder}
               className="focus-ring rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
             >
-              {loadingOlder ? <Spinner /> : 'Ältere Nachrichten laden'}
+              {loadingOlder ? <Spinner /> : t('chat.loadOlder')}
             </button>
           </div>
         ) : null}
@@ -335,9 +407,11 @@ export function MessageList({
             <div className="grid size-10 place-items-center rounded-2xl bg-white/5 text-lg ring-1 ring-white/5">
               🔒
             </div>
-            <p className="text-sm font-medium text-zinc-300">Noch keine Nachrichten</p>
+            <p className="text-sm font-medium text-zinc-300">
+              {t('chat.messages.empty.title')}
+            </p>
             <p className="text-xs leading-relaxed text-zinc-500">
-              Schreib die erste — sie ist Ende-zu-Ende-verschlüsselt.
+              {t('chat.messages.empty.body')}
             </p>
           </div>
         ) : (
@@ -358,7 +432,7 @@ export function MessageList({
                   {showSeparator ? (
                     <div className="flex items-center justify-center py-1">
                       <span className="rounded-full border border-white/5 bg-white/5 px-3 py-0.5 text-[11px] font-medium text-zinc-400">
-                        {formatDayLabel(message.createdAt)}
+                        {formatDayLabel(message.createdAt, new Date(), language)}
                       </span>
                     </div>
                   ) : null}
@@ -366,12 +440,12 @@ export function MessageList({
                     <div
                       data-testid="unread-separator"
                       role="separator"
-                      aria-label="Neue Nachrichten"
+                      aria-label={t('chat.newMessages')}
                       className="flex items-center gap-2 py-1"
                     >
                       <span aria-hidden className="h-px flex-1 bg-indigo-400/30" />
                       <span className="rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
-                        Neue Nachrichten
+                        {t('chat.newMessages')}
                       </span>
                       <span aria-hidden className="h-px flex-1 bg-indigo-400/30" />
                     </div>
@@ -410,7 +484,10 @@ export function MessageList({
             onClick={jumpToNewMessages}
             className="focus-ring pointer-events-auto rounded-full border border-indigo-400/30 bg-zinc-900/95 px-3.5 py-1.5 text-xs font-medium text-indigo-200 shadow-lg shadow-black/40 backdrop-blur transition hover:bg-indigo-500/20"
           >
-            ↓ {unreadAnchor !== null && hasReadMarker ? 'Zu neuen Nachrichten' : 'Nach unten'}
+            ↓{' '}
+            {unreadAnchor !== null && hasReadMarker
+              ? t('chat.jump.newMessages')
+              : t('chat.jump.bottom')}
           </button>
         </div>
       ) : null}

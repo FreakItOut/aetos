@@ -2,6 +2,7 @@
  * Pure Call-Logik (testbar, ohne Browser/LiveKit): Teilnehmer, Speaking,
  * Mute, Screen-Share-Toggle, Qualitäts-Mapping, Dauerformat, Startbarkeit.
  */
+import { messagesFor, type Language } from '../i18n/I18nProvider';
 
 export type CallStatus = 'idle' | 'ringing' | 'connecting' | 'active' | 'error';
 export type CallQuality = 'excellent' | 'good' | 'poor' | 'unknown';
@@ -216,16 +217,17 @@ export async function keyFingerprint(key: string): Promise<string> {
     .slice(0, 8);
 }
 
-/** Sprechindikator-Label. */
-export function qualityLabel(quality: CallQuality): string {
+/** Qualitäts-Label (Default Deutsch, optional Englisch). */
+export function qualityLabel(quality: CallQuality, language: Language = 'de'): string {
+  const messages = messagesFor(language);
   switch (quality) {
     case 'excellent':
-      return 'Sehr gut';
+      return messages['call.quality.excellent'];
     case 'good':
-      return 'Gut';
+      return messages['call.quality.good'];
     case 'poor':
-      return 'Schwach';
+      return messages['call.quality.poor'];
     case 'unknown':
-      return 'Unbekannt';
+      return messages['call.quality.unknown'];
   }
 }

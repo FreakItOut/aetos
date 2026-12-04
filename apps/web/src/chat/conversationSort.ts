@@ -1,4 +1,5 @@
 import type { ConversationSummary } from '@nexus/protocol';
+import { messagesFor, type Language } from '../i18n/I18nProvider';
 
 /** Zeitpunkt der letzten Aktivität (letzte Nachricht, sonst Erstellung). */
 export function conversationLastActivity(conversation: ConversationSummary): number {
@@ -18,12 +19,17 @@ export function sortConversations(list: ConversationSummary[]): ConversationSumm
 }
 
 /** Anzeigename: Titel, sonst andere Mitglieder, sonst „Konversation". */
-export function conversationTitle(conversation: ConversationSummary, myUserId: string | null): string {
+export function conversationTitle(
+  conversation: ConversationSummary,
+  myUserId: string | null,
+  language: Language = 'de',
+): string {
   const title = conversation.title?.trim();
   if (title) return title;
   const others = conversation.members.filter((member) => member.userId !== myUserId);
   if (others.length > 0) return others.map((member) => member.displayName).join(', ');
-  return conversation.kind === 'group' ? 'Gruppe' : 'Konversation';
+  const messages = messagesFor(language);
+  return conversation.kind === 'group' ? messages['chat.group'] : messages['chat.conversation'];
 }
 
 /** Mitgliederzahl-Text. */

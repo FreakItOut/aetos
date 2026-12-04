@@ -342,4 +342,168 @@ describe.runIf(integrationEnabled)('Admin-API (Postgres + Redis)', () => {
       expect(JSON.stringify(row.meta ?? {})).not.toMatch(/passwort|password/i);
     }
   });
+
+  it('verlangt den Manager-Token für das Audit-Log', async () => {
+    const missing = await harness.get('/api/v1/admin/audit', '');
+    expect(missing.status).toBe(401);
+    expect(missing.body.error.code).toBe('manager_unauthorized');
+
+    const wrong = await harness.get('/api/v1/admin/audit', 'falscher-token');
+    expect(wrong.status).toBe(401);
+    expect(wrong.body.error.code).toBe('manager_unauthorized');
+
+    const user = await harness.register('audit.leser');
+    const userToken = await harness.get('/api/v1/admin/audit', user.accessToken);
+    expect(userToken.status).toBe(401);
+    expect(userToken.body.error.code).toBe('manager_unauthorized');
+  });
+
+  it('liefert Audit-Log mit Filtern, Pagination und Sortierung', async () => {
+    const actor = await createUser('audit.actor');
+    // Die Admin-Anlage selbst erzeugt einen Audit-Eintrag — für deterministische
+    // Erwartungen leeren und anschließend definierte Zeilen einfügen.
+    await harness.database.pool.query('delete from audit_log');
+
+    async function seed(row: {
+      action: string;
+      actorUserId?: string;
+      target?: string;
+      ip?: string;
+      meta?: Record<string, unknown>;
+      createdAt: string;
+    }): Promise<number> {
+      const result = await harness.database.pool.query(
+        `insert into audit_log (actor_user_id, action, target, ip, meta, created_at)
+         values ($1, $2, $3, $4, $5, $6) returning id`,
+        [
+          row.actorUserId ?? null,
+          row.action,
+          row.target ?? null,
+          row.ip ?? null,
+          row.meta === undefined ? null : JSON.stringify(row.meta),
+          row.createdAt,
+        ],
+      );
+      return Number(result.rows[0].id);
+    }
+
+    const r1 = await seed({
+      actorUserId: actor.id,
+      action: 'user.login',
+      target: 'Alice@Example.com',
+      ip: '10.0.0.1',
+      meta: { kind: 'login' },
+      createdAt: '2026-01-01T10:00:00Z',
+    });
+    const r2 = await seed({
+      actorUserId: actor.id,
+      action: 'session.created',
+      target: 'device-1',
+      createdAt: '2026-01-01T11:00:00Z',
+    });
+    const r3 = await seed({
+      actorUserId: actor.id,
+      action: 'session.revoked',
+      target: 'device-2',
+      createdAt: '2026-01-01T12:00:00Z',
+    });
+    const r4 = await seed({
+      action: 'admin.settings.update',
+      target: 'registrationOpen',
+      meta: { registrationOpen: false },
+      createdAt: '2026-01-01T13:00:00Z',
+    });
+    const r5 = await seed({
+      action: 'user.login',
+      target: 'attempt',
+      createdAt: '2026-01-01T14:00:00Z',
+    });
+
+    // Sortierung: neueste (höchste ID) zuerst.
+    const first = await harness.get('/api/v1/admin/audit?limit=2', manager);
+    expect(first.status).toBe(200);
+    expect(first.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r5, r4]);
+    expect(first.body.nextBefore).toBe(r4);
+    expect(first.body.entries[0]).toEqual({
+      id: r5,
+      action: 'user.login',
+      actorUserId: null,
+      actorHandle: null,
+      target: 'attempt',
+      ip: null,
+      meta: null,
+      createdAt: '2026-01-01T14:00:00.000Z',
+    });
+
+    // Keyset-Pagination über `before`: keine Duplikate, letzte Seite endet.
+    const second = await harness.get(
+      `/api/v1/admin/audit?limit=2&before=${first.body.nextBefore}`,
+      manager,
+    );
+    expect(second.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r3, r2]);
+    expect(second.body.nextBefore).toBe(r2);
+
+    const third = await harness.get(
+      `/api/v1/admin/audit?limit=2&before=${second.body.nextBefore}`,
+      manager,
+    );
+    expect(third.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r1]);
+    expect(third.body.nextBefore).toBeNull();
+
+    // Exakter Aktionsfilter inkl. Actor-Join und unverändertem meta.
+    const login = await harness.get('/api/v1/admin/audit?action=user.login', manager);
+    expect(login.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r5, r1]);
+    expect(login.body.entries[1]).toMatchObject({
+      actorUserId: actor.id,
+      actorHandle: 'audit.actor',
+      target: 'Alice@Example.com',
+      ip: '10.0.0.1',
+      meta: { kind: 'login' },
+    });
+
+    // Präfixfilter.
+    const sessions = await harness.get('/api/v1/admin/audit?action=session.*', manager);
+    expect(sessions.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r3, r2]);
+
+    // Actor-Filter.
+    const byActor = await harness.get(`/api/v1/admin/audit?actorUserId=${actor.id}`, manager);
+    expect(byActor.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r3, r2, r1]);
+
+    // Target-Teilstring, case-insensitive.
+    const byTarget = await harness.get('/api/v1/admin/audit?target=DEVICE', manager);
+    expect(byTarget.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r3, r2]);
+
+    // Zeitraum inklusive Grenzen.
+    const range = await harness.get(
+      `/api/v1/admin/audit?from=${encodeURIComponent('2026-01-01T11:00:00Z')}` +
+        `&to=${encodeURIComponent('2026-01-01T13:00:00Z')}`,
+      manager,
+    );
+    expect(range.body.entries.map((entry: { id: number }) => entry.id)).toEqual([r4, r3, r2]);
+
+    // Leerer Treffer.
+    const empty = await harness.get('/api/v1/admin/audit?action=does.not.exist', manager);
+    expect(empty.status).toBe(200);
+    expect(empty.body).toEqual({ entries: [], nextBefore: null });
+
+    // Limit-Grenzen und ungültige Filter → 400 vor der DB-Abfrage.
+    expect((await harness.get('/api/v1/admin/audit?limit=1', manager)).status).toBe(200);
+    expect((await harness.get('/api/v1/admin/audit?limit=200', manager)).status).toBe(200);
+    expect((await harness.get('/api/v1/admin/audit?limit=0', manager)).status).toBe(400);
+    expect((await harness.get('/api/v1/admin/audit?limit=201', manager)).status).toBe(400);
+    expect((await harness.get('/api/v1/admin/audit?before=0', manager)).status).toBe(400);
+    expect((await harness.get('/api/v1/admin/audit?action=*', manager)).status).toBe(400);
+    expect((await harness.get('/api/v1/admin/audit?action=session*foo', manager)).status).toBe(400);
+    expect((await harness.get('/api/v1/admin/audit?actorUserId=kein-uuid', manager)).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await harness.get(
+          '/api/v1/admin/audit?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z',
+          manager,
+        )
+      ).status,
+    ).toBe(400);
+  });
 });

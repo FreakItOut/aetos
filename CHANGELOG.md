@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.5.0 / 0.6.1] – 2026-12-04
+
+### Hinzugefügt
+
+- **Manager: Audit-Log** mit Filtern (Aktion/Prefix, Akteur, Ziel, Zeitraum),
+  Cursor-Pagination, Detail-JSON und JSON/CSV-Export. Neuer Admin-Endpunkt
+  `GET /api/v1/admin/audit`.
+- **Chatübergreifende Suche** im Client: durchsucht die lokal entschlüsselten
+  Verläufe (max. 50 Chats/2000 Nachrichten), gruppiert Treffer, springt zur
+  Nachricht, mit Fortschritt und Abbruch.
+- **i18n Deutsch/Englisch** (587 Schlüssel), Sprachumschalter in den
+  Einstellungen, Persistenz, `<html lang>`; Standard bleibt Deutsch.
+
+### Geändert
+
+- **Performance:** Route-/Vendor-Splitting. Einstieg 706 kB → 572 kB,
+  Haupt-Chunk 706 kB → 87 kB; Chat, Einstellungen, Markdown und LiveKit werden
+  nur bei Bedarf geladen.
+- **Client 0.5.0**, **Manager 0.6.1**; API mit Audit-Endpunkt.
 ## [0.4.0] – 2026-12-04
 
 ### Hinzugefügt

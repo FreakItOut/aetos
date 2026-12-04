@@ -9,12 +9,14 @@ import {
   setNotificationsEnabled,
   type NotificationPermissionState,
 } from '../notifications/notifications';
+import { useT } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/messages.de';
 
-const PERMISSION_LABELS: Record<NotificationPermissionState, string> = {
-  granted: 'Erlaubt',
-  denied: 'Blockiert',
-  default: 'Nicht aktiviert',
-  unsupported: 'Nicht unterstützt',
+const PERMISSION_LABEL_KEYS: Record<NotificationPermissionState, TranslationKey> = {
+  granted: 'notifications.permission.granted',
+  denied: 'notifications.permission.denied',
+  default: 'notifications.permission.default',
+  unsupported: 'notifications.permission.unsupported',
 };
 
 /**
@@ -22,6 +24,7 @@ const PERMISSION_LABELS: Record<NotificationPermissionState, string> = {
  * Auto-Prompt), Status sichtbar, Inhalt standardmäßig aus.
  */
 export function NotificationSettings(): ReactNode {
+  const t = useT();
   const [permission, setPermission] = useState<NotificationPermissionState>(() =>
     getNotificationPermission(),
   );
@@ -41,35 +44,29 @@ export function NotificationSettings(): ReactNode {
 
   return (
     <Card
-      title="Benachrichtigungen"
-      description="Browser-Hinweise bei neuen Nachrichten und eingehenden Anrufen — nur wenn der Tab im Hintergrund ist."
+      title={t('notifications.title')}
+      description={t('notifications.description')}
       actions={
         <span data-testid="notifications-status" data-permission={permission}>
-          <Badge tone={badgeTone}>{PERMISSION_LABELS[permission]}</Badge>
+          <Badge tone={badgeTone}>{t(PERMISSION_LABEL_KEYS[permission])}</Badge>
         </span>
       }
     >
       <div className="space-y-3">
         {permission === 'unsupported' ? (
-          <Alert tone="info">
-            Dieser Browser unterstützt keine Web-Benachrichtigungen. Desktop-App und mobile Browser
-            können das über die Systemeinstellungen regeln.
-          </Alert>
+          <Alert tone="info">{t('notifications.unsupported')}</Alert>
         ) : null}
 
         {permission === 'denied' ? (
-          <Alert>
-            Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den
-            Website-Einstellungen des Browsers und lade die Seite neu.
-          </Alert>
+          <Alert>{t('notifications.denied')}</Alert>
         ) : null}
 
         {permission === 'default' ? (
           <div className="flex flex-wrap items-center gap-3">
             <Button data-testid="notifications-enable" onClick={() => void enable()}>
-              Benachrichtigungen aktivieren
+              {t('notifications.enable')}
             </Button>
-            <span className="text-xs text-zinc-500">Der Browser fragt erst nach deinem Klick.</span>
+            <span className="text-xs text-zinc-500">{t('notifications.enableHint')}</span>
           </div>
         ) : null}
 
@@ -86,9 +83,9 @@ export function NotificationSettings(): ReactNode {
               }}
             />
             <span className="min-w-0">
-              <span className="block font-medium">Benachrichtigungen aktiviert</span>
+              <span className="block font-medium">{t('notifications.enabled')}</span>
               <span className="block text-xs text-zinc-500">
-                Abwählen pausiert alle Hinweise, ohne die Browser-Berechtigung zu entziehen.
+                {t('notifications.enabledHint')}
               </span>
             </span>
           </label>
@@ -111,12 +108,9 @@ export function NotificationSettings(): ReactNode {
             }}
           />
           <span className="min-w-0">
-            <span className="block font-medium">
-              Nachrichtentext in Benachrichtigungen anzeigen
-            </span>
+            <span className="block font-medium">{t('notifications.content')}</span>
             <span className="block text-xs text-zinc-500">
-              Standardmäßig aus: Es erscheint nur „Neue Nachricht in …“ — kein Inhalt auf dem
-              Sperrbildschirm.
+              {t('notifications.contentHint')}
             </span>
           </span>
         </label>

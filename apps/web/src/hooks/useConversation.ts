@@ -5,6 +5,7 @@ import { apiClient } from '../lib/client';
 import { enqueueDecrypt } from '../lib/decryptQueue';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { useChat } from './useChat';
+import { readStoredLanguage, translate } from '../i18n/I18nProvider';
 import {
   addTyping,
   activeTypingKeys,
@@ -241,7 +242,9 @@ export function useConversation(conversationId: string | null): UseConversationR
       } catch (cause) {
         if (!isCurrent()) return;
         setError(
-          cause instanceof Error ? cause.message : 'Nachrichten konnten nicht geladen werden.',
+          cause instanceof Error
+            ? cause.message
+            : translate(readStoredLanguage(), 'chat.error.loadMessages'),
         );
       } finally {
         if (isCurrent()) setLoading(false);
@@ -333,7 +336,9 @@ export function useConversation(conversationId: string | null): UseConversationR
         if (cancelled) return;
         const all = [...events, ...retried];
         if (all.length > 0) setMessages((current) => all.reduce(applyDecryptedEvent, current));
-        if (result.truncated) setCatchUpNotice(CATCH_UP_TRUNCATED_NOTICE);
+        if (result.truncated) {
+          setCatchUpNotice(translate(readStoredLanguage(), 'chat.catchUp.truncated'));
+        }
       } catch (cause) {
         // Catch-up ist best-effort; keine harte Fehlermeldung.
         console.warn('[nexus] Catch-up nach Reconnect fehlgeschlagen:', cause);
@@ -424,7 +429,9 @@ export function useConversation(conversationId: string | null): UseConversationR
       setHasMore(page.hasMore);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : 'Ältere Nachrichten konnten nicht geladen werden.',
+        cause instanceof Error
+          ? cause.message
+          : translate(readStoredLanguage(), 'chat.error.loadOlder'),
       );
     } finally {
       setLoadingOlder(false);
@@ -584,8 +591,9 @@ export function useConversation(conversationId: string | null): UseConversationR
         })
         .catch(() => {
           // Sichtbarer Fehler statt stillem Spinner-Abbruch (z. B. kein S3/SeaweedFS).
-          setSendError(UPLOAD_FAILED_MESSAGE);
-          throw new Error(UPLOAD_FAILED_MESSAGE);
+          const uploadError = translate(readStoredLanguage(), 'chat.error.upload');
+          setSendError(uploadError);
+          throw new Error(uploadError);
         });
       onProgress?.('uploading', 1);
       onProgress?.('sending', 0);

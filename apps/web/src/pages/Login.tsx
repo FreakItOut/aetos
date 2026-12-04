@@ -3,9 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Alert, Button, Card, Input } from '../components/ui';
 import { ServerSettings } from '../components/ServerSettings';
+import { useT } from '../i18n/I18nProvider';
 
 export function LoginPage(): ReactNode {
   const navigate = useNavigate();
+  const t = useT();
   const { signIn, completeMfa, signInWithPasskey } = useAuth();
 
   const [handle, setHandle] = useState('');
@@ -27,7 +29,7 @@ export function LoginPage(): ReactNode {
         navigate('/', { replace: true });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Anmeldung fehlgeschlagen.');
+      setError(cause instanceof Error ? cause.message : t('login.error.signIn'));
     } finally {
       setPending(false);
     }
@@ -42,7 +44,7 @@ export function LoginPage(): ReactNode {
       await completeMfa(mfaToken, code.trim());
       navigate('/', { replace: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Code ist ungültig.');
+      setError(cause instanceof Error ? cause.message : t('login.error.code'));
     } finally {
       setPending(false);
     }
@@ -56,7 +58,7 @@ export function LoginPage(): ReactNode {
       await signInWithPasskey(trimmed.length > 0 ? trimmed : undefined);
       navigate('/', { replace: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Passkey-Anmeldung fehlgeschlagen.');
+      setError(cause instanceof Error ? cause.message : t('login.error.passkey'));
     } finally {
       setPending(false);
     }
@@ -73,22 +75,19 @@ export function LoginPage(): ReactNode {
           <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500/30 to-indigo-500/10 text-2xl font-bold text-indigo-200 ring-1 ring-indigo-400/20">
             N
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">Willkommen zurück</h1>
-          <p className="mt-1 text-sm text-zinc-400">Melde dich bei Nexus an.</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('login.title')}</h1>
+          <p className="mt-1 text-sm text-zinc-400">{t('login.subtitle')}</p>
         </div>
 
         <Card>
           {mfaToken ? (
             <form onSubmit={(event) => void onSubmitMfa(event)} className="space-y-4">
-              <p className="text-sm text-zinc-300">
-                Zwei-Faktor aktiv. Gib den Code aus deiner Authenticator-App ein — oder einen
-                deiner Recovery-Codes.
-              </p>
+              <p className="text-sm text-zinc-300">{t('login.mfa.prompt')}</p>
               <Input
-                label="Code"
+                label={t('login.mfa.code')}
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                placeholder="123456 oder ABCD-EFGH"
+                placeholder={t('login.mfa.placeholder')}
                 autoFocus
                 autoComplete="one-time-code"
                 inputMode="text"
@@ -97,7 +96,7 @@ export function LoginPage(): ReactNode {
               {error ? <Alert>{error}</Alert> : null}
               <div className="flex gap-2">
                 <Button type="submit" pending={pending} className="flex-1">
-                  Bestätigen
+                  {t('login.mfa.submit')}
                 </Button>
                 <Button
                   type="button"
@@ -108,14 +107,14 @@ export function LoginPage(): ReactNode {
                     setError(null);
                   }}
                 >
-                  Zurück
+                  {t('login.mfa.back')}
                 </Button>
               </div>
             </form>
           ) : (
             <form onSubmit={(event) => void onSubmitPassword(event)} className="space-y-4">
               <Input
-                label="Handle"
+                label={t('login.handle')}
                 value={handle}
                 onChange={(event) => setHandle(event.target.value)}
                 autoComplete="username"
@@ -123,7 +122,7 @@ export function LoginPage(): ReactNode {
                 required
               />
               <Input
-                label="Passwort"
+                label={t('login.password')}
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -132,7 +131,7 @@ export function LoginPage(): ReactNode {
               />
               {error ? <Alert>{error}</Alert> : null}
               <Button type="submit" pending={pending} className="w-full">
-                Anmelden
+                {t('login.submit')}
               </Button>
               <Button
                 type="button"
@@ -141,7 +140,7 @@ export function LoginPage(): ReactNode {
                 disabled={pending}
                 onClick={() => void onPasskey()}
               >
-                Mit Passkey anmelden
+                {t('login.passkey')}
               </Button>
             </form>
           )}
@@ -150,9 +149,9 @@ export function LoginPage(): ReactNode {
         <ServerSettings variant="login" />
 
         <p className="text-center text-sm text-zinc-400">
-          Noch kein Konto?{' '}
+          {t('login.noAccount')}{' '}
           <Link className="text-indigo-300 hover:text-indigo-200" to="/register">
-            Registrieren
+            {t('login.register')}
           </Link>
         </p>
       </div>

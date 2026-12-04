@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Alert, Button, Input } from '../components/ui';
+import { useT } from '../i18n/I18nProvider';
 
 /** Erstellen-Modal: Handles komma-separiert; DM oder Gruppe mit Titel. */
 export function CreateConversationDialog({
@@ -9,6 +10,7 @@ export function CreateConversationDialog({
   onClose: () => void;
   onCreate: (input: { kind: 'dm' | 'group'; memberHandles: string[]; title?: string | undefined }) => Promise<void>;
 }): ReactNode {
+  const t = useT();
   const [kind, setKind] = useState<'dm' | 'group'>('dm');
   const [handles, setHandles] = useState('');
   const [title, setTitle] = useState('');
@@ -26,11 +28,11 @@ export function CreateConversationDialog({
     event.preventDefault();
     const memberHandles = parseHandles(handles);
     if (memberHandles.length === 0) {
-      setError('Mindestens ein Handle angeben.');
+      setError(t('conversation.create.error.noHandle'));
       return;
     }
     if (kind === 'dm' && memberHandles.length !== 1) {
-      setError('Eine DM hat genau ein Mitglied.');
+      setError(t('conversation.create.error.dmMembers'));
       return;
     }
     setBusy(true);
@@ -43,7 +45,9 @@ export function CreateConversationDialog({
       });
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Konversation konnte nicht erstellt werden.');
+      setError(
+        cause instanceof Error ? cause.message : t('conversation.create.error.failed'),
+      );
     } finally {
       setBusy(false);
     }
@@ -60,7 +64,9 @@ export function CreateConversationDialog({
     >
       <div className="card w-full max-w-md p-5">
         <header className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-zinc-100">Neue Konversation</h2>
+          <h2 className="text-base font-semibold text-zinc-100">
+            {t('conversation.create.title')}
+          </h2>
           <button type="button" onClick={onClose} className="focus-ring rounded px-2 py-1 text-zinc-400 hover:text-zinc-200">
             ✕
           </button>
@@ -78,15 +84,23 @@ export function CreateConversationDialog({
                   kind === value ? 'bg-indigo-500 text-white' : 'text-zinc-300 hover:bg-white/5'
                 }`}
               >
-                {value === 'dm' ? 'Direktnachricht' : 'Gruppe'}
+                {value === 'dm' ? t('conversation.create.dm') : t('conversation.create.group')}
               </button>
             ))}
           </div>
 
           <Input
             data-testid="conversation-handles"
-            label={kind === 'dm' ? 'Handle' : 'Handles (komma-separiert)'}
-            placeholder={kind === 'dm' ? '@alice' : '@alice, @bob, @carol'}
+            label={
+              kind === 'dm'
+                ? t('conversation.create.handle')
+                : t('conversation.create.handles')
+            }
+            placeholder={
+              kind === 'dm'
+                ? t('conversation.create.placeholderDm')
+                : t('conversation.create.placeholderGroup')
+            }
             value={handles}
             onChange={(event) => setHandles(event.target.value)}
             required
@@ -95,8 +109,8 @@ export function CreateConversationDialog({
 
           {kind === 'group' ? (
             <Input
-              label="Titel (optional)"
-              placeholder="z. B. Projektteam"
+              label={t('conversation.create.titleLabel')}
+              placeholder={t('conversation.create.titlePlaceholder')}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               maxLength={80}
@@ -108,10 +122,10 @@ export function CreateConversationDialog({
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
-              Abbrechen
+              {t('common.cancel')}
             </Button>
             <Button data-testid="conversation-submit" type="submit" pending={busy}>
-              Erstellen
+              {t('conversation.create.submit')}
             </Button>
           </div>
         </form>

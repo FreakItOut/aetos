@@ -546,3 +546,17 @@ Fern-Anrufe ueber PC/Laptop.
   keine Payload-Logs; Audit nur mit Transfer-ID.
 - **Verifikation:** API 144 Unit + 70 Integration, Protocol 39, Web 359 Tests;
   Migration eingespielt (`key_transfers` vorhanden), Endpunkte 400/401 korrekt.
+### 10.15 Audit, Suche, i18n und Performance (04.12.2026)
+
+- **Audit-Log:** API `GET /api/v1/admin/audit` (Filter, Keyset-Pagination,
+  Manager-Auth); Manager-Seite mit Kategorien, Details, JSON/CSV-Export
+  (129 Manager-Tests, 177 Rust-Tests).
+- **Chatuebergreifende Suche:** lokal entschluesselt, max. 50 Chats/2000
+  Nachrichten, gruppiert, Sprung zur Nachricht, Fortschritt/Abbruch
+  (Web 379 Tests).
+- **i18n:** 587 Schluessel DE/EN, Umschalter in den Einstellungen, Fallback DE;
+  bestehende Tests bleiben durch Default DE gruen.
+- **Performance:** Einstieg 706 -> 572 kB, Haupt-Chunk 706 -> 87 kB; Chat,
+  Einstellungen, Markdown, LiveKit lazy.
+- **Deployment:** API-Runtime mit Audit-Endpunkt, Web-Dist, Client 0.5.0,
+  Manager 0.6.1 installiert; `readyz` 200. Endpunkt live geprueft.

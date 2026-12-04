@@ -2,9 +2,11 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Alert, Button, Input, PresenceDot } from '../components/ui';
 import { useChat } from '../hooks/useChat';
+import { useT } from '../i18n/I18nProvider';
 
 /** Rechte Mitgliederleiste; Hinzufügen/Entfernen nur in Gruppen. */
 export function MembersSidebar({ conversation }: { conversation: ConversationSummary }): ReactNode {
+  const t = useT();
   const chat = useChat();
   const myUserId = chat.myUserId;
   const isGroup = conversation.kind === 'group';
@@ -22,7 +24,7 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
       await chat.addConversationMember(conversation.id, value);
       setHandle('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Mitglied konnte nicht hinzugefügt werden.');
+      setError(cause instanceof Error ? cause.message : t('members.error.add'));
     } finally {
       setBusy(false);
     }
@@ -34,7 +36,7 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
     try {
       await chat.removeConversationMember(conversation.id, userId);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Mitglied konnte nicht entfernt werden.');
+      setError(cause instanceof Error ? cause.message : t('members.error.remove'));
     } finally {
       setBusy(false);
     }
@@ -42,11 +44,11 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
 
   return (
     <aside
-      aria-label="Mitglieder"
+      aria-label={t('members.title')}
       className="hidden w-64 shrink-0 flex-col border-l border-white/5 bg-zinc-900/40 p-4 lg:flex xl:w-72"
     >
       <h3 className="mb-3 flex items-center justify-between text-xs font-semibold tracking-wide text-zinc-400 uppercase">
-        Mitglieder
+        {t('members.title')}
         <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
           {conversation.members.length}
         </span>
@@ -66,7 +68,9 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
               <div className="min-w-0">
                 <p className="truncate text-sm text-zinc-200">
                   {member.displayName}
-                  {member.userId === myUserId ? <span className="text-zinc-500"> (du)</span> : null}
+                  {member.userId === myUserId ? (
+                    <span className="text-zinc-500"> {t('members.you')}</span>
+                  ) : null}
                 </p>
                 <p className="truncate text-xs text-zinc-500">@{member.handle}</p>
               </div>
@@ -75,8 +79,8 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
               <Button
                 variant="subtle"
                 className="px-1.5 py-1 text-xs"
-                title="Entfernen"
-                aria-label={`${member.displayName} entfernen`}
+                title={t('members.remove')}
+                aria-label={t('members.removeAria', { name: member.displayName })}
                 disabled={busy}
                 onClick={() => void removeMember(member.userId)}
               >
@@ -90,14 +94,14 @@ export function MembersSidebar({ conversation }: { conversation: ConversationSum
       {isGroup ? (
         <form onSubmit={(event) => void addMember(event)} className="mt-3 space-y-2 border-t border-white/5 pt-3">
           <Input
-            label="Mitglied hinzufügen"
+            label={t('members.addLabel')}
             placeholder="@handle"
             value={handle}
             onChange={(event) => setHandle(event.target.value)}
             disabled={busy}
           />
           <Button type="submit" variant="ghost" className="w-full" pending={busy} disabled={handle.trim() === ''}>
-            Hinzufügen
+            {t('members.add')}
           </Button>
           {error ? <Alert>{error}</Alert> : null}
         </form>

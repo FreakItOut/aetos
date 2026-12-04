@@ -3,6 +3,7 @@ import type { ConversationDevice } from '@nexus/protocol';
 import { apiClient } from '../lib/client';
 import { Alert, Button, Spinner } from '../components/ui';
 import { useE2EE } from '../e2ee/E2EEProvider';
+import { useT } from '../i18n/I18nProvider';
 
 interface DeviceSafety {
   deviceId: string;
@@ -25,6 +26,7 @@ export function SafetyNumberDialog({
   conversationId: string;
   onClose: () => void;
 }): ReactNode {
+  const t = useT();
   const { e2ee } = useE2EE();
   const [devices, setDevices] = useState<DeviceSafety[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,7 +65,7 @@ export function SafetyNumberDialog({
       }
       setDevices(resolved);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Geräte konnten nicht geladen werden.');
+      setError(cause instanceof Error ? cause.message : t('safety.loadError'));
     } finally {
       setLoading(false);
     }
@@ -95,8 +97,8 @@ export function SafetyNumberDialog({
       <div className="card max-h-[85vh] w-full max-w-lg overflow-y-auto p-5">
         <header className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-zinc-100">Safety Number</h2>
-            <p className="text-xs text-zinc-500">Verschlüsselung verifizieren</p>
+            <h2 className="text-base font-semibold text-zinc-100">{t('safety.title')}</h2>
+            <p className="text-xs text-zinc-500">{t('safety.subtitle')}</p>
           </div>
           <button type="button" onClick={onClose} className="focus-ring rounded px-2 py-1 text-zinc-400 hover:text-zinc-200">
             ✕
@@ -104,8 +106,7 @@ export function SafetyNumberDialog({
         </header>
 
         <p className="mb-4 rounded-lg border border-indigo-400/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-200/90">
-          Vergleiche die Nummer <strong>über einen zweiten Kanal</strong> (Telefon, persönlich) mit
-          deinen Gegenüber. Stimmt sie überein, sind die Schlüssel authentisch.
+          {t('safety.hint')}
         </p>
 
         {loading ? (
@@ -115,9 +116,7 @@ export function SafetyNumberDialog({
         ) : error ? (
           <Alert>{error}</Alert>
         ) : devices.length === 0 ? (
-          <p className="py-6 text-center text-sm text-zinc-500">
-            Noch keine Peer-Geräte mit Schlüsseln. Sobald jemand schreibt, erscheint hier eine Nummer.
-          </p>
+          <p className="py-6 text-center text-sm text-zinc-500">{t('safety.empty')}</p>
         ) : (
           <ul className="space-y-3">
             {devices.map((device) => (
@@ -133,14 +132,16 @@ export function SafetyNumberDialog({
                       className="px-2.5 py-1.5 text-xs"
                       onClick={() => void copy(device.deviceId, device.safetyNumber ?? '')}
                     >
-                      {copied === device.deviceId ? 'Kopiert ✓' : 'Kopieren'}
+                      {copied === device.deviceId
+                        ? t('common.copied')
+                        : t('common.copy')}
                     </Button>
                   ) : null}
                 </div>
                 {device.safetyNumber !== null ? (
                   <p className="font-mono text-sm tracking-wider text-zinc-200">{device.safetyNumber}</p>
                 ) : (
-                  <p className="text-xs text-zinc-500">Noch keine Safety Number (keine Session).</p>
+                  <p className="text-xs text-zinc-500">{t('safety.noNumber')}</p>
                 )}
               </li>
             ))}

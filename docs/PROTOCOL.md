@@ -283,11 +283,24 @@ AdminStats = {
 AdminUsersResponse = { users: AdminUser[]; nextCursor: string | null }
 AdminUserResponse  = { user: AdminUser }
 AdminSettings      = { registrationOpen: boolean }
+
+AdminAuditEntry = {
+  id: number; action: string;
+  actorUserId: string | null; actorHandle: string | null;
+  target: string | null; ip: string | null;
+  meta: Record<string, unknown> | null; createdAt: string;
+}
+
+AdminAuditResponse = {
+  entries: AdminAuditEntry[];
+  nextBefore: number | null;   // ID des letzten Eintrags, wenn ältere existieren
+}
 ```
 
 | Request | Body | Antwort |
 | ------- | ---- | ------- |
 | `GET /admin/stats` | – | `200 AdminStats` |
+| `GET /admin/audit?limit=50&before=&action=&actorUserId=&target=&from=&to=` | – | `200 AdminAuditResponse` |
 | `GET /admin/users?query=&limit=50&cursor=` | – | `200 AdminUsersResponse` |
 | `POST /admin/users` | `{ handle, password, displayName?, isAdmin? }` | `200 { user }` |
 | `PATCH /admin/users/:id` | `{ displayName?, isAdmin?, isDisabled? }` | `200 { user }` |
@@ -295,6 +308,14 @@ AdminSettings      = { registrationOpen: boolean }
 | `POST /admin/users/:id/revoke-sessions` | – | `200 { revoked: number }` |
 | `GET /admin/settings` | – | `200 AdminSettings` |
 | `PATCH /admin/settings` | `{ registrationOpen }` | `200 AdminSettings` |
+
+`GET /admin/audit` liefert Audit-Einträge **neueste zuerst**. `limit` ist
+1–200 (Default 50); `before` ist eine exklusive Audit-ID für Keyset-Pagination
+und wird als `nextBefore` zurückgegeben, solange weitere Einträge existieren
+können. `action` matcht exakt (`user.login`) oder als Präfix mit `*`
+(`session.*`). `actorUserId` filtert exakt, `target` als case-insensitiver
+Teilstring, `from`/`to` als ISO-Zeitstempel (inklusive). `meta` wird nur
+durchgereicht, nie interpretiert oder um Secrets ergänzt.
 
 Fehlercodes: `manager_unauthorized` (401), `registration_closed` (403),
 `account_disabled` (403), `weak_password` (400), `not_found` (404),

@@ -13,19 +13,14 @@ import { apiClient } from '../lib/client';
 import { createKeyBackup, restoreKeyBackup, type KeyBackupRestoreResult } from '../lib/e2ee';
 import { useE2EE } from './E2EEProvider';
 import {
-  TRANSFER_CODE_FORMAT_HINT,
   buildTransferCode,
   generateTransferSecret,
   parseTransferCode,
 } from './transferCode';
+import { intlLocale, useI18n, useT } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/messages.de';
 
-const TRANSFER_TOO_LARGE_MESSAGE =
-  'Die Sicherung ist für die Übertragung zu groß (maximal 2 MiB). Bitte die Sicherung stattdessen als Datei herunterladen.';
-const TRANSFER_ABORTED_MESSAGE = 'Der Code ist abgelaufen oder wurde bereits verwendet.';
-const INVALID_CODE_MESSAGE = `Der Code ist ungültig. ${TRANSFER_CODE_FORMAT_HINT}`;
-const NETWORK_FALLBACK = 'Der Server ist nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen.';
-const SCANNER_UNSUPPORTED_MESSAGE =
-  'QR-Scannen wird von diesem Browser nicht unterstützt. Bitte den Code einfügen.';
+type Translate = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
 interface ActiveTransfer {
   id: string;
@@ -49,35 +44,27 @@ function messageOf(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message !== '' ? cause.message : fallback;
 }
 
-function sendErrorMessage(cause: unknown): string {
+function sendErrorMessage(cause: unknown, t: Translate): string {
   const status = apiStatus(cause);
-  if (status === 413) return TRANSFER_TOO_LARGE_MESSAGE;
-  if (status === 409 || status === 429) {
-    return 'Es sind bereits zu viele Übertragungen offen (maximal 3). Bitte zuerst eine andere abbrechen.';
-  }
-  if (status === 0) return NETWORK_FALLBACK;
-  return messageOf(cause, 'Übertragung konnte nicht erstellt werden.');
+  if (status === 413) return t('keyTransfer.error.tooLarge');
+  if (status === 409 || status === 429) return t('keyTransfer.error.tooMany');
+  if (status === 0) return t('keyTransfer.error.network');
+  return messageOf(cause, t('keyTransfer.error.create'));
 }
 
-function receiveErrorMessage(cause: unknown, fetched: boolean): string {
+function receiveErrorMessage(cause: unknown, fetched: boolean, t: Translate): string {
   const status = apiStatus(cause);
-  if (status === 404) {
-    return `${TRANSFER_ABORTED_MESSAGE} Bitte auf dem alten Gerät einen neuen Code erzeugen.`;
-  }
-  if (status === 0) return NETWORK_FALLBACK;
+  if (status === 404) return t('keyTransfer.error.abortedReceive');
+  if (status === 0) return t('keyTransfer.error.network');
   const message = messageOf(cause, '');
-  if (message === 'Passphrase falsch') {
-    return 'Der Code passt nicht zur Sicherung. Der Code ist verbraucht — bitte auf dem alten Gerät einen neuen erzeugen.';
-  }
+  if (message === 'Passphrase falsch') return t('keyTransfer.error.codeMismatch');
   if (message !== '') return message;
-  return fetched
-    ? 'Die Sicherung wurde abgerufen, konnte aber nicht eingespielt werden. Der Code ist verbraucht — bitte neu erzeugen.'
-    : 'Sicherung konnte nicht abgerufen werden.';
+  return fetched ? t('keyTransfer.error.fetchedNotRestored') : t('keyTransfer.error.fetch');
 }
 
-function formatExpiry(value: string): string {
+function formatExpiry(value: string, language: 'de' | 'en' = 'de'): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('de-DE');
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(intlLocale(language));
 }
 
 // ── Optionaler QR-Scanner (BarcodeDetector + getUserMedia) ─────────────────
@@ -105,19 +92,17 @@ function supportsQrScanning(): boolean {
   );
 }
 
-function cameraErrorMessage(cause: unknown): string {
+function cameraErrorMessage(cause: unknown, t: Translate): string {
   const name =
     typeof cause === 'object' && cause !== null ? (cause as { name?: unknown }).name : undefined;
   if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return 'Kamerazugriff wurde abgelehnt. Bitte den Code stattdessen einfügen.';
+    return t('keyTransfer.error.cameraDenied');
   }
   if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-    return 'Keine geeignete Kamera gefunden. Bitte den Code stattdessen einfügen.';
+    return t('keyTransfer.error.cameraMissing');
   }
-  if (name === 'NotReadableError') {
-    return 'Die Kamera wird bereits von einer anderen App verwendet.';
-  }
-  return messageOf(cause, 'Kamera konnte nicht gestartet werden.');
+  if (name === 'NotReadableError') return t('keyTransfer.error.cameraBusy');
+  return messageOf(cause, t('keyTransfer.error.camera'));
 }
 
 function QrScanner({
@@ -127,6 +112,7 @@ function QrScanner({
   onDetected: (value: string) => void;
   onCancel: () => void;
 }): ReactNode {
+  const t = useT();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -137,7 +123,7 @@ function QrScanner({
     const video = videoRef.current;
     const Detector = getBarcodeDetectorCtor();
     if (video === null || Detector === null) {
-      setError(SCANNER_UNSUPPORTED_MESSAGE);
+      setError(t('keyTransfer.error.scannerUnsupported'));
       return;
     }
 
@@ -169,7 +155,7 @@ function QrScanner({
         };
         await tick();
       } catch (cause) {
-        if (!cancelled) setError(cameraErrorMessage(cause));
+        if (!cancelled) setError(cameraErrorMessage(cause, t));
       }
     };
 
@@ -180,7 +166,7 @@ function QrScanner({
       stream?.getTracks().forEach((track) => track.stop());
       if (video !== null) video.srcObject = null;
     };
-  }, [onDetected]);
+  }, [onDetected, t]);
 
   return (
     <div className="space-y-2">
@@ -189,17 +175,17 @@ function QrScanner({
         autoPlay
         muted
         playsInline
-        aria-label="Kamera-Vorschau zum QR-Code scannen"
+        aria-label={t('keyTransfer.cameraPreviewAria')}
         className="aspect-square w-full max-w-xs rounded-lg border border-white/10 bg-black object-cover"
       />
-      <p className="text-xs text-zinc-500">QR-Code in den Rahmen halten.</p>
+      <p className="text-xs text-zinc-500">{t('keyTransfer.cameraHint')}</p>
       {error !== null ? (
         <Alert>
           <span data-testid="key-transfer-scan-error">{error}</span>
         </Alert>
       ) : null}
       <Button type="button" variant="ghost" onClick={onCancel}>
-        Kamera schließen
+        {t('keyTransfer.cameraClose')}
       </Button>
     </div>
   );
@@ -213,6 +199,7 @@ function QrScanner({
  * Blob; das 32-Zeichen-Geheimnis bleibt in Code/QR und wird nie gesendet.
  */
 export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
+  const { language, t } = useI18n();
   const { status } = useE2EE();
   const ready = status === 'ready';
   const reload = onReload ?? (() => window.location.reload());
@@ -232,7 +219,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
   async function startSend(): Promise<void> {
     setSendError(null);
     if (!ready) {
-      setSendError('E2EE ist auf diesem Gerät gesperrt. Bitte zuerst entsperren.');
+      setSendError(t('keyTransfer.error.lockedSend'));
       return;
     }
     setSendBusy(true);
@@ -241,7 +228,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
       const secret = generateTransferSecret();
       const { text } = await createKeyBackup(secret);
       if (text.length > KEY_TRANSFER_MAX_PAYLOAD_BYTES) {
-        throw new Error(TRANSFER_TOO_LARGE_MESSAGE);
+        throw new Error(t('keyTransfer.error.tooLarge'));
       }
       const created = await apiClient.createKeyTransfer(text);
       createdId = created.id;
@@ -267,7 +254,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
           // Best effort: TTL räumt den Transfer ohnehin auf.
         }
       }
-      setSendError(sendErrorMessage(cause));
+      setSendError(sendErrorMessage(cause, t));
     } finally {
       setSendBusy(false);
     }
@@ -281,7 +268,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
       await apiClient.deleteKeyTransfer(transfer.id);
     } catch (cause) {
       // 404 = bereits abgelaufen/verbraucht → für den Nutzer ein Erfolg.
-      if (apiStatus(cause) !== 404) setSendError(sendErrorMessage(cause));
+      if (apiStatus(cause) !== 404) setSendError(sendErrorMessage(cause, t));
     } finally {
       setTransfer(null);
       setCancelBusy(false);
@@ -299,12 +286,12 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
     setReceiveError(null);
     setReceiveResult(null);
     if (!ready) {
-      setReceiveError('E2EE muss auf diesem Gerät zuerst entsperrt/eingerichtet sein.');
+      setReceiveError(t('keyTransfer.error.lockedReceive'));
       return;
     }
     const parsed = parseTransferCode(code);
     if (parsed === null) {
-      setReceiveError(INVALID_CODE_MESSAGE);
+      setReceiveError(t('keyTransfer.error.invalidCode'));
       return;
     }
     setReceiveBusy(true);
@@ -316,7 +303,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
       setReceiveResult(result);
       setCode('');
     } catch (cause) {
-      setReceiveError(receiveErrorMessage(cause, fetched));
+      setReceiveError(receiveErrorMessage(cause, fetched, t));
     } finally {
       setReceiveBusy(false);
     }
@@ -326,23 +313,16 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
     <section className="space-y-4 border-t border-white/10 pt-4" data-testid="key-transfer">
       <div>
         <p className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
-          Geräte-Umzug per QR
+          {t('keyTransfer.section')}
         </p>
-        <p className="mt-1 text-xs text-zinc-500">
-          Übertragen wird nur die <strong className="font-medium text-zinc-400">verschlüsselte</strong>{' '}
-          Sicherung des Verlaufs. Das Geheimnis steckt im QR-Code/Code und wird nie an den Server
-          gesendet. Die lokale Geräte-Identität des neuen Geräts bleibt unverändert.
-        </p>
+        <p className="mt-1 text-xs text-zinc-500">{t('keyTransfer.description')}</p>
       </div>
 
-      <Alert tone="info">
-        Auf dem neuen Gerät zuerst die E2EE einrichten bzw. entsperren. Der Code ist einmalig gültig
-        und läuft nach 10 Minuten ab.
-      </Alert>
+      <Alert tone="info">{t('keyTransfer.hint')}</Alert>
 
       <div className="grid gap-5 md:grid-cols-2">
         <div className="space-y-3">
-          <p className="text-sm font-medium text-zinc-200">Senden (dieses Gerät)</p>
+          <p className="text-sm font-medium text-zinc-200">{t('keyTransfer.send')}</p>
           <Button
             type="button"
             data-testid="key-transfer-send"
@@ -350,12 +330,10 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
             disabled={!ready || sendBusy || transfer !== null}
             onClick={() => void startSend()}
           >
-            Per QR auf neues Gerät übertragen
+            {t('keyTransfer.sendButton')}
           </Button>
           {!ready ? (
-            <p className="text-xs text-zinc-500">
-              E2EE ist gesperrt — bitte zuerst oben unter „Chat-Schlüssel“ entsperren.
-            </p>
+            <p className="text-xs text-zinc-500">{t('keyTransfer.locked')}</p>
           ) : null}
           {sendError !== null ? (
             <Alert>
@@ -368,12 +346,12 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
               <img
                 data-testid="key-transfer-qr"
                 src={transfer.qrDataUrl}
-                alt="QR-Code für die verschlüsselte Schlüsselübertragung"
+                alt={t('keyTransfer.qrAlt')}
                 className="mx-auto size-44 rounded-lg bg-white p-2 sm:size-48"
               />
               <div>
                 <p className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
-                  Code zum Einfügen
+                  {t('keyTransfer.code')}
                 </p>
                 <code
                   data-testid="key-transfer-code"
@@ -383,7 +361,9 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
                 </code>
               </div>
               <p className="text-xs text-zinc-500" data-testid="key-transfer-expires">
-                Einmalig gültig bis {formatExpiry(transfer.expiresAt)} · Ablauf nach 10 Minuten.
+                {t('keyTransfer.codeExpires', {
+                  date: formatExpiry(transfer.expiresAt, language),
+                })}
               </p>
               <div className="flex justify-end">
                 <Button
@@ -393,7 +373,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
                   pending={cancelBusy}
                   onClick={() => void cancelTransfer()}
                 >
-                  Abbrechen
+                  {t('common.cancel')}
                 </Button>
               </div>
             </div>
@@ -401,9 +381,9 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
         </div>
 
         <form onSubmit={(event) => void submitReceive(event)} className="space-y-3">
-          <p className="text-sm font-medium text-zinc-200">Empfangen (neues Gerät)</p>
+          <p className="text-sm font-medium text-zinc-200">{t('keyTransfer.receive')}</p>
           <Input
-            label="Transfer-Code"
+            label={t('keyTransfer.codeLabel')}
             data-testid="key-transfer-receive-code"
             value={code}
             placeholder="nexus-transfer:…"
@@ -416,10 +396,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
             }}
           />
           {!ready ? (
-            <p className="text-xs text-zinc-500">
-              E2EE muss auf diesem Gerät zuerst entsperrt/eingerichtet sein, bevor die Sicherung
-              eingespielt werden kann.
-            </p>
+            <p className="text-xs text-zinc-500">{t('keyTransfer.receiveLocked')}</p>
           ) : null}
 
           {scanSupported ? (
@@ -436,7 +413,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
                   setScanning(true);
                 }}
               >
-                QR scannen
+                {t('keyTransfer.scan')}
               </Button>
             )
           ) : null}
@@ -450,14 +427,15 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
           {receiveResult !== null ? (
             <div className="space-y-2">
               <p className="text-sm text-emerald-200" data-testid="key-transfer-result">
-                {receiveResult.imported} Einträge übernommen, {receiveResult.skipped} übersprungen
+                {t('keyTransfer.result', {
+                  imported: receiveResult.imported,
+                  skipped: receiveResult.skipped,
+                })}
               </p>
-              <p className="text-xs text-zinc-500">
-                Seite neu laden, damit der übertragene Verlauf erscheint.
-              </p>
+              <p className="text-xs text-zinc-500">{t('keyTransfer.resultHint')}</p>
               <div className="flex justify-end">
                 <Button type="button" data-testid="key-transfer-reload" onClick={reload}>
-                  Neu laden
+                  {t('keyTransfer.reload')}
                 </Button>
               </div>
             </div>
@@ -470,7 +448,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
               pending={receiveBusy}
               disabled={!ready || receiveBusy}
             >
-              Sicherung einspielen
+              {t('keyTransfer.receiveButton')}
             </Button>
           </div>
         </form>

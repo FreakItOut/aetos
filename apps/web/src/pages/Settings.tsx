@@ -10,8 +10,10 @@ import { Alert, Badge, Button, Card, Input } from '../components/ui';
 import { ServerSettings } from '../components/ServerSettings';
 import { NotificationSettings } from '../components/NotificationSettings';
 import { PushSettings } from '../notifications/PushSettings';
+import { useI18n, useT } from '../i18n/I18nProvider';
 
 export function SettingsPage(): ReactNode {
+  const { language, setLanguage, t, locale } = useI18n();
   const { profile, reloadProfile } = useAuth();
 
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -37,7 +39,7 @@ export function SettingsPage(): ReactNode {
       setDevices(nextDevices);
       setPasskeys(nextPasskeys);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Daten konnten nicht geladen werden.');
+      setError(cause instanceof Error ? cause.message : t('settings.loadError'));
     }
   }, []);
 
@@ -52,7 +54,7 @@ export function SettingsPage(): ReactNode {
     try {
       await action();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Aktion fehlgeschlagen.');
+      setError(cause instanceof Error ? cause.message : t('settings.actionError'));
     } finally {
       setBusy(null);
     }
@@ -64,11 +66,11 @@ export function SettingsPage(): ReactNode {
     <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-6 px-4 py-8">
       <header className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">Einstellungen</h1>
-          <p className="text-sm text-zinc-400">Sitzungen, Geräte und Sicherheit verwalten</p>
+          <h1 className="text-lg font-semibold">{t('settings.title')}</h1>
+          <p className="text-sm text-zinc-400">{t('settings.subtitle')}</p>
         </div>
         <Link to="/">
-          <Button variant="ghost">Zurück</Button>
+          <Button variant="ghost">{t('common.back')}</Button>
         </Link>
       </header>
 
@@ -79,6 +81,8 @@ export function SettingsPage(): ReactNode {
         </Alert>
       ) : null}
 
+      <LanguageCard language={language} onChange={setLanguage} />
+
       <ChatKeysCard />
 
       <NotificationSettings />
@@ -88,27 +92,33 @@ export function SettingsPage(): ReactNode {
       <ServerSettings variant="settings" />
 
       <Card
-        title="Aktive Sitzungen"
-        description="Jede Anmeldung ist eine eigene Sitzung. Beenden wirkt sofort — auch auf verbundene WebSockets."
+        title={t('settings.sessions.title')}
+        description={t('settings.sessions.description')}
       >
         <ul className="divide-y divide-white/5">
           {sessions.length === 0 ? (
-            <li className="py-3 text-sm text-zinc-500">Keine aktiven Sitzungen geladen.</li>
+            <li className="py-3 text-sm text-zinc-500">{t('settings.sessions.empty')}</li>
           ) : null}
           {sessions.map((session) => (
             <li key={session.id} className="flex items-center justify-between gap-4 py-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-zinc-100">
-                    {session.deviceName ?? 'Unbekanntes Gerät'}
+                    {session.deviceName ?? t('settings.sessions.unknownDevice')}
                   </span>
-                  {session.current ? <Badge tone="brand">Diese Sitzung</Badge> : null}
+                  {session.current ? (
+                    <Badge tone="brand">{t('settings.sessions.current')}</Badge>
+                  ) : null}
                 </div>
                 <p className="truncate text-xs text-zinc-500">
-                  {session.platform ?? 'unknown'} · gestartet{' '}
-                  {new Date(session.createdAt).toLocaleString('de-DE')}
+                  {session.platform ?? t('settings.sessions.platformUnknown')} ·{' '}
+                  {t('settings.sessions.started', {
+                    date: new Date(session.createdAt).toLocaleString(locale),
+                  })}
                   {session.lastUsedAt
-                    ? ` · zuletzt ${new Date(session.lastUsedAt).toLocaleString('de-DE')}`
+                    ? ` · ${t('settings.sessions.lastUsed', {
+                        date: new Date(session.lastUsedAt).toLocaleString(locale),
+                      })}`
                     : ''}
                 </p>
               </div>
@@ -123,7 +133,7 @@ export function SettingsPage(): ReactNode {
                     })
                   }
                 >
-                  Beenden
+                  {t('settings.sessions.revoke')}
                 </Button>
               )}
             </li>
@@ -132,8 +142,8 @@ export function SettingsPage(): ReactNode {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-4">
           <p className="text-xs text-zinc-500">
             {otherSessionCount === 0
-              ? 'Keine weiteren Sitzungen aktiv.'
-              : `${otherSessionCount} weitere ${otherSessionCount === 1 ? 'Sitzung' : 'Sitzungen'} würden abgemeldet.`}
+              ? t('settings.sessions.noneOther')
+              : t('settings.sessions.otherCount', { count: otherSessionCount })}
           </p>
           <Button
             variant="danger"
@@ -143,27 +153,23 @@ export function SettingsPage(): ReactNode {
             onClick={() =>
               void withBusy('sessions:revoke-others', async () => {
                 const confirmed = window.confirm(
-                  `Alle anderen Sitzungen (${otherSessionCount}) abmelden? Die aktuelle Sitzung bleibt angemeldet.`,
+                  t('settings.sessions.confirm', { count: otherSessionCount }),
                 );
                 if (!confirmed) return;
                 const { revoked } = await apiClient.revokeOtherSessions();
                 await load();
-                setNotice(
-                  revoked === 1
-                    ? '1 weitere Sitzung wurde abgemeldet. Diese Sitzung bleibt aktiv.'
-                    : `${revoked} weitere Sitzungen wurden abgemeldet. Diese Sitzung bleibt aktiv.`,
-                );
+                setNotice(t('settings.sessions.revoked', { count: revoked }));
               })
             }
           >
-            Alle anderen Sitzungen abmelden
+            {t('settings.sessions.revokeOthers')}
           </Button>
         </div>
       </Card>
 
       <Card
-        title="Geräte"
-        description="Geräte bündeln Sitzungen. Ein widerrufenes Gerät muss sich neu anmelden; die lokale E2EE-Identität auf diesem Gerät bleibt davon unberührt."
+        title={t('settings.devices.title')}
+        description={t('settings.devices.description')}
       >
         <ul className="divide-y divide-white/5">
           {devices.map((device) => (
@@ -171,12 +177,16 @@ export function SettingsPage(): ReactNode {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-zinc-100">{device.name}</span>
-                  {device.revokedAt ? <Badge tone="neutral">Widerrufen</Badge> : null}
+                  {device.revokedAt ? (
+                    <Badge tone="neutral">{t('settings.devices.revoked')}</Badge>
+                  ) : null}
                 </div>
                 <p className="text-xs text-zinc-500">
                   {device.platform}
                   {device.lastSeenAt
-                    ? ` · zuletzt aktiv ${new Date(device.lastSeenAt).toLocaleString('de-DE')}`
+                    ? ` · ${t('settings.devices.lastSeen', {
+                        date: new Date(device.lastSeenAt).toLocaleString(locale),
+                      })}`
                     : ''}
                 </p>
               </div>
@@ -186,14 +196,14 @@ export function SettingsPage(): ReactNode {
                   pending={busy === `rename:${device.id}`}
                   onClick={() =>
                     void withBusy(`rename:${device.id}`, async () => {
-                      const name = window.prompt('Neuer Gerätename', device.name);
+                      const name = window.prompt(t('settings.devices.renamePrompt'), device.name);
                       if (!name) return;
                       await apiClient.renameDevice(device.id, name.trim());
                       await load();
                     })
                   }
                 >
-                  Umbenennen
+                  {t('common.rename')}
                 </Button>
                 {device.revokedAt ? null : (
                   <Button
@@ -206,7 +216,7 @@ export function SettingsPage(): ReactNode {
                       })
                     }
                   >
-                    Widerrufen
+                    {t('settings.devices.revoke')}
                   </Button>
                 )}
               </div>
@@ -216,16 +226,19 @@ export function SettingsPage(): ReactNode {
       </Card>
 
       <Card
-        title="Zwei-Faktor-Authentifizierung (TOTP)"
-        description="Sechsstellige Codes aus einer Authenticator-App plus Einmal-Recovery-Codes."
-        actions={profile?.totpEnabled ? <Badge tone="success">Aktiv</Badge> : <Badge>Aus</Badge>}
+        title={t('settings.totp.title')}
+        description={t('settings.totp.description')}
+        actions={
+          profile?.totpEnabled ? (
+            <Badge tone="success">{t('settings.totp.active')}</Badge>
+          ) : (
+            <Badge>{t('settings.totp.off')}</Badge>
+          )
+        }
       >
         {recoveryCodes ? (
           <div className="space-y-3">
-            <Alert tone="success">
-              TOTP aktiviert. Bewahre diese Recovery-Codes sicher auf — sie werden nur jetzt
-              angezeigt.
-            </Alert>
+            <Alert tone="success">{t('settings.totp.recoveryNotice')}</Alert>
             <ul className="grid grid-cols-2 gap-2 font-mono text-sm text-zinc-200">
               {recoveryCodes.map((code) => (
                 <li key={code} className="rounded-md bg-white/5 px-2 py-1 text-center">
@@ -234,28 +247,27 @@ export function SettingsPage(): ReactNode {
               ))}
             </ul>
             <Button variant="ghost" onClick={() => setRecoveryCodes(null)}>
-              Verstanden
+              {t('settings.totp.understood')}
             </Button>
           </div>
         ) : totpSetup ? (
           <div className="space-y-4">
-            <p className="text-sm text-zinc-300">
-              Scanne den QR-Code (oder gib das Secret manuell ein) und bestätige mit dem aktuellen
-              Code.
-            </p>
+            <p className="text-sm text-zinc-300">{t('settings.totp.scan')}</p>
             <div className="flex flex-wrap items-start gap-4">
               <img
                 src={totpSetup.qrDataUrl}
-                alt="TOTP-QR-Code"
+                alt={t('settings.totp.qrAlt')}
                 className="size-40 rounded-lg border border-white/10"
               />
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="text-xs tracking-wide text-zinc-500 uppercase">Secret</p>
+                <p className="text-xs tracking-wide text-zinc-500 uppercase">
+                  {t('settings.totp.secret')}
+                </p>
                 <code className="block truncate rounded-md bg-white/5 px-2 py-1 font-mono text-xs text-zinc-200">
                   {totpSetup.secret}
                 </code>
                 <Input
-                  label="Code"
+                  label={t('settings.totp.code')}
                   value={totpCode}
                   onChange={(event) => setTotpCode(event.target.value)}
                   placeholder="123456"
@@ -274,7 +286,7 @@ export function SettingsPage(): ReactNode {
                     })
                   }
                 >
-                  Aktivieren
+                  {t('settings.totp.enable')}
                 </Button>
               </div>
             </div>
@@ -299,25 +311,29 @@ export function SettingsPage(): ReactNode {
               })
             }
           >
-            TOTP einrichten
+            {t('settings.totp.setup')}
           </Button>
         )}
       </Card>
 
       <Card
-        title="Passkeys"
-        description="Anmeldung per Fingerabdruck, Gesicht oder Sicherheitsschlüssel (WebAuthn) — auch ohne Passwort."
+        title={t('settings.passkeys.title')}
+        description={t('settings.passkeys.description')}
       >
         <ul className="mb-4 divide-y divide-white/5">
           {passkeys.length === 0 ? (
-            <li className="py-3 text-sm text-zinc-500">Noch keine Passkeys registriert.</li>
+            <li className="py-3 text-sm text-zinc-500">{t('settings.passkeys.empty')}</li>
           ) : null}
           {passkeys.map((passkey) => (
             <li key={passkey.id} className="flex items-center justify-between gap-4 py-3">
               <div>
-                <p className="text-sm font-medium text-zinc-100">{passkey.name ?? 'Passkey'}</p>
+                <p className="text-sm font-medium text-zinc-100">
+                  {passkey.name ?? t('settings.passkeys.fallbackName')}
+                </p>
                 <p className="text-xs text-zinc-500">
-                  angelegt {new Date(passkey.createdAt).toLocaleString('de-DE')}
+                  {t('settings.passkeys.created', {
+                    date: new Date(passkey.createdAt).toLocaleString(locale),
+                  })}
                 </p>
               </div>
               <Button
@@ -330,7 +346,7 @@ export function SettingsPage(): ReactNode {
                   })
                 }
               >
-                Entfernen
+                {t('settings.passkeys.remove')}
               </Button>
             </li>
           ))}
@@ -352,7 +368,7 @@ export function SettingsPage(): ReactNode {
             })
           }
         >
-          Passkey hinzufügen
+          {t('settings.passkeys.add')}
         </Button>
       </Card>
     </div>
@@ -361,42 +377,43 @@ export function SettingsPage(): ReactNode {
 
 /** Eintrag „Chat-Schlüssel": Fingerprint + „Sperren". */
 function ChatKeysCard(): ReactNode {
+  const t = useT();
   const { status, fingerprint, lock, resetLocalData } = useE2EE();
   return (
     <Card
-      title="Chat-Schlüssel"
-      description="Ende-zu-Ende-Verschlüsselung. Schlüssel liegen verschlüsselt auf diesem Gerät."
+      title={t('settings.keys.title')}
+      description={t('settings.keys.description')}
       actions={
-        status === 'ready' ? <Badge tone="success">Entsperrt</Badge> : <Badge>Gesperrt</Badge>
+        status === 'ready' ? (
+          <Badge tone="success">{t('settings.keys.unlocked')}</Badge>
+        ) : (
+          <Badge>{t('settings.keys.locked')}</Badge>
+        )
       }
     >
       <div className="space-y-3">
         <div>
-          <p className="text-xs tracking-wide text-zinc-500 uppercase">Fingerprint</p>
+          <p className="text-xs tracking-wide text-zinc-500 uppercase">
+            {t('settings.keys.fingerprint')}
+          </p>
           <code className="mt-1 block break-all rounded-md bg-white/5 px-2 py-1 font-mono text-xs text-zinc-200">
             {fingerprint ?? '—'}
           </code>
         </div>
         <div className="flex justify-end">
           <Button variant="ghost" disabled={status !== 'ready'} onClick={lock}>
-            Sperren
+            {t('settings.keys.lock')}
           </Button>
         </div>
-        <p className="text-xs text-zinc-500">
-          „Sperren" verwirft die entsperrte Instanz im Speicher; IndexedDB bleibt verschlüsselt. Zum
-          Entsperren die Passphrase erneut eingeben.
-        </p>
+        <p className="text-xs text-zinc-500">{t('settings.keys.lockHint')}</p>
 
         <KeyBackupActions />
 
         <div className="space-y-2 border-t border-rose-400/20 pt-3">
           <p className="text-xs font-semibold tracking-wide text-rose-300 uppercase">
-            Gefahrenzone
+            {t('settings.keys.dangerZone')}
           </p>
-          <p className="text-xs text-zinc-500">
-            Löscht den lokalen verschlüsselten Schlüsselspeicher und den Salt auf diesem Gerät. Der
-            bisherige Verlauf ist danach hier nicht mehr lesbar; Server-Ciphertext bleibt bestehen.
-          </p>
+          <p className="text-xs text-zinc-500">{t('settings.keys.dangerHint')}</p>
           <ResetE2EEAction
             onReset={async () => {
               await resetLocalData();
@@ -416,12 +433,13 @@ function TOTPDisable({
   busy: boolean;
   onDisable: (code: string) => void;
 }): ReactNode {
+  const t = useT();
   const [code, setCode] = useState('');
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div className="w-40">
         <Input
-          label="Code zum Deaktivieren"
+          label={t('settings.totp.disableLabel')}
           value={code}
           onChange={(event) => setCode(event.target.value)}
           placeholder="123456"
@@ -429,8 +447,51 @@ function TOTPDisable({
         />
       </div>
       <Button variant="danger" pending={busy} onClick={() => onDisable(code.trim())}>
-        TOTP deaktivieren
+        {t('settings.totp.disable')}
       </Button>
     </div>
+  );
+}
+
+/** Sprachumschalter: wirkt sofort, persistiert in localStorage, setzt `<html lang>`. */
+function LanguageCard({
+  language,
+  onChange,
+}: {
+  language: 'de' | 'en';
+  onChange: (language: 'de' | 'en') => void;
+}): ReactNode {
+  const t = useT();
+  return (
+    <Card title={t('settings.language.title')} description={t('settings.language.description')}>
+      <div
+        className="flex gap-1 rounded-lg bg-white/5 p-1"
+        role="group"
+        aria-label={t('common.language')}
+      >
+        {(
+          [
+            { value: 'de', labelKey: 'common.german' },
+            { value: 'en', labelKey: 'common.english' },
+          ] as const
+        ).map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            data-testid={`language-${option.value}`}
+            lang={option.value}
+            aria-pressed={language === option.value}
+            onClick={() => onChange(option.value)}
+            className={`focus-ring flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              language === option.value
+                ? 'bg-indigo-500 text-white'
+                : 'text-zinc-300 hover:bg-white/5'
+            }`}
+          >
+            {t(option.labelKey)}
+          </button>
+        ))}
+      </div>
+    </Card>
   );
 }

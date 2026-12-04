@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Badge, Button } from '../components/ui';
 import { conversationTitle } from './conversationSort';
+import { useI18n } from '../i18n/I18nProvider';
 
 export function ConversationHeader({
   conversation,
@@ -34,7 +35,8 @@ export function ConversationHeader({
   searchOpen?: boolean | undefined;
   onToggleSearch?: (() => void) | undefined;
 }): ReactNode {
-  const title = conversationTitle(conversation, myUserId);
+  const { language, t } = useI18n();
+  const title = conversationTitle(conversation, myUserId, language);
   return (
     <header className="flex items-center justify-between gap-2 border-b border-white/5 bg-zinc-900/30 px-3 py-2.5 backdrop-blur sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
@@ -42,8 +44,8 @@ export function ConversationHeader({
           <Button
             variant="ghost"
             className="px-2.5 py-1.5 text-sm lg:hidden"
-            aria-label="Seitenleiste öffnen"
-            title="Konversationen"
+            aria-label={t('app.sidebarOpen')}
+            title={t('app.conversations')}
             onClick={onOpenSidebar}
           >
             ☰
@@ -61,10 +63,10 @@ export function ConversationHeader({
           </h2>
           <p className="truncate text-[11px] text-zinc-500">
             {conversation.kind === 'group'
-              ? `Gruppe · ${conversation.members.length} Mitglieder`
-              : 'Direktnachricht'}
+              ? t('chat.header.group', { count: conversation.members.length })
+              : t('chat.header.dm')}
             <span className="mx-1 text-zinc-700">·</span>
-            <span title="Ende-zu-Ende-verschlüsselt">🔒 E2EE</span>
+            <span title={t('chat.e2eeTitle')}>{t('chat.header.e2ee')}</span>
           </p>
         </div>
       </div>
@@ -74,8 +76,10 @@ export function ConversationHeader({
             data-testid="message-search-toggle"
             variant="ghost"
             className="px-2.5 py-1.5 text-xs"
-            aria-label={searchOpen ? 'Nachrichtensuche schließen' : 'Nachrichten durchsuchen'}
-            title="Nachrichten durchsuchen"
+            aria-label={
+              searchOpen ? t('chat.header.searchOpen') : t('chat.header.search')
+            }
+            title={t('chat.header.search')}
             aria-pressed={searchOpen}
             onClick={onToggleSearch}
           >
@@ -92,8 +96,8 @@ export function ConversationHeader({
             data-testid="call-start"
             variant="ghost"
             className="px-2.5 py-1.5 text-xs"
-            aria-label="Sprachchat starten"
-            title="Sprachchat starten"
+            aria-label={t('chat.header.startCall')}
+            title={t('chat.header.startCall')}
             disabled={callDisabled === true}
             onClick={onStartCall}
           >
@@ -103,18 +107,20 @@ export function ConversationHeader({
         <Button
           variant="ghost"
           className="px-2.5 py-1.5 text-xs"
-          aria-label="Safety Number"
-          title="Safety Number"
+          aria-label={t('chat.header.safety')}
+          title={t('chat.header.safety')}
           onClick={onOpenSafetyNumber}
         >
-          🛡️<span className="ml-1 hidden lg:inline">Safety Number</span>
+          🛡️<span className="ml-1 hidden lg:inline">{t('chat.header.safety')}</span>
         </Button>
         {!membersDisabled ? (
           <Button
             variant="ghost"
             className="px-2.5 py-1.5 text-xs"
-            aria-label={showMembers ? 'Mitglieder ausblenden' : 'Mitglieder anzeigen'}
-            title="Mitglieder ein-/ausblenden"
+            aria-label={
+              showMembers ? t('chat.header.hideMembers') : t('chat.header.showMembers')
+            }
+            title={t('chat.header.membersToggle')}
             aria-pressed={showMembers}
             onClick={onToggleMembers}
           >
@@ -125,10 +131,10 @@ export function ConversationHeader({
           <Button
             variant="ghost"
             className="px-2.5 py-1.5 text-xs"
-            aria-label="Titel ändern"
-            title="Titel ändern"
+            aria-label={t('chat.header.rename')}
+            title={t('chat.header.rename')}
             onClick={() => {
-              const next = window.prompt('Neuer Titel', conversation.title ?? '');
+              const next = window.prompt(t('chat.header.renamePrompt'), conversation.title ?? '');
               if (next !== null && next.trim() !== '') onRename(next.trim());
             }}
           >

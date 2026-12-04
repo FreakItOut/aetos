@@ -11,16 +11,18 @@ import { Alert, Button, Card } from './components/ui';
 import { Wizard } from './pages/Wizard';
 import { Dashboard } from './pages/Dashboard';
 import { UsersPage } from './pages/UsersPage';
+import { AuditPage } from './pages/AuditPage';
 import { BackupsPage } from './pages/BackupsPage';
 import { UpdatesPage } from './pages/UpdatesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AboutPage } from './pages/AboutPage';
 
-type Page = 'dashboard' | 'users' | 'backups' | 'updates' | 'settings' | 'about';
+type Page = 'dashboard' | 'users' | 'audit' | 'backups' | 'updates' | 'settings' | 'about';
 
 const NAV: Array<{ id: Page; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'users', label: 'Benutzer' },
+  { id: 'audit', label: 'Audit-Log' },
   { id: 'backups', label: 'Backups' },
   { id: 'updates', label: 'Updates' },
   { id: 'settings', label: 'Einstellungen' },
@@ -42,6 +44,15 @@ const ICONS: Record<Page, ReactNode> = {
       <circle cx="9" cy="7" r="4" />
       <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
       <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </>
+  ),
+  audit: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h8" />
+      <path d="M8 9h2" />
     </>
   ),
   backups: (
@@ -222,6 +233,7 @@ export function App(): ReactNode {
           <Dashboard mode={mode} onOpenSettings={() => setPage('settings')} />
         ) : null}
         {page === 'users' ? <UsersPage /> : null}
+        {page === 'audit' ? <AuditPage /> : null}
         {page === 'backups' ? <BackupsPage /> : null}
         {page === 'updates' ? <UpdatesPage /> : null}
         {page === 'settings' ? <SettingsPage probe={env} /> : null}

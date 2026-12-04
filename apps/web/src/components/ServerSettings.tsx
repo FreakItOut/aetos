@@ -10,6 +10,8 @@ import {
   setServerUrl,
   type ServerUrlSource,
 } from '../lib/server-url';
+import { useT } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/messages.de';
 
 export type ServerSettingsVariant = 'login' | 'settings';
 
@@ -25,10 +27,10 @@ export interface ServerSettingsProps {
 
 type Feedback = { tone: 'error' | 'success' | 'info'; text: string };
 
-const SOURCE_LABEL: Record<ServerUrlSource, string> = {
-  stored: 'Eigener Server',
-  build: 'Build-Default',
-  'same-origin': 'Gleiche Origin',
+const SOURCE_LABEL_KEYS: Record<ServerUrlSource, TranslationKey> = {
+  stored: 'server.source.stored',
+  build: 'server.source.build',
+  'same-origin': 'server.source.sameOrigin',
 };
 
 function reloadPage(): void {
@@ -42,6 +44,7 @@ function reloadPage(): void {
  * sichtbar. Gemeinsame Logik: validieren, Health-Check, speichern, zurücksetzen.
  */
 export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsProps): ReactNode {
+  const t = useT();
   const [open, setOpen] = useState(variant === 'settings');
   const [value, setValue] = useState(() => displayServerUrl(getServerUrl()));
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -56,7 +59,7 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
     if (normalized === null) {
       setFeedback({
         tone: 'error',
-        text: 'Bitte eine gültige http(s)-URL angeben — z. B. https://nexus.example.com. http ist nur für localhost erlaubt.',
+        text: t('server.error.invalid'),
       });
       return null;
     }
@@ -67,20 +70,26 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
     const normalized = validate();
     if (normalized === null) return;
     setTesting(true);
-    setFeedback({ tone: 'info', text: 'Verbindung wird geprüft …' });
+    setFeedback({ tone: 'info', text: t('server.checking') });
     try {
       const response = await fetch(healthCheckUrl(normalized), {
         method: 'GET',
         headers: { accept: 'application/json' },
       });
       if (response.ok) {
-        setFeedback({ tone: 'success', text: `Verbindung erfolgreich (HTTP ${response.status}).` });
+        setFeedback({
+          tone: 'success',
+          text: t('server.success', { status: response.status }),
+        });
       } else {
-        setFeedback({ tone: 'error', text: `Server antwortet mit HTTP ${response.status}.` });
+        setFeedback({
+          tone: 'error',
+          text: t('server.httpError', { status: response.status }),
+        });
       }
     } catch (cause) {
       const detail = cause instanceof Error && cause.message !== '' ? `: ${cause.message}` : '';
-      setFeedback({ tone: 'error', text: `Server nicht erreichbar${detail}` });
+      setFeedback({ tone: 'error', text: t('server.unreachable', { detail }) });
     } finally {
       setTesting(false);
     }
@@ -90,14 +99,14 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
     const normalized = validate();
     if (normalized === null) return;
     setServerUrl(normalized);
-    setFeedback({ tone: 'success', text: 'Gespeichert. Client wird neu geladen …' });
+    setFeedback({ tone: 'success', text: t('server.saved') });
     reload();
   }
 
   function onReset(): void {
     clearServerUrl();
     setValue(displayServerUrl(getServerUrl()));
-    setFeedback({ tone: 'info', text: 'Zurückgesetzt. Client wird neu geladen …' });
+    setFeedback({ tone: 'info', text: t('server.resetDone') });
     reload();
   }
 
@@ -110,7 +119,7 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
           className="focus-ring rounded-md px-2 py-1 text-sm text-zinc-400 underline decoration-zinc-600 underline-offset-4 hover:text-zinc-200"
           onClick={() => setOpen(true)}
         >
-          Server
+          {t('server.open')}
         </button>
       </div>
     );
@@ -118,20 +127,20 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
 
   return (
     <Card
-      title="Server"
-      description="Verbinde diesen Client mit einem selbst gehosteten Nexus-Server."
-      actions={<Badge>{SOURCE_LABEL[source]}</Badge>}
+      title={t('server.title')}
+      description={t('server.description')}
+      actions={<Badge>{t(SOURCE_LABEL_KEYS[source])}</Badge>}
     >
       <div className="space-y-3">
         <div>
-          <p className="text-xs tracking-wide text-zinc-500 uppercase">Aktuell</p>
+          <p className="text-xs tracking-wide text-zinc-500 uppercase">{t('server.current')}</p>
           <code className="mt-1 block break-all rounded-md bg-white/5 px-2 py-1 font-mono text-xs text-zinc-200">
             {displayServerUrl(current)}
           </code>
         </div>
 
         <Input
-          label="Server-URL"
+          label={t('server.urlLabel')}
           data-testid="server-url-input"
           value={value}
           onChange={(event) => {
@@ -139,7 +148,7 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
             setFeedback(null);
           }}
           placeholder="https://nexus.example.com"
-          hint="https://host oder https://host/api/v1 — http nur für localhost."
+          hint={t('server.urlHint')}
           autoComplete="url"
           spellCheck={false}
         />
@@ -155,13 +164,13 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
             pending={testing}
             onClick={() => void onTest()}
           >
-            Verbindung testen
+            {t('server.test')}
           </Button>
           <Button data-testid="server-url-save" onClick={onSave}>
-            {variant === 'settings' ? 'Server wechseln' : 'Speichern & neu laden'}
+            {variant === 'settings' ? t('server.saveSettings') : t('server.saveLogin')}
           </Button>
           <Button data-testid="server-url-reset" variant="ghost" onClick={onReset}>
-            Zurücksetzen
+            {t('server.reset')}
           </Button>
           {variant === 'login' ? (
             <Button
@@ -171,16 +180,13 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
                 setFeedback(null);
               }}
             >
-              Schließen
+              {t('server.close')}
             </Button>
           ) : null}
         </div>
 
         {variant === 'settings' ? (
-          <Alert tone="info">
-            Beim Wechsel wird die lokale Sitzung beendet. E2EE-Schlüssel und der lokale
-            Schlüsselspeicher bleiben auf diesem Gerät erhalten.
-          </Alert>
+          <Alert tone="info">{t('server.note')}</Alert>
         ) : null}
       </div>
     </Card>

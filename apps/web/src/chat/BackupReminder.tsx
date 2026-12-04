@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useT } from '../i18n/I18nProvider';
 
 /** Wird nach einem frisch eingerichteten E2EE-Setup gesetzt. */
 export const BACKUP_REMINDER_KEY = 'nexus.onboarding.backupReminder';
@@ -37,6 +38,7 @@ export function dismissBackupReminder(): void {
  * von einem entsperrten Gerät eingespielt werden.
  */
 export function BackupReminder(): ReactNode {
+  const t = useT();
   const [visible, setVisible] = useState(() => {
     try {
       return storage()?.getItem(BACKUP_REMINDER_KEY) === BACKUP_REMINDER_PENDING;
@@ -53,20 +55,20 @@ export function BackupReminder(): ReactNode {
       className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-400/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-100/90 sm:px-4"
     >
       <p className="min-w-0 flex-1 leading-relaxed">
-        <span className="font-semibold">Backup einrichten:</span> Sichere deine Chat-Schlüssel,
-        damit du bei Gerätewechsel oder Verlust wieder an deine Verläufe kommst.
+        <span className="font-semibold">{t('backupReminder.title')}</span>{' '}
+        {t('backupReminder.body')}
       </p>
       <div className="flex shrink-0 items-center gap-1">
         <Link
           to="/settings"
           className="focus-ring rounded-lg border border-indigo-400/20 bg-indigo-500/15 px-2.5 py-1 font-medium text-indigo-100 transition hover:bg-indigo-500/25"
         >
-          Einstellungen → Sicherung
+          {t('backupReminder.link')}
         </Link>
         <button
           type="button"
-          aria-label="Backup-Erinnerung schließen"
-          title="Nicht mehr anzeigen"
+          aria-label={t('backupReminder.dismiss')}
+          title={t('backupReminder.dismissTitle')}
           className="focus-ring grid size-7 place-items-center rounded-lg text-indigo-200/70 hover:bg-white/10 hover:text-indigo-100"
           onClick={() => {
             dismissBackupReminder();

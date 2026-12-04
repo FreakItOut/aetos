@@ -1843,6 +1843,163 @@ input[type='time'].input {
 }
 
 /* ------------------------------------------------------------------ */
+/* Audit-Log                                                           */
+/* ------------------------------------------------------------------ */
+.audit-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.audit-filters .field {
+  gap: 5px;
+}
+
+.audit-filter-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.audit-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.audit-table th:nth-child(1) {
+  width: 80px;
+}
+
+.audit-table th:nth-child(2) {
+  width: 134px;
+}
+
+.audit-table th:nth-child(3) {
+  width: 90px;
+}
+
+.audit-table th:nth-child(4) {
+  width: 104px;
+}
+
+.audit-table th:nth-child(5) {
+  width: 76px;
+}
+
+.audit-table th:nth-child(6) {
+  width: 68px;
+}
+
+.audit-table th:nth-child(7) {
+  width: 72px;
+}
+
+.audit-table td {
+  overflow-wrap: anywhere;
+}
+
+.audit-table .btn {
+  padding: 4px 7px;
+  font-size: 11px;
+}
+
+.audit-time {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.audit-badge {
+  margin-bottom: 3px;
+}
+
+.audit-action {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text-soft);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-actor-id {
+  display: block;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted-dim);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-target {
+  font-size: 12px;
+}
+
+.audit-ip {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.audit-detail-row td {
+  padding-top: 0;
+  background: rgba(99, 102, 241, 0.055);
+}
+
+.audit-meta-pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(9, 9, 11, 0.7);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.audit-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.audit-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 4px;
+}
+
+@media (max-width: 980px) {
+  .audit-table {
+    font-size: 12px;
+  }
+
+  .audit-table th,
+  .audit-table td {
+    padding: 7px 5px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Responsive                                                          */
 /* ------------------------------------------------------------------ */
 @media (max-width: 1180px) {

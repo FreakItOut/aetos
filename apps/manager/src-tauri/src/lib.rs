@@ -3,6 +3,7 @@ pub mod model;
 pub mod ops;
 
 mod admin;
+mod audit;
 pub mod backup;
 mod bundle;
 mod caddy;
@@ -228,6 +229,17 @@ fn open_docs(app: AppHandle) -> Result<(), String> {
 #[tauri::command(rename = "adminStats", rename_all = "camelCase")]
 async fn admin_stats(app: AppHandle) -> Result<admin::AdminStats, String> {
     run_admin(app, |config| admin::stats(config)).await
+}
+
+#[tauri::command(rename = "auditLog", rename_all = "camelCase")]
+async fn audit_log(
+    app: AppHandle,
+    query: Option<audit::AuditQuery>,
+) -> Result<audit::AuditPage, String> {
+    run_admin(app, move |config| {
+        audit::list(config, &query.unwrap_or_default())
+    })
+    .await
 }
 
 #[tauri::command(rename = "listUsers", rename_all = "camelCase")]
@@ -812,6 +824,7 @@ pub fn run() {
             open_docs,
             install_docker,
             admin_stats,
+            audit_log,
             list_users,
             create_user,
             update_user,

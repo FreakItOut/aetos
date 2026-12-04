@@ -1,4 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
+import { useT } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/messages.de';
 
 type ButtonVariant = 'primary' | 'ghost' | 'danger' | 'subtle';
 
@@ -121,18 +123,21 @@ const PRESENCE_COLORS: Record<string, string> = {
   offline: 'bg-zinc-600',
 };
 
-const PRESENCE_LABELS: Record<string, string> = {
-  online: 'Online',
-  idle: 'Abwesend',
-  dnd: 'Nicht stören',
-  offline: 'Offline',
+const PRESENCE_LABEL_KEYS: Record<string, TranslationKey> = {
+  online: 'presence.online',
+  idle: 'presence.idle',
+  dnd: 'presence.dnd',
+  offline: 'presence.offline',
 };
 
 export function PresenceDot({ status }: { status: string }): ReactNode {
+  const t = useT();
+  const labelKey = PRESENCE_LABEL_KEYS[status];
+  const label = labelKey === undefined ? status : t(labelKey);
   return (
     <span
-      title={PRESENCE_LABELS[status] ?? status}
-      aria-label={PRESENCE_LABELS[status] ?? status}
+      title={label}
+      aria-label={label}
       className={`inline-block size-2.5 shrink-0 rounded-full ring-2 ring-zinc-900 ${PRESENCE_COLORS[status] ?? 'bg-zinc-600'}`}
     />
   );
