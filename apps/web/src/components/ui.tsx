@@ -5,12 +5,10 @@ import type { TranslationKey } from '../i18n/messages.de';
 type ButtonVariant = 'primary' | 'ghost' | 'danger' | 'subtle';
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
-  primary:
-    'bg-indigo-500 text-white shadow-sm shadow-indigo-950/40 hover:bg-indigo-400 active:bg-indigo-500 disabled:bg-indigo-500/40 disabled:text-white/60 disabled:shadow-none',
-  ghost: 'border border-white/10 bg-white/5 text-zinc-100 hover:border-white/15 hover:bg-white/10',
-  danger:
-    'border border-rose-400/20 bg-rose-500/15 text-rose-200 hover:border-rose-400/30 hover:bg-rose-500/25',
-  subtle: 'bg-transparent text-zinc-300 hover:bg-white/5 hover:text-zinc-100',
+  primary: 'nx-btn-primary',
+  ghost: 'nx-btn-ghost',
+  danger: 'nx-btn-danger',
+  subtle: 'nx-btn-subtle',
 };
 
 export function Button({
@@ -28,7 +26,7 @@ export function Button({
       {...rest}
       disabled={rest.disabled === true || pending}
       aria-busy={pending || undefined}
-      className={`focus-ring inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition duration-150 disabled:cursor-not-allowed disabled:opacity-70 ${BUTTON_STYLES[variant]} ${className}`}
+      className={`nx-btn focus-ring ${BUTTON_STYLES[variant]} ${className}`}
     >
       {pending ? <Spinner /> : null}
       {children}
@@ -56,14 +54,9 @@ export function Input({
 }): ReactNode {
   return (
     <label className="block space-y-1.5">
-      {label ? (
-        <span className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">{label}</span>
-      ) : null}
-      <input
-        {...rest}
-        className={`focus-ring w-full rounded-lg border border-white/10 bg-zinc-900/80 px-3 py-2 text-sm text-zinc-100 transition-colors placeholder:text-zinc-500 hover:border-white/15 disabled:opacity-60 ${className}`}
-      />
-      {hint ? <span className="block text-xs text-zinc-500">{hint}</span> : null}
+      {label ? <span className="nx-label">{label}</span> : null}
+      <input {...rest} className={`nx-input focus-ring ${className}`} />
+      {hint ? <span className="nx-hint">{hint}</span> : null}
     </label>
   );
 }
@@ -82,14 +75,18 @@ export function Card({
   className?: string | undefined;
 }): ReactNode {
   return (
-    <section className={`card p-5 ${className}`}>
+    <section className={`nx-card p-[var(--nx-card-pad)] ${className}`}>
       {title || actions ? (
         <header className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            {title ? <h2 className="text-base font-semibold text-zinc-100">{title}</h2> : null}
-            {description ? <p className="mt-0.5 text-sm text-zinc-400">{description}</p> : null}
+          <div className="min-w-0">
+            {title ? (
+              <h2 className="text-[15px] leading-snug font-semibold text-nx-text">{title}</h2>
+            ) : null}
+            {description ? (
+              <p className="mt-1 text-[13px] leading-relaxed text-nx-muted">{description}</p>
+            ) : null}
           </div>
-          {actions}
+          {actions ? <div className="shrink-0">{actions}</div> : null}
         </header>
       ) : null}
       {children}
@@ -105,12 +102,12 @@ export function Alert({
   children: ReactNode;
 }): ReactNode {
   const tones = {
-    error: 'border-rose-400/20 bg-rose-500/10 text-rose-200',
-    info: 'border-sky-400/20 bg-sky-500/10 text-sky-200',
-    success: 'border-emerald-400/20 bg-emerald-500/10 text-emerald-200',
+    error: 'nx-alert-error',
+    info: 'nx-alert-info',
+    success: 'nx-alert-success',
   } as const;
   return (
-    <div role="alert" className={`rounded-lg border px-3 py-2 text-sm leading-relaxed ${tones[tone]}`}>
+    <div role="alert" className={`nx-alert ${tones[tone]}`}>
       {children}
     </div>
   );
@@ -120,7 +117,7 @@ const PRESENCE_COLORS: Record<string, string> = {
   online: 'bg-emerald-400',
   idle: 'bg-amber-400',
   dnd: 'bg-rose-400',
-  offline: 'bg-zinc-600',
+  offline: 'bg-[var(--nx-faint)]',
 };
 
 const PRESENCE_LABEL_KEYS: Record<string, TranslationKey> = {
@@ -138,7 +135,7 @@ export function PresenceDot({ status }: { status: string }): ReactNode {
     <span
       title={label}
       aria-label={label}
-      className={`inline-block size-2.5 shrink-0 rounded-full ring-2 ring-zinc-900 ${PRESENCE_COLORS[status] ?? 'bg-zinc-600'}`}
+      className={`inline-block size-2.5 shrink-0 rounded-full ring-2 ring-[var(--nx-surface)] ${PRESENCE_COLORS[status] ?? 'bg-[var(--nx-faint)]'}`}
     />
   );
 }
@@ -151,15 +148,59 @@ export function Badge({
   tone?: 'neutral' | 'brand' | 'success' | undefined;
 }): ReactNode {
   const tones = {
-    neutral: 'bg-white/5 text-zinc-300 border-white/10',
-    brand: 'bg-indigo-500/15 text-indigo-200 border-indigo-400/20',
-    success: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/20',
+    neutral: '',
+    brand: 'nx-badge-brand',
+    success: 'nx-badge-success',
   } as const;
+  return <span className={`nx-badge ${tones[tone]}`}>{children}</span>;
+}
+
+export function Switch({
+  checked,
+  onChange,
+  label,
+  description,
+  disabled = false,
+  testId,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  description?: string | undefined;
+  disabled?: boolean | undefined;
+  testId?: string | undefined;
+}): ReactNode {
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${tones[tone]}`}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={description === undefined ? label : undefined}
+      data-testid={testId}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="focus-ring flex min-h-[44px] w-full items-center justify-between gap-4 rounded-[var(--nx-radius-control)] border border-nx-border bg-nx-surface-2 px-3 py-2 text-left transition-colors hover:border-nx-border-strong disabled:cursor-not-allowed disabled:opacity-55"
     >
-      {children}
-    </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-nx-text">{label}</span>
+        {description ? (
+          <span className="mt-0.5 block text-xs leading-relaxed text-nx-muted">{description}</span>
+        ) : null}
+      </span>
+      <span
+        aria-hidden
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+          checked
+            ? 'border-[var(--nx-accent-border)] bg-[var(--nx-accent-solid)]'
+            : 'border-nx-border bg-nx-surface-3'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${
+            checked ? 'translate-x-[1.5rem]' : 'translate-x-0.5'
+          }`}
+        />
+      </span>
+    </button>
   );
 }

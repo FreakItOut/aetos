@@ -36,14 +36,14 @@ export class CallOverlayBoundary extends Component<BoundaryProps, BoundaryState>
       const language = readStoredLanguage();
       return (
         <div
-          className="fixed right-4 bottom-4 z-50 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-rose-400/25 bg-zinc-900/95 p-3 text-zinc-100 shadow-2xl shadow-black/40 backdrop-blur"
+          className="fixed right-4 bottom-4 z-50 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-rose-400/25 bg-nx-surface/95 p-3 text-nx-text shadow-[var(--nx-shadow-pop)] backdrop-blur"
           role="alert"
           aria-label={translate(language, 'call.sidebar')}
         >
-          <h2 className="text-sm font-semibold text-zinc-100">
+          <h2 className="text-sm font-semibold text-nx-text">
             {translate(language, 'call.loadFailedTitle')}
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+          <p className="mt-1 text-xs leading-relaxed text-nx-muted">
             {translate(language, 'call.loadFailedBody')}
           </p>
           <div className="mt-2.5 flex justify-end">
@@ -63,7 +63,7 @@ export function CallLoadingNotice(): ReactNode {
   const language = readStoredLanguage();
   return (
     <div
-      className="fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-lg border border-white/10 bg-zinc-900/95 px-3 py-2 text-xs text-zinc-300 shadow-xl shadow-black/30 backdrop-blur"
+      className="fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-lg border border-nx-border bg-nx-surface/95 px-3 py-2 text-xs text-nx-muted shadow-[var(--nx-shadow-card)] backdrop-blur"
       role="status"
       aria-live="polite"
     >

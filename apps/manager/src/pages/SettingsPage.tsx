@@ -1,4 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import packageInfo from '../../package.json';
+import serverInfo from '../../server/package.json';
+import apiInfo from '../../server/apps/api/package.json';
 import {
   applyFirewall,
   exportCa,
@@ -6,6 +9,7 @@ import {
   getSettings,
   nativeAutostartStatus,
   openDataDir,
+  openDocs,
   removeFirewall,
   restartStack,
   setNativeAutostart,
@@ -20,11 +24,14 @@ import {
 } from '../lib/ipc';
 import { MODE_INFO, buildConfig, hasErrors, validateModeFields, type FieldErrors, type WizardFieldValues } from '../lib/wizard';
 import { Alert, Button, Card, Field, PageHeader, Toggle } from '../components/ui';
+import { PreferencesPanel } from '../components/PreferencesPanel';
 import { LanTrustHint } from '../components/LanTrustHint';
 import { TailscalePanel } from '../components/TailscalePanel';
 import { AppUpdateCard } from '../components/AppUpdateCard';
+import { confirmAction, usePreferences } from '../lib/preferences';
 
 export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
+  const { preferences } = usePreferences();
   const [mode, setMode] = useState<Mode>('local');
   const [values, setValues] = useState<WizardFieldValues>({
     domain: '',
@@ -103,7 +110,7 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
 
   async function runFirewall(action: 'apply' | 'remove'): Promise<void> {
     setFirewallConfirm(false);
-    if (action === 'remove' && !window.confirm('Firewall-Regeln wirklich entfernen?')) return;
+    if (action === 'remove' && !confirmAction(preferences, 'Firewall-Regeln wirklich entfernen?')) return;
     setFirewallBusy(action);
     setFirewallError(null);
     try {
@@ -146,6 +153,9 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
   }
 
   async function stop(): Promise<void> {
+    if (!confirmAction(preferences, 'Server wirklich stoppen? Laufende Verbindungen werden getrennt.')) {
+      return;
+    }
     setBusy('stop');
     setError(null);
     setNotice(null);
@@ -171,7 +181,7 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
     <div className="content">
       <PageHeader
         title="Einstellungen"
-        description="Konfiguration des Servers. Änderungen brauchen einen Neustart."
+        description="Server-Konfiguration und lokale Darstellung. Server-Änderungen brauchen einen Neustart."
         actions={
           <Button variant="secondary" pending={busy === 'stop'} disabled={busy !== null} onClick={() => void stop()}>
             Server stoppen
@@ -181,6 +191,8 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
 
       {notice !== null ? <Alert tone="success">{notice}</Alert> : null}
       {error !== null ? <Alert>{error}</Alert> : null}
+
+      <PreferencesPanel />
 
       <Card title="Betriebsmodus" description="Bestimmt, wie der Server erreichbar ist.">
         <div className="mode-grid">
@@ -365,6 +377,53 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
             </div>
           </div>
         )}
+      </Card>
+
+      <Card title="Über diese App" description="Versionen, Speicherort und Dokumentation.">
+        <dl className="summary">
+          <div>
+            <dt>App</dt>
+            <dd>
+              <span className="badge badge-idle" data-testid="settings-about-app-version">
+                {packageInfo.version}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Server</dt>
+            <dd>
+              <span className="badge badge-idle" data-testid="settings-about-server-version">
+                {serverInfo.version}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>API</dt>
+            <dd>
+              <span className="badge badge-idle" data-testid="settings-about-api-version">
+                {apiInfo.version}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Speicherort</dt>
+            <dd className="path-value" data-testid="settings-about-datadir">
+              {probe.server.dir}
+            </dd>
+          </div>
+        </dl>
+        <div className="settings-about">
+          <Button variant="secondary" onClick={() => void openDocs()}>
+            Deployment-Doku öffnen
+          </Button>
+          <Button variant="ghost" onClick={() => void openDataDirFolder()}>
+            Ordner im Explorer
+          </Button>
+        </div>
+        <p className="settings-note">
+          Dokumentation: <span className="mono">docs/DEPLOYMENT.md</span> · Runbook:{' '}
+          <span className="mono">docs/RUNBOOK.md</span>
+        </p>
       </Card>
     </div>
   );

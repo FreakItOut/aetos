@@ -63,40 +63,36 @@ export function ServerLinkDialog({ reload }: ServerLinkDialogProps): ReactNode {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
       <div
         data-testid="server-link-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="server-link-title"
-        className="card w-full max-w-md p-5"
+        className="nx-card w-full max-w-md p-5"
       >
-        <h2 id="server-link-title" className="text-base font-semibold text-zinc-100">
+        <h2 id="server-link-title" className="text-[15px] font-semibold text-nx-text">
           {t('serverLink.title')}
         </h2>
 
         <dl className="mt-3 space-y-2 text-sm">
           <div>
-            <dt className="text-xs tracking-wide text-zinc-500 uppercase">
-              {t('serverLink.current')}
-            </dt>
+            <dt className="nx-label">{t('serverLink.current')}</dt>
             <dd>
               <code
                 data-testid="server-link-current"
-                className="block break-all rounded-md bg-white/5 px-2 py-1 font-mono text-xs text-zinc-300"
+                className="mt-1 block break-all rounded-md border border-nx-border bg-nx-surface-2 px-2 py-1 font-mono text-xs text-nx-muted"
               >
                 {currentUrl}
               </code>
             </dd>
           </div>
           <div>
-            <dt className="text-xs tracking-wide text-zinc-500 uppercase">
-              {t('serverLink.new')}
-            </dt>
+            <dt className="nx-label">{t('serverLink.new')}</dt>
             <dd>
               <code
                 data-testid="server-link-next"
-                className="block break-all rounded-md bg-white/5 px-2 py-1 font-mono text-xs text-zinc-200"
+                className="mt-1 block break-all rounded-md border border-nx-accent-border bg-nx-accent-soft px-2 py-1 font-mono text-xs text-nx-text"
               >
                 {nextUrl}
               </code>
@@ -104,9 +100,9 @@ export function ServerLinkDialog({ reload }: ServerLinkDialogProps): ReactNode {
           </div>
         </dl>
 
-        <p className="mt-3 text-sm text-zinc-400">
+        <p className="mt-3 text-sm text-nx-muted">
           {t('serverLink.targetHost')}{' '}
-          <strong className="break-all font-semibold text-zinc-100">{nextHost}</strong>
+          <strong className="break-all font-semibold text-nx-text">{nextHost}</strong>
         </p>
 
         <div className="mt-3">

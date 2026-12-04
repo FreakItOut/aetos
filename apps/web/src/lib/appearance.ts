@@ -1,0 +1,131 @@
+/**
+ * Darstellungs-Einstellungen (Theme, Akzent, Dichte, Schriftgröße, Bewegung,
+ * Kontrast). Alles liegt in localStorage und wird als `data-*` auf `<html>`
+ * gesetzt, damit reine CSS-Tokens die gesamte App umschalten.
+ *
+ * Das Init-Skript in `index.html` liest denselben Schlüssel vor dem ersten
+ * Render; `initAppearance()` in `main.tsx` ist der zweite, React-nahe Pfad
+ * (z. B. für Tests und Tauri).
+ */
+
+export const APPEARANCE_STORAGE_KEY = 'nexus.appearance';
+export const APPEARANCE_EVENT = 'nexus:appearance';
+
+export type ThemeVariant = 'graphite' | 'midnight' | 'warm';
+export type AccentColor = 'indigo' | 'violet' | 'emerald' | 'amber' | 'rose' | 'sky';
+export type Density = 'comfortable' | 'compact';
+export type FontScale = 'small' | 'standard' | 'large';
+/** system = OS-Einstellung, reduce = Animationen aus, full = Animationen an. */
+export type MotionPreference = 'system' | 'reduce' | 'full';
+export type ContrastPreference = 'normal' | 'high';
+
+export interface AppearanceSettings {
+  theme: ThemeVariant;
+  accent: AccentColor;
+  density: Density;
+  fontScale: FontScale;
+  motion: MotionPreference;
+  contrast: ContrastPreference;
+}
+
+export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  theme: 'graphite',
+  accent: 'indigo',
+  density: 'comfortable',
+  fontScale: 'standard',
+  motion: 'system',
+  contrast: 'normal',
+};
+
+const THEMES: readonly ThemeVariant[] = ['graphite', 'midnight', 'warm'];
+const ACCENTS: readonly AccentColor[] = ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'];
+const DENSITIES: readonly Density[] = ['comfortable', 'compact'];
+const FONT_SCALES: readonly FontScale[] = ['small', 'standard', 'large'];
+const MOTIONS: readonly MotionPreference[] = ['system', 'reduce', 'full'];
+const CONTRASTS: readonly ContrastPreference[] = ['normal', 'high'];
+
+const THEME_COLORS: Record<ThemeVariant, string> = {
+  graphite: '#0e1014',
+  midnight: '#04050a',
+  warm: '#14110e',
+};
+
+function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
+}
+
+/** Gespeicherte Darstellung lesen; defekte Werte fallen einzeln auf Defaults zurück. */
+export function readAppearance(): AppearanceSettings {
+  try {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_APPEARANCE };
+    const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (raw === null) return { ...DEFAULT_APPEARANCE };
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return { ...DEFAULT_APPEARANCE };
+    const record = parsed as Record<string, unknown>;
+    return {
+      theme: pick(record.theme, THEMES, DEFAULT_APPEARANCE.theme),
+      accent: pick(record.accent, ACCENTS, DEFAULT_APPEARANCE.accent),
+      density: pick(record.density, DENSITIES, DEFAULT_APPEARANCE.density),
+      fontScale: pick(record.fontScale, FONT_SCALES, DEFAULT_APPEARANCE.fontScale),
+      motion: pick(record.motion, MOTIONS, DEFAULT_APPEARANCE.motion),
+      contrast: pick(record.contrast, CONTRASTS, DEFAULT_APPEARANCE.contrast),
+    };
+  } catch {
+    return { ...DEFAULT_APPEARANCE };
+  }
+}
+
+/** Einstellungen auf `<html>` anwenden (idempotent, ohne Persistenz). */
+export function applyAppearance(settings: AppearanceSettings): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  root.dataset.accent = settings.accent;
+  root.dataset.density = settings.density;
+  root.dataset.fontscale = settings.fontScale;
+  root.dataset.motion = settings.motion;
+  root.dataset.contrast = settings.contrast;
+  // Alle drei Themes sind dunkel; `color-scheme` hält native Controls passend.
+  root.style.colorScheme = 'dark';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  meta?.setAttribute('content', THEME_COLORS[settings.theme]);
+}
+
+/** Einstellungen speichern und sofort anwenden. */
+export function writeAppearance(settings: AppearanceSettings): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(settings));
+    }
+  } catch {
+    // Privater Modus: Darstellung gilt für die Sitzung, ohne Persistenz.
+  }
+  applyAppearance(settings);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(APPEARANCE_EVENT));
+  }
+}
+
+/** Teil-Update: aktuelle Werte lesen, patchen, speichern, anwenden. */
+export function updateAppearance(patch: Partial<AppearanceSettings>): AppearanceSettings {
+  const next: AppearanceSettings = { ...readAppearance(), ...patch };
+  writeAppearance(next);
+  return next;
+}
+
+/** Auf Defaults zurück; persistiert und wendet sofort an. */
+export function resetAppearance(): AppearanceSettings {
+  const next = { ...DEFAULT_APPEARANCE };
+  writeAppearance(next);
+  return next;
+}
+
+/** Beim App-Start vor dem ersten Render aufrufen. */
+export function initAppearance(): AppearanceSettings {
+  const settings = readAppearance();
+  applyAppearance(settings);
+  return settings;
+}

@@ -116,7 +116,7 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
         <button
           type="button"
           data-testid="server-url-open"
-          className="focus-ring rounded-md px-2 py-1 text-sm text-zinc-400 underline decoration-zinc-600 underline-offset-4 hover:text-zinc-200"
+          className="focus-ring rounded-md px-2 py-1 text-sm text-nx-muted underline decoration-nx-border-strong underline-offset-4 hover:text-nx-text"
           onClick={() => setOpen(true)}
         >
           {t('server.open')}
@@ -133,8 +133,8 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
     >
       <div className="space-y-3">
         <div>
-          <p className="text-xs tracking-wide text-zinc-500 uppercase">{t('server.current')}</p>
-          <code className="mt-1 block break-all rounded-md bg-white/5 px-2 py-1 font-mono text-xs text-zinc-200">
+          <p className="nx-label">{t('server.current')}</p>
+          <code className="mt-1 block break-all rounded-md border border-nx-border bg-nx-surface-2 px-2 py-1 font-mono text-xs text-nx-text">
             {displayServerUrl(current)}
           </code>
         </div>

@@ -22,6 +22,8 @@ import {
   StatCard,
   Toggle,
 } from '../components/ui';
+import { Icon } from '../components/icons';
+import { confirmAction, usePreferences } from '../lib/preferences';
 
 const EMPTY_STATS: AdminStats = {
   users: 0,
@@ -37,6 +39,7 @@ function messageOf(cause: unknown, fallback: string): string {
 }
 
 export function UsersPage(): ReactNode {
+  const { preferences } = usePreferences();
   const [stats, setStats] = useState<AdminStats>(EMPTY_STATS);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [query, setQuery] = useState('');
@@ -156,7 +159,7 @@ export function UsersPage(): ReactNode {
       setResetError('Das Passwort muss mindestens 12 Zeichen haben.');
       return;
     }
-    if (!window.confirm('Passwort zurücksetzen? Alle Sitzungen werden beendet.')) return;
+    if (!confirmAction(preferences, 'Passwort zurücksetzen? Alle Sitzungen werden beendet.')) return;
     setPending(`reset:${resetUser.id}`);
     try {
       await resetUserPassword(resetUser.id, resetPassword, resetRevokePasskeys);
@@ -172,17 +175,17 @@ export function UsersPage(): ReactNode {
 
   function toggleDisabled(user: AdminUser): void {
     const label = user.isDisabled ? 'aktivieren' : 'deaktivieren';
-    if (!window.confirm(`${user.handle} wirklich ${label}?`)) return;
+    if (!confirmAction(preferences, `${user.handle} wirklich ${label}?`)) return;
     void run(`disable:${user.id}`, () => updateUser(user.id, { isDisabled: !user.isDisabled }), 'Status konnte nicht geändert werden.');
   }
 
   function revoke(user: AdminUser): void {
-    if (!window.confirm(`Alle Sitzungen von ${user.handle} widerrufen?`)) return;
+    if (!confirmAction(preferences, `Alle Sitzungen von ${user.handle} widerrufen?`)) return;
     void run(`revoke:${user.id}`, () => revokeUserSessions(user.id), 'Sitzungen konnten nicht widerrufen werden.');
   }
 
   function toggleAdmin(user: AdminUser): void {
-    if (!window.confirm(`Admin-Rechte von ${user.handle} ändern?`)) return;
+    if (!confirmAction(preferences, `Admin-Rechte von ${user.handle} ändern?`)) return;
     void run(`admin:${user.id}`, () => updateUser(user.id, { isAdmin: !user.isAdmin }), 'Admin-Rechte konnten nicht geändert werden.');
   }
 
@@ -266,13 +269,13 @@ export function UsersPage(): ReactNode {
         </div>
         {users.length === 0 && !loading ? (
           <EmptyState
-            icon="◎"
+            icon={<Icon name="users" />}
             title="Keine Benutzer gefunden."
             description={query.trim() === '' ? 'Sobald sich Konten registrieren, erscheinen sie hier.' : 'Suchbegriff anpassen oder Feld leeren.'}
           />
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="table users-table">
               <thead>
                 <tr>
                   <th>Handle</th>

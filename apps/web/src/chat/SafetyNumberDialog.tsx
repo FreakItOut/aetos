@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ConversationDevice } from '@nexus/protocol';
 import { apiClient } from '../lib/client';
 import { Alert, Button, Spinner } from '../components/ui';
+import { CloseIcon, CopyIcon } from '../components/icons';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { useT } from '../i18n/I18nProvider';
 
@@ -87,44 +88,52 @@ export function SafetyNumberDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="card max-h-[85vh] w-full max-w-lg overflow-y-auto p-5">
+      <div className="nx-card max-h-[85vh] w-full max-w-lg overflow-y-auto p-5">
         <header className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-zinc-100">{t('safety.title')}</h2>
-            <p className="text-xs text-zinc-500">{t('safety.subtitle')}</p>
+            <h2 className="text-[15px] font-semibold text-nx-text">{t('safety.title')}</h2>
+            <p className="text-xs text-nx-muted">{t('safety.subtitle')}</p>
           </div>
-          <button type="button" onClick={onClose} className="focus-ring rounded px-2 py-1 text-zinc-400 hover:text-zinc-200">
-            ✕
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="focus-ring grid size-10 place-items-center rounded-[var(--nx-radius-control)] text-nx-muted hover:bg-nx-surface-2 hover:text-nx-text"
+          >
+            <CloseIcon size={17} />
           </button>
         </header>
 
-        <p className="mb-4 rounded-lg border border-indigo-400/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-200/90">
+        <p className="mb-4 rounded-[var(--nx-radius-control)] border border-nx-accent-border bg-nx-accent-soft px-3 py-2 text-xs leading-relaxed text-nx-text/90">
           {t('safety.hint')}
         </p>
 
         {loading ? (
-          <div className="flex justify-center py-8 text-zinc-500">
+          <div className="flex justify-center py-8 text-nx-muted">
             <Spinner />
           </div>
         ) : error ? (
           <Alert>{error}</Alert>
         ) : devices.length === 0 ? (
-          <p className="py-6 text-center text-sm text-zinc-500">{t('safety.empty')}</p>
+          <p className="py-6 text-center text-sm text-nx-muted">{t('safety.empty')}</p>
         ) : (
           <ul className="space-y-3">
             {devices.map((device) => (
-              <li key={device.deviceId} className="rounded-xl border border-white/5 bg-white/5 p-3">
-                <div className="mb-2 flex items-center justify-between">
+              <li
+                key={device.deviceId}
+                className="rounded-xl border border-nx-border bg-nx-surface-2 p-3"
+              >
+                <div className="mb-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-zinc-100">{device.name}</p>
-                    <p className="truncate text-xs text-zinc-500">@{device.handle}</p>
+                    <p className="truncate text-sm font-medium text-nx-text">{device.name}</p>
+                    <p className="truncate text-xs text-nx-muted">@{device.handle}</p>
                   </div>
                   {device.safetyNumber !== null ? (
                     <Button
@@ -132,16 +141,17 @@ export function SafetyNumberDialog({
                       className="px-2.5 py-1.5 text-xs"
                       onClick={() => void copy(device.deviceId, device.safetyNumber ?? '')}
                     >
-                      {copied === device.deviceId
-                        ? t('common.copied')
-                        : t('common.copy')}
+                      <CopyIcon size={14} />
+                      {copied === device.deviceId ? t('common.copied') : t('common.copy')}
                     </Button>
                   ) : null}
                 </div>
                 {device.safetyNumber !== null ? (
-                  <p className="font-mono text-sm tracking-wider text-zinc-200">{device.safetyNumber}</p>
+                  <p className="font-mono text-sm tracking-wider text-nx-text">
+                    {device.safetyNumber}
+                  </p>
                 ) : (
-                  <p className="text-xs text-zinc-500">{t('safety.noNumber')}</p>
+                  <p className="text-xs text-nx-muted">{t('safety.noNumber')}</p>
                 )}
               </li>
             ))}

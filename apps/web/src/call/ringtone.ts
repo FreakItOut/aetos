@@ -6,8 +6,15 @@
  * der pulsierenden UI respektiert (globales CSS), der Ton ist davon unabhängig.
  */
 
+import { currentPreferences } from '../lib/preferences';
+
 const RING_CYCLE_MS = 2600;
 const TONE_GAIN = 0.045;
+
+function normalizedVolume(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(0, Math.min(1, value));
+}
 
 interface AudioContextCtor {
   new (): AudioContext;
@@ -32,9 +39,15 @@ export class Ringtone {
   #ctx: AudioContext | null = null;
   #timer: ReturnType<typeof setInterval> | null = null;
   #running = false;
+  #volume = 1;
 
   get running(): boolean {
     return this.#running;
+  }
+
+  /** 0–1; wirkt auf nachfolgende Töne, auch während der Klingelsequenz. */
+  setVolume(volume: number): void {
+    this.#volume = normalizedVolume(volume);
   }
 
   /**
@@ -45,6 +58,7 @@ export class Ringtone {
     if (this.#running) return;
     this.#running = true;
 
+    this.setVolume(currentPreferences().calls.ringtoneVolume / 100);
     if (!userGestureSeen()) return;
     const Ctor = audioContextCtor();
     if (Ctor === null) return;
@@ -100,7 +114,7 @@ export class Ringtone {
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(frequency, at);
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(TONE_GAIN, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, TONE_GAIN * this.#volume), at + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
       oscillator.connect(gain);
       gain.connect(ctx.destination);

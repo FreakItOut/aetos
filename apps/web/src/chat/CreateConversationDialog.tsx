@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Alert, Button, Input } from '../components/ui';
+import { CloseIcon } from '../components/icons';
 import { useT } from '../i18n/I18nProvider';
 
 /** Erstellen-Modal: Handles komma-separiert; DM oder Gruppe mit Titel. */
@@ -55,34 +56,38 @@ export function CreateConversationDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="card w-full max-w-md p-5">
+      <div className="nx-card w-full max-w-md p-5">
         <header className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-zinc-100">
+          <h2 className="text-[15px] font-semibold text-nx-text">
             {t('conversation.create.title')}
           </h2>
-          <button type="button" onClick={onClose} className="focus-ring rounded px-2 py-1 text-zinc-400 hover:text-zinc-200">
-            ✕
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="focus-ring grid size-10 place-items-center rounded-[var(--nx-radius-control)] text-nx-muted hover:bg-nx-surface-2 hover:text-nx-text"
+          >
+            <CloseIcon size={17} />
           </button>
         </header>
 
         <form onSubmit={(event) => void submit(event)} className="space-y-4">
-          <div className="flex gap-1 rounded-lg bg-white/5 p-1">
+          <div className="nx-segmented">
             {(['dm', 'group'] as const).map((value) => (
               <button
                 key={value}
                 type="button"
                 data-testid={value === 'dm' ? 'conversation-dm' : undefined}
                 onClick={() => setKind(value)}
-                className={`focus-ring flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  kind === value ? 'bg-indigo-500 text-white' : 'text-zinc-300 hover:bg-white/5'
-                }`}
+                aria-pressed={kind === value}
+                className={`nx-segment focus-ring ${kind === value ? 'is-active' : ''}`}
               >
                 {value === 'dm' ? t('conversation.create.dm') : t('conversation.create.group')}
               </button>

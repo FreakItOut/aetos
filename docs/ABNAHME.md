@@ -570,3 +570,15 @@ Fern-Anrufe ueber PC/Laptop.
   des Dialogs.
 - Regression: `e2e/dm-create-send.spec.ts` 3x Desktop + 2x Mobile gruen;
   Suche/Entwuerfe/Global-Suche/Chat weiter gruen. Client 0.5.1 ausgerollt.
+### 10.17 Design-Relaunch und Einstellungen (04.12.2026)
+
+- **Design:** Tokens (Graphit/Mitternacht/Warm, sechs Akzente, Dichte,
+  Schriftgroesse, Kontrast, Bewegung), neue Shell/Chat/Call/Dialoge, Icons;
+  Einstellungen als Sektionen. Manager analog.
+- **Neue funktionale Einstellungen:** Anzeigename, Notification-Ton/Ruhezeiten,
+  Chat-Stummschaltung, Lesebestaetigungen/Tippen, Bilder auf Klick,
+  Standard-Mikrofon/-Ausgabe, stumm starten, Rauschunterdrueckung,
+  Klingelton-Lautstaerke, Cache/Entwuerfe loeschen.
+- **Manager:** Auto-Refresh, Logzeilen, Bestaetigungen, Ton, Ueber-Seite.
+- **Verifikation:** Web 406 Tests, Manager 141 Tests; Client 0.6.0 und
+  Manager 0.7.0 installiert, Web ausgerollt, `readyz` 200.

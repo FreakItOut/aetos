@@ -22,6 +22,8 @@ import {
   ProgressBar,
   Toggle,
 } from '../components/ui';
+import { Icon } from '../components/icons';
+import { confirmAction, usePreferences } from '../lib/preferences';
 
 const RESTORE_WORD = 'WIEDERHERSTELLEN';
 
@@ -30,6 +32,7 @@ function messageOf(cause: unknown, fallback: string): string {
 }
 
 export function BackupsPage(): ReactNode {
+  const { preferences } = usePreferences();
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [schedule, setSchedule] = useState<BackupSchedule>({ enabled: false, time: '02:00', keep: 7 });
   const [scheduleSaved, setScheduleSaved] = useState(false);
@@ -100,7 +103,7 @@ export function BackupsPage(): ReactNode {
   }
 
   async function runDelete(backup: BackupInfo): Promise<void> {
-    if (!window.confirm(`Sicherung ${backup.id} endgültig löschen?`)) return;
+    if (!confirmAction(preferences, `Sicherung ${backup.id} endgültig löschen?`)) return;
     setBusy(`delete:${backup.id}`);
     setError(null);
     try {
@@ -160,7 +163,7 @@ export function BackupsPage(): ReactNode {
         <div className="stack" data-testid="backup-list">
           {backups.length === 0 ? (
             <EmptyState
-              icon="⤓"
+              icon={<Icon name="backups" />}
               title="Noch keine Sicherungen."
               description="Erstelle die erste Sicherung, um Datenbank und Dateien abzusichern."
             />

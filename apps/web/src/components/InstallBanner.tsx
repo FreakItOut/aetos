@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from './ui';
+import { CloseIcon, NexusMark } from './icons';
 import { useInstallPrompt } from '../lib/pwa';
 import { useT } from '../i18n/I18nProvider';
 
@@ -15,17 +16,12 @@ export function InstallBanner(): ReactNode {
   return (
     <div
       data-testid="install-banner"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-900/95 px-3 py-2.5 text-zinc-100 shadow-2xl shadow-black/50 backdrop-blur"
+      className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-2xl border border-nx-border bg-nx-surface/95 px-3 py-2.5 text-nx-text shadow-[var(--nx-shadow-pop)] backdrop-blur"
     >
-      <div
-        aria-hidden
-        className="grid size-9 shrink-0 place-items-center rounded-xl bg-indigo-500/20 text-sm font-bold text-indigo-200 ring-1 ring-indigo-400/20"
-      >
-        N
-      </div>
+      <NexusMark size={34} />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{t('install.title')}</p>
-        <p className="text-[11px] leading-snug text-zinc-400">{t('install.body')}</p>
+        <p className="text-[11px] leading-snug text-nx-muted">{t('install.body')}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Button className="px-2.5 py-1.5 text-xs" onClick={() => void install()}>
@@ -33,12 +29,12 @@ export function InstallBanner(): ReactNode {
         </Button>
         <Button
           variant="subtle"
-          className="px-2 py-1 text-xs"
+          className="nx-btn-icon"
           aria-label={t('install.dismiss')}
           title={t('install.dismissTitle')}
           onClick={dismiss}
         >
-          ✕
+          <CloseIcon size={16} />
         </Button>
       </div>
     </div>

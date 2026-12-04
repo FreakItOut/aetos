@@ -15,6 +15,7 @@ import {
   type NativeStatus,
 } from '../lib/ipc';
 import { Alert, Button, Card, EmptyState, ProgressBar, StatusRow, Toggle, type Lamp } from './ui';
+import { Icon } from './icons';
 import { withTimeout } from '../lib/timeout';
 
 const IPC_TIMEOUT_MS = 5000;
@@ -331,7 +332,7 @@ export function NativePanel({
           {status === null ? <p className="muted">Status wird geladen …</p> : null}
           {status !== null && status.services.length === 0 ? (
             <EmptyState
-              icon="▤"
+              icon={<Icon name="server" />}
               title="Keine Prozesse"
               description="Komponenten laden und Server starten."
             />

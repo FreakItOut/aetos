@@ -8,7 +8,9 @@ import {
   type ReactNode,
 } from 'react';
 import { Alert, Button, Spinner } from '../components/ui';
+import { CloseIcon, PaperclipIcon, SendIcon } from '../components/icons';
 import { clearDraft, readDraft, writeDraft } from './drafts';
+import { readEnterToSend } from '../lib/chatPreferences';
 import { formatFileSize } from './timeFormat';
 import type { ChatMessageView } from './messageModel';
 import type { SendFileStage } from '../hooks/useConversation';
@@ -182,9 +184,17 @@ export function Composer({
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      void submit();
+    if (event.key === 'Enter') {
+      const sendsWithEnter = readEnterToSend();
+      const explicitSend = event.ctrlKey || event.metaKey;
+      if (!event.shiftKey && (sendsWithEnter || explicitSend)) {
+        event.preventDefault();
+        void submit();
+      } else if (!event.shiftKey && !sendsWithEnter) {
+        // Einstellung „Enter sendet" aus: Enter bleibt ein Zeilenumbruch,
+        // Strg/Cmd+Enter sendet weiterhin.
+        return;
+      }
     } else if (event.key === 'Escape') {
       event.stopPropagation();
       if (editing !== null) onCancelEdit();
@@ -298,33 +308,33 @@ export function Composer({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`relative border-t border-white/5 bg-zinc-950/70 px-3 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] backdrop-blur ${
-        dragActive ? 'ring-2 ring-indigo-400/40 ring-inset' : ''
+      className={`relative border-t border-nx-border bg-nx-bg/85 px-3 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] backdrop-blur ${
+        dragActive ? 'ring-2 ring-[var(--nx-accent)] ring-inset' : ''
       }`}
     >
       {dragActive ? (
         <div
           data-testid="composer-drop-hint"
-          className="pointer-events-none absolute inset-1.5 z-10 grid place-items-center rounded-xl border-2 border-dashed border-indigo-400/60 bg-zinc-950/85 text-sm font-medium text-indigo-200"
+          className="pointer-events-none absolute inset-1.5 z-10 grid place-items-center rounded-xl border-2 border-dashed border-[var(--nx-accent-border)] bg-nx-bg/90 text-sm font-medium text-nx-accent"
         >
           {t('composer.dropHint')}
         </div>
       ) : null}
 
       {editing !== null ? (
-        <div className="mb-2 flex items-center justify-between rounded-lg border-l-2 border-amber-400/60 bg-white/5 px-3 py-1.5 text-xs text-zinc-400">
-          <span>{t('composer.editing')}</span>
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-[var(--nx-radius-control)] border border-nx-border border-l-2 border-l-amber-400/70 bg-nx-surface-2 px-3 py-1.5 text-xs text-nx-muted">
+          <span className="truncate">{t('composer.editing')}</span>
           <button
             type="button"
             onClick={onCancelEdit}
             aria-label={t('composer.cancelEdit')}
-            className="focus-ring rounded px-1 text-zinc-400 hover:text-zinc-200"
+            className="focus-ring shrink-0 rounded p-1 text-nx-muted hover:bg-nx-surface-3 hover:text-nx-text"
           >
-            ✕
+            <CloseIcon size={13} />
           </button>
         </div>
       ) : replyTo !== null ? (
-        <div className="mb-2 flex items-center justify-between rounded-lg border-l-2 border-indigo-400/60 bg-white/5 px-3 py-1.5 text-xs text-zinc-400">
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-[var(--nx-radius-control)] border border-nx-border border-l-2 border-l-[var(--nx-accent)] bg-nx-surface-2 px-3 py-1.5 text-xs text-nx-muted">
           <span className="truncate">
             {t('composer.reply', { body: replyTo.body ?? t('chat.message.attachment') })}
           </span>
@@ -332,15 +342,19 @@ export function Composer({
             type="button"
             onClick={onCancelReply}
             aria-label={t('composer.cancelReply')}
-            className="focus-ring rounded px-1 text-zinc-400 hover:text-zinc-200"
+            className="focus-ring shrink-0 rounded p-1 text-nx-muted hover:bg-nx-surface-3 hover:text-nx-text"
           >
-            ✕
+            <CloseIcon size={13} />
           </button>
         </div>
       ) : null}
 
       {fileStage !== null ? (
-        <div role="status" aria-live="polite" className="mb-2 flex items-center gap-2 text-xs text-zinc-400">
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-2 flex items-center gap-2 text-xs text-nx-muted"
+        >
           <Spinner /> {t(STAGE_KEYS[fileStage])}
         </div>
       ) : null}
@@ -376,15 +390,15 @@ export function Composer({
           onChange={(event) => void onPickFile(event.target.files)}
         />
         <Button
-          variant="ghost"
+          variant="subtle"
           type="button"
           title={t('composer.attach')}
           aria-label={t('composer.attach')}
           disabled={!canAttach || fileStage !== null || sending}
           onClick={() => fileInputRef.current?.click()}
-          className="px-2.5"
+          className="nx-btn-icon shrink-0"
         >
-          📎
+          <PaperclipIcon size={18} />
         </Button>
 
         <textarea
@@ -407,7 +421,7 @@ export function Composer({
           onKeyDown={onKeyDown}
           placeholder={t('composer.placeholder')}
           rows={1}
-          className="focus-ring max-h-40 min-h-10 flex-1 resize-none rounded-xl border border-white/10 bg-zinc-900/80 px-3 py-2 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500"
+          className="nx-input focus-ring max-h-40 min-h-10 flex-1 resize-none py-2.5 leading-relaxed"
         />
 
         <Button
@@ -416,8 +430,12 @@ export function Composer({
           onClick={() => void submit()}
           disabled={disabled === true || text.trim() === ''}
           pending={sending}
+          className="shrink-0"
         >
-          {editing !== null ? t('composer.save') : t('composer.send')}
+          <SendIcon size={16} />
+          <span className="hidden sm:inline">
+            {editing !== null ? t('composer.save') : t('composer.send')}
+          </span>
         </Button>
       </div>
     </div>

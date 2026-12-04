@@ -23,6 +23,7 @@ import {
   Toggle,
   type Lamp,
 } from '../components/ui';
+import { Icon } from '../components/icons';
 import { PairingPanel } from '../components/PairingPanel';
 import { NativePanel } from '../components/NativePanel';
 import { SystemHealthPanel } from '../components/SystemHealthPanel';
@@ -33,6 +34,7 @@ import {
   splitLogText,
   type LogFilterLevel,
 } from '../lib/logs';
+import { usePreferences } from '../lib/preferences';
 
 const LOG_SERVICES = [
   { id: 'api', label: 'API-Server' },
@@ -68,6 +70,7 @@ export function Dashboard({
   mode?: Mode | null | undefined;
   onOpenSettings?: (() => void) | undefined;
 } = {}): ReactNode {
+  const { preferences } = usePreferences();
   const [services, setServices] = useState<ServiceStatus[]>([]);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'start' | 'stop' | 'restart' | null>(null);
@@ -78,7 +81,7 @@ export function Dashboard({
   const [logsError, setLogsError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [logTick, setLogTick] = useState(0);
-  const [logLimit, setLogLimit] = useState<number>(200);
+  const [logLimit, setLogLimit] = useState<number>(preferences.defaultLogLines);
   const [logQuery, setLogQuery] = useState('');
   const [logLevel, setLogLevel] = useState<LogFilterLevel>('all');
   const [logErrorsOnly, setLogErrorsOnly] = useState(false);
@@ -115,13 +118,24 @@ export function Dashboard({
       .catch(() => undefined);
     void refreshStatus();
     const unsubscribe = subscribeEvent('stack:changed', () => void refreshStatus());
-    const timer = setInterval(() => void refreshStatus(), 5000);
     return () => {
       mounted.current = false;
       unsubscribe();
-      clearInterval(timer);
     };
   }, [refreshStatus]);
+
+  useEffect(() => {
+    if (preferences.autoRefreshSeconds <= 0) return;
+    const timer = setInterval(
+      () => void refreshStatus(),
+      preferences.autoRefreshSeconds * 1000,
+    );
+    return () => clearInterval(timer);
+  }, [preferences.autoRefreshSeconds, refreshStatus]);
+
+  useEffect(() => {
+    setLogLimit(preferences.defaultLogLines);
+  }, [preferences.defaultLogLines]);
 
   useEffect(() => {
     let cancelled = false;
@@ -305,7 +319,7 @@ export function Dashboard({
           >
             {services.length === 0 ? (
               <EmptyState
-                icon="▦"
+                icon={<Icon name="server" />}
                 title="Noch kein Status"
                 description="Server starten, um Dienste zu sehen."
               />
@@ -383,7 +397,7 @@ export function Dashboard({
                 >
                   {LOG_LIMITS.map((limit) => (
                     <option key={limit} value={limit}>
-                      {limit === 200 ? '200 (Standard)' : String(limit)}
+                      {limit === preferences.defaultLogLines ? `${limit} (Standard)` : String(limit)}
                     </option>
                   ))}
                 </select>

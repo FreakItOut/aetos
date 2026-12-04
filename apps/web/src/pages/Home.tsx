@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useDirectory, type SettablePresence } from '../hooks/useDirectory';
 import { Alert, Badge, Button, PresenceDot, Spinner } from '../components/ui';
+import { NexusMark, UsersIcon } from '../components/icons';
 import { useT } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/messages.de';
 
@@ -34,17 +35,15 @@ export function HomePage(): ReactNode {
     useDirectory(true);
 
   return (
-    <div className="mx-auto flex min-h-full max-w-4xl flex-col gap-6 px-4 py-8">
+    <div className="mx-auto flex min-h-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-10">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-500/30 to-indigo-500/10 text-lg font-bold text-indigo-200 ring-1 ring-indigo-400/20">
-            N
-          </div>
+          <NexusMark size={40} />
           <div>
-            <h1 className="text-lg font-semibold tracking-tight">Nexus</h1>
-            <p className="text-sm text-zinc-400">
+            <h1 className="text-lg font-semibold tracking-tight text-nx-text">Nexus</h1>
+            <p className="text-sm text-nx-muted">
               {t('home.signedInAs')}{' '}
-              <span className="text-zinc-200">@{profile?.user.handle}</span>
+              <span className="text-nx-text">@{profile?.user.handle}</span>
             </p>
           </div>
         </div>
@@ -72,22 +71,21 @@ export function HomePage(): ReactNode {
         </div>
       </header>
 
-      <section className="card p-4">
+      <section className="nx-card p-[var(--nx-card-pad)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm text-zinc-300">
+          <div className="flex items-center gap-2 text-sm text-nx-muted">
             <PresenceDot status={myPresence} />
             {t('home.yourStatus')}
           </div>
-          <div className="flex gap-1 rounded-lg bg-white/5 p-1">
+          <div className="nx-segmented">
             {STATUS_OPTIONS.map((option) => (
               <button
                 key={option.value}
                 type="button"
                 onClick={() => setPresence(option.value)}
-                className={`focus-ring rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  myPresence === option.value
-                    ? 'bg-indigo-500 text-white'
-                    : 'text-zinc-300 hover:bg-white/5'
+                aria-pressed={myPresence === option.value}
+                className={`nx-segment focus-ring ${
+                  myPresence === option.value ? 'is-active' : ''
                 }`}
               >
                 {t(option.labelKey)}
@@ -99,36 +97,43 @@ export function HomePage(): ReactNode {
 
       {error ? <Alert>{error}</Alert> : null}
 
-      <section className="card flex-1 p-4">
-        <header className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-wide text-zinc-400 uppercase">
+      <section className="nx-card flex-1 p-[var(--nx-card-pad)]">
+        <header className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-nx-muted uppercase">
+            <UsersIcon size={15} />
             {t('home.usersCount', { count: users.length })}
           </h2>
-          <Button variant="subtle" onClick={() => void reload()} pending={loading}>
+          <Button variant="subtle" className="px-2.5 py-1 text-xs" onClick={() => void reload()} pending={loading}>
             {t('home.refresh')}
           </Button>
         </header>
 
         {users.length === 0 && !loading ? (
           <div className="py-10 text-center">
-            <p className="text-sm text-zinc-400">{t('home.empty.title')}</p>
-            <p className="mt-1 text-xs text-zinc-500">{t('home.empty.body')}</p>
+            <div className="mx-auto mb-2 grid size-10 place-items-center rounded-xl border border-nx-border bg-nx-surface-2 text-nx-faint">
+              <UsersIcon size={18} />
+            </div>
+            <p className="text-sm font-medium text-nx-text">{t('home.empty.title')}</p>
+            <p className="mt-1 text-xs text-nx-muted">{t('home.empty.body')}</p>
           </div>
         ) : null}
 
-        <ul className="divide-y divide-white/5">
+        <ul className="divide-y divide-nx-border">
           {users.map((user) => (
-            <li key={user.id} className="flex items-center justify-between gap-4 rounded-lg px-1 py-3 hover:bg-white/[0.02]">
+            <li
+              key={user.id}
+              className="flex items-center justify-between gap-4 rounded-lg px-1 py-3 transition-colors hover:bg-nx-surface-2/60"
+            >
               <div className="flex items-center gap-3">
-                <div className="grid size-9 place-items-center rounded-full bg-white/5 text-sm font-semibold text-zinc-300 ring-1 ring-white/5">
+                <div className="grid size-9 place-items-center rounded-full bg-nx-surface-2 text-sm font-semibold text-nx-text ring-1 ring-nx-border">
                   {user.displayName.slice(0, 1).toUpperCase()}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <PresenceDot status={user.presence.status} />
-                    <span className="text-sm font-medium text-zinc-100">{user.displayName}</span>
+                    <span className="text-sm font-medium text-nx-text">{user.displayName}</span>
                   </div>
-                  <span className="text-xs text-zinc-500">@{user.handle}</span>
+                  <span className="text-xs text-nx-muted">@{user.handle}</span>
                 </div>
               </div>
               <Badge tone={user.presence.status === 'online' ? 'success' : 'neutral'}>
@@ -142,7 +147,7 @@ export function HomePage(): ReactNode {
         </ul>
       </section>
 
-      <footer className="pb-2 text-center text-xs text-zinc-600">
+      <footer className="pb-2 text-center text-xs text-nx-faint">
         {t('home.footer')}
       </footer>
     </div>

@@ -4,6 +4,7 @@ import type { NexusE2EE } from '@nexus/sdk';
 import { conversationTitle } from '../chat/conversationSort';
 import { enqueueDecrypt } from '../lib/decryptQueue';
 import { useI18n } from '../i18n/I18nProvider';
+import { currentPreferences, isConversationMuted, isQuietHoursActive } from '../lib/preferences';
 import {
   decideMessageNotification,
   maybeNotifyMessage,
@@ -47,6 +48,9 @@ export function useMessageNotifications(input: {
     () =>
       subscribeEvents((event) => {
         if (event.type !== 'msg.new') return;
+        const preferences = currentPreferences();
+        if (isQuietHoursActive(preferences)) return;
+        if (isConversationMuted(event.conversationId, preferences)) return;
         if (!notificationsEnabled()) return;
 
         const conversation = conversationsRef.current.find(

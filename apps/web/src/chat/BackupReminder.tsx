@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n/I18nProvider';
+import { CloseIcon } from '../components/icons';
 
 /** Wird nach einem frisch eingerichteten E2EE-Setup gesetzt. */
 export const BACKUP_REMINDER_KEY = 'nexus.onboarding.backupReminder';
@@ -52,7 +53,7 @@ export function BackupReminder(): ReactNode {
   return (
     <div
       data-testid="backup-reminder"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-400/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-100/90 sm:px-4"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-nx-accent-border bg-nx-accent-soft px-3 py-2 text-xs text-nx-text sm:px-4"
     >
       <p className="min-w-0 flex-1 leading-relaxed">
         <span className="font-semibold">{t('backupReminder.title')}</span>{' '}
@@ -61,7 +62,7 @@ export function BackupReminder(): ReactNode {
       <div className="flex shrink-0 items-center gap-1">
         <Link
           to="/settings"
-          className="focus-ring rounded-lg border border-indigo-400/20 bg-indigo-500/15 px-2.5 py-1 font-medium text-indigo-100 transition hover:bg-indigo-500/25"
+          className="focus-ring rounded-lg border border-nx-accent-border bg-nx-accent-soft px-2.5 py-1 font-medium text-nx-text transition hover:brightness-110"
         >
           {t('backupReminder.link')}
         </Link>
@@ -69,13 +70,13 @@ export function BackupReminder(): ReactNode {
           type="button"
           aria-label={t('backupReminder.dismiss')}
           title={t('backupReminder.dismissTitle')}
-          className="focus-ring grid size-7 place-items-center rounded-lg text-indigo-200/70 hover:bg-white/10 hover:text-indigo-100"
+          className="focus-ring grid size-7 place-items-center rounded-lg text-nx-muted hover:bg-white/10 hover:text-nx-text"
           onClick={() => {
             dismissBackupReminder();
             setVisible(false);
           }}
         >
-          ✕
+          <CloseIcon size={13} />
         </button>
       </div>
     </div>

@@ -144,7 +144,7 @@ export function PushSettingsCard(): ReactNode {
             >
               {t('push.enable')}
             </Button>
-            <span className="text-xs text-zinc-500">{t('push.enableHint')}</span>
+            <span className="text-xs text-nx-muted">{t('push.enableHint')}</span>
           </div>
         ) : null}
 

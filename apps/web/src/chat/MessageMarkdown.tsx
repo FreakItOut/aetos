@@ -10,7 +10,7 @@ import { useT } from '../i18n/I18nProvider';
 /** Markdown + GFM + Syntax-Highlighting; Code-Blöcke mit Copy-Button. */
 export function MessageMarkdown({ content }: { content: string }): ReactNode {
   return (
-    <div className="prose-nexus space-y-2 break-words text-sm leading-relaxed text-zinc-100">
+    <div className="prose-nexus space-y-2 break-words text-sm leading-relaxed text-nx-text">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeHighlight]}
@@ -33,7 +33,7 @@ const MARKDOWN_COMPONENTS: Components = {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+        className="text-nx-accent underline underline-offset-2 hover:brightness-110"
       >
         {children}
       </a>
@@ -50,7 +50,7 @@ const MARKDOWN_COMPONENTS: Components = {
       );
     }
     return (
-      <code {...rest} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.85em] text-zinc-100">
+      <code {...rest} className="rounded bg-nx-surface-3 px-1 py-0.5 font-mono text-[0.85em] text-nx-text">
         {children}
       </code>
     );
@@ -73,7 +73,7 @@ function MarkdownImage({ src, alt }: { src?: unknown; alt?: string | undefined }
   // Externe Bilder NICHT laden (IP-/Tracking-Leak) — nur Platzhalter + Link.
   if (!isAllowedImageSource(source)) {
     return (
-      <span className="my-1 inline-flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-xs text-zinc-400">
+      <span className="my-1 inline-flex items-center gap-1 rounded border border-nx-border bg-nx-surface-2 px-2 py-1 text-xs text-nx-muted">
         🖼️ {alt !== undefined && alt !== '' ? alt : t('markdown.externalImage')}
         {source !== undefined && isSafeExternalUrl(source) ? (
           <>
@@ -82,7 +82,7 @@ function MarkdownImage({ src, alt }: { src?: unknown; alt?: string | undefined }
               href={source}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+              className="text-nx-accent underline underline-offset-2 hover:brightness-110"
             >
               {t('markdown.openExternal')}
             </a>
@@ -122,7 +122,7 @@ function CodeBlock({ children }: { children?: ReactNode }): ReactNode {
   }, [codeText]);
 
   return (
-    <div className="group relative my-2 overflow-hidden rounded-lg border border-white/10 bg-zinc-950/80">
+    <div className="group relative my-2 overflow-hidden rounded-lg border border-nx-border bg-nx-bg/85">
       <div className="absolute right-2 top-2 z-10 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
         <Button
           variant="ghost"
@@ -133,7 +133,7 @@ function CodeBlock({ children }: { children?: ReactNode }): ReactNode {
           {copied ? t('common.copied') : t('common.copy')}
         </Button>
       </div>
-      <pre className="overflow-x-auto p-3 pr-20 font-mono text-xs leading-relaxed text-zinc-100">{children}</pre>
+      <pre className="overflow-x-auto p-3 pr-20 font-mono text-xs leading-relaxed text-nx-text">{children}</pre>
     </div>
   );
 }

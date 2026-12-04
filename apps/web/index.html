@@ -1,10 +1,19 @@
 <!doctype html>
-<html lang="de" class="dark">
+<html
+  lang="de"
+  class="dark"
+  data-theme="graphite"
+  data-accent="indigo"
+  data-density="comfortable"
+  data-fontscale="standard"
+  data-motion="system"
+  data-contrast="normal"
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#18181b" />
+    <meta name="theme-color" content="#0e1014" />
     <title>Nexus</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -12,6 +21,35 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Nexus" />
+    <script>
+      // Darstellung vor dem ersten Paint setzen (kein Theme-Flackern).
+      (function () {
+        try {
+          var root = document.documentElement;
+          var raw = localStorage.getItem('nexus.appearance');
+          var saved = raw ? JSON.parse(raw) : {};
+          function pick(value, allowed, fallback) {
+            return allowed.indexOf(value) >= 0 ? value : fallback;
+          }
+          root.dataset.theme = pick(saved.theme, ['graphite', 'midnight', 'warm'], 'graphite');
+          root.dataset.accent = pick(
+            saved.accent,
+            ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'],
+            'indigo',
+          );
+          root.dataset.density = pick(saved.density, ['comfortable', 'compact'], 'comfortable');
+          root.dataset.fontscale = pick(saved.fontScale, ['small', 'standard', 'large'], 'standard');
+          root.dataset.motion = pick(saved.motion, ['system', 'reduce', 'full'], 'system');
+          root.dataset.contrast = pick(saved.contrast, ['normal', 'high'], 'normal');
+          root.style.colorScheme = 'dark';
+          var colors = { graphite: '#0e1014', midnight: '#04050a', warm: '#14110e' };
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', colors[root.dataset.theme] || colors.graphite);
+        } catch (error) {
+          // Blockierter Speicher/defektes JSON: HTML-Defaults bleiben aktiv.
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

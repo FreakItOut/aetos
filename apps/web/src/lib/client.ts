@@ -4,6 +4,7 @@ import type {
   CreateKeyTransferResponse,
   DevicePlatform,
   KeyTransferPayload,
+  PublicUser,
   RevokeOtherSessionsResponse,
 } from '@nexus/protocol';
 import {
@@ -12,6 +13,7 @@ import {
   createKeyTransferResponseSchema,
   keyTransferPayloadSchema,
   okResponseSchema,
+  publicUserSchema,
   pushPublicKeyResponseSchema,
   pushSubscribeResponseSchema,
   revokeOtherSessionsResponseSchema,
@@ -116,8 +118,7 @@ export interface PushSubscriptionInput {
  */
 export interface KeyTransferApi {
   /** Legt einen Transfer an (TTL 10 Minuten, max. 2 MiB, max. 3 offen). */
-  createKeyTransfer(payload: string): Promise<CreateKeyTransferResponse>;
-  /** Holt den Blob einmalig ab; danach antwortet der Server mit 404. */
+  createKeyTransfer(payload: string): Promise<CreateKeyTransferResponse>;  /** Holt den Blob einmalig ab; danach antwortet der Server mit 404. */
   getKeyTransfer(id: string): Promise<KeyTransferPayload>;
   /** Bricht einen noch offenen Transfer ab (idempotent genug für die UI). */
   deleteKeyTransfer(id: string): Promise<void>;
@@ -359,8 +360,24 @@ function keyTransferApiFor(client: ApiClient): KeyTransferApi {
   };
 }
 
-/** Gemeinsamer Client inklusive Anruf-/Push- und Geräte-Umzug-Methoden. */
-export type NexusApiClient = ApiClient & CallsApi & KeyTransferApi;
+export interface ProfileApi {
+  /** PATCH /me mit Anzeigename; Handle bleibt serverseitig unveränderlich. */
+  updateDisplayName(displayName: string): Promise<PublicUser>;
+}
+
+function profileApiFor(client: ApiClient): ProfileApi {
+  return {
+    async updateDisplayName(displayName) {
+      return requestCallApi(client, publicUserSchema, '/me', {
+        method: 'PATCH',
+        body: { displayName },
+      });
+    },
+  };
+}
+
+/** Gemeinsamer Client inklusive Anruf-/Push-, Profil- und Geräte-Umzug-Methoden. */
+export type NexusApiClient = ApiClient & CallsApi & KeyTransferApi & ProfileApi;
 
 /**
  * Erzeugt den gemeinsamen Client. Injizierbarer Konstruktor für Tests.
@@ -369,7 +386,7 @@ export function createApiClient(
   ApiClientCtor: typeof ApiClient = ApiClient,
 ): NexusApiClient {
   const client = new ApiClientCtor(apiClientOptions());
-  return Object.assign(client, callsApiFor(client), keyTransferApiFor(client));
+  return Object.assign(client, callsApiFor(client), keyTransferApiFor(client), profileApiFor(client));
 }
 
 /**

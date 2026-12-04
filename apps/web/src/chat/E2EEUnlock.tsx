@@ -56,14 +56,14 @@ export function E2EEUnlockScreen(): ReactNode {
   // Ohne Salt ist keine Entsperrung möglich → nur Reset.
   if (orphanedStore) {
     return (
-      <div className="flex h-full items-center justify-center bg-zinc-950 px-4 py-10">
+      <div className="flex h-full items-center justify-center bg-nx-bg px-4 py-10">
         <Card
           className="w-full max-w-md space-y-4"
           title={t('e2ee.orphan.title')}
           description={t('e2ee.orphan.description')}
         >
           <Alert>{error ?? t('e2ee.error.orphanedStore')}</Alert>
-          <p className="text-sm text-zinc-400">{t('e2ee.orphan.body')}</p>
+          <p className="text-sm text-nx-muted">{t('e2ee.orphan.body')}</p>
           <ResetE2EEAction onReset={resetLocalData} />
         </Card>
       </div>
@@ -73,7 +73,7 @@ export function E2EEUnlockScreen(): ReactNode {
   const shownError = localError ?? error;
 
   return (
-    <div className="flex h-full items-center justify-center bg-zinc-950 px-4 py-10">
+    <div className="flex h-full items-center justify-center bg-nx-bg px-4 py-10">
       <Card
         className="w-full max-w-md"
         title={setupMode ? t('e2ee.setup.title') : t('e2ee.unlock.title')}
@@ -85,7 +85,7 @@ export function E2EEUnlockScreen(): ReactNode {
       >
         <form onSubmit={(event) => void onSubmit(event)} className="space-y-4">
           {setupMode ? (
-            <div className="rounded-lg border border-indigo-400/20 bg-indigo-500/5 px-3 py-2 text-xs leading-relaxed text-indigo-100/90">
+            <div className="rounded-lg border border-nx-accent-border bg-nx-accent-soft px-3 py-2 text-xs leading-relaxed text-nx-text/90">
               <p className="font-semibold">{t('e2ee.existing.title')}</p>
               <p className="mt-1">{t('e2ee.existing.body')}</p>
             </div>
@@ -145,7 +145,7 @@ export function E2EEUnlockScreen(): ReactNode {
             </p>
           ) : null}
 
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-nx-muted">
             {t('e2ee.footer')} {setupMode ? null : t('e2ee.footer.lock')}
           </p>
         </form>

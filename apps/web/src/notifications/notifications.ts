@@ -1,5 +1,7 @@
 import type { MessageKind } from '@nexus/protocol';
 import { translate, type Language } from '../i18n/I18nProvider';
+import { currentPreferences, isConversationMuted, isQuietHoursActive } from '../lib/preferences';
+import { playNotificationSound } from '../lib/notificationSound';
 
 /**
  * Web-Notifications (Browser). Datenschutz-Default: Inhalt AUS — standardmäßig
@@ -11,6 +13,13 @@ import { translate, type Language } from '../i18n/I18nProvider';
 
 export const NOTIFY_ENABLED_KEY = 'nexus.notify.enabled';
 export const NOTIFY_CONTENT_KEY = 'nexus.notify.content';
+export const NOTIFICATIONS_CHANGED_EVENT = 'nexus:notifications-changed';
+
+function emitNotificationsChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+  }
+}
 
 /** Maximal eine Notification pro Konversation innerhalb dieses Fensters. */
 export const NOTIFY_THROTTLE_MS = 5000;
@@ -41,7 +50,9 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   if (!isNotificationSupported()) return 'unsupported';
   if (Notification.permission !== 'default') return Notification.permission;
   try {
-    return await Notification.requestPermission();
+    const next = await Notification.requestPermission();
+    emitNotificationsChanged();
+    return next;
   } catch {
     return Notification.permission;
   }
@@ -63,6 +74,7 @@ export function setNotificationsEnabled(enabled: boolean): void {
   } catch {
     // Ignorieren — Präferenz bleibt für die Sitzung ohne Persistenz.
   }
+  emitNotificationsChanged();
 }
 
 /** Nachrichtentext in Benachrichtigungen? Default: aus. */
@@ -80,6 +92,7 @@ export function setNotificationsContentEnabled(enabled: boolean): void {
   } catch {
     // Ignorieren.
   }
+  emitNotificationsChanged();
 }
 
 export interface MessageNotificationInput {
@@ -183,12 +196,19 @@ export function maybeNotifyMessage(
   input: MessageNotificationInput,
   options: MaybeNotifyOptions = {},
 ): boolean {
+  const preferences = currentPreferences();
+  // Ruhezeiten und stummgeschaltete Chats unterdrücken auch den Ton.
+  if (isQuietHoursActive(preferences)) return false;
+  if (isConversationMuted(input.conversationId, preferences)) return false;
+
   const decision = decideMessageNotification(input);
   if (!decision.notify) return false;
   if (!notificationsEnabled()) return false;
   const now = input.now ?? Date.now();
   if (!canNotifyConversation(input.conversationId, now)) return false;
-  return showNotification(decision.title, decision.body, decision.tag, options) !== null;
+  const delivered = showNotification(decision.title, decision.body, decision.tag, options) !== null;
+  if (delivered && preferences.notifications.sound) playNotificationSound();
+  return delivered;
 }
 
 /** Eingehender Anruf (Tab im Hintergrund). Klick fokussiert das Fenster. */
@@ -196,12 +216,31 @@ export function showIncomingCallNotification(
   conversationTitle: string,
   options: MaybeNotifyOptions = {},
   language: Language = 'de',
+  conversationId?: string | undefined,
 ): Notification | null {
+  const preferences = currentPreferences();
+  if (isQuietHoursActive(preferences)) return null;
+  if (conversationId !== undefined && isConversationMuted(conversationId, preferences)) {
+    return null;
+  }
   if (!notificationsEnabled()) return null;
-  return showNotification(
+  const notification = showNotification(
     translate(language, 'notifications.call.title', { title: conversationTitle }),
     '',
     'nexus-call',
     options,
+  );
+  if (notification !== null && preferences.notifications.sound) playNotificationSound();
+  return notification;
+}
+
+/** Expliziter Test aus den Einstellungen — ignoriert Ruhezeiten/Stummschaltung. */
+export function showTestNotification(language: Language = 'de'): Notification | null {
+  if (!isNotificationSupported() || Notification.permission !== 'granted') return null;
+  return showNotification(
+    translate(language, 'notifications.test.title'),
+    translate(language, 'notifications.test.body'),
+    'nexus-test',
+    {},
   );
 }

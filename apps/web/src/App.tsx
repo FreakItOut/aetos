@@ -24,7 +24,7 @@ const E2EEProvider = lazy(() =>
 
 function RouteFallback(): ReactNode {
   return (
-    <div className="flex h-full items-center justify-center text-zinc-400">
+    <div className="flex h-full items-center justify-center bg-nx-bg text-nx-muted">
       <Spinner />
     </div>
   );

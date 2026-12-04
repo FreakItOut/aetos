@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '../components/ui';
+import { BellIcon, BellOffIcon, PhoneIcon } from '../components/icons';
 import type { IncomingCallState } from './callSignaling';
 import { useT } from '../i18n/I18nProvider';
 
@@ -37,11 +38,11 @@ export function IncomingCallCard({
       aria-label={t('call.incomingAria')}
       aria-describedby="incoming-call-desc"
       data-testid="incoming-call"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto w-auto max-w-sm overflow-hidden rounded-2xl border border-indigo-400/25 bg-zinc-900/95 text-zinc-100 shadow-2xl shadow-black/50 backdrop-blur sm:inset-x-auto sm:right-4 sm:bottom-4 sm:mx-0 sm:w-[22rem]"
+      className="fixed inset-x-3 bottom-3 z-50 mx-auto w-auto max-w-sm overflow-hidden rounded-2xl border border-nx-accent-border bg-nx-surface/95 text-nx-text shadow-[var(--nx-shadow-pop)] backdrop-blur sm:inset-x-auto sm:right-4 sm:bottom-4 sm:mx-0 sm:w-[22rem]"
     >
-      <div className="h-0.5 bg-white/5" aria-hidden>
+      <div className="h-0.5 bg-nx-surface-2" aria-hidden>
         <div
-          className="h-full bg-indigo-400 transition-[width] duration-1000 ease-linear"
+          className="h-full bg-[var(--nx-accent)] transition-[width] duration-1000 ease-linear"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -49,24 +50,24 @@ export function IncomingCallCard({
       <div className="flex items-start gap-3 p-3.5">
         <span
           aria-hidden
-          className="relative grid size-10 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-lg ring-1 ring-indigo-400/30"
+          className="relative grid size-10 shrink-0 place-items-center rounded-full bg-nx-accent-soft text-nx-accent ring-1 ring-[var(--nx-accent-border)]"
         >
-          <span className="absolute inset-0 animate-ping rounded-full bg-indigo-400/10" />
-          📞
+          <span className="absolute inset-0 animate-ping rounded-full bg-[var(--nx-accent-soft)]" />
+          <PhoneIcon size={18} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold tracking-[0.14em] text-indigo-300 uppercase">
+          <p className="text-[10px] font-semibold tracking-[0.14em] text-nx-accent uppercase">
             {t('call.incoming')}
           </p>
-          <p className="truncate text-sm font-semibold text-zinc-50" title={caller}>
+          <p className="truncate text-sm font-semibold text-nx-text" title={caller}>
             {caller}
           </p>
-          <p id="incoming-call-desc" className="truncate text-xs text-zinc-400" title={title}>
+          <p id="incoming-call-desc" className="truncate text-xs text-nx-muted" title={title}>
             {title}
           </p>
           <p
             data-testid="incoming-countdown"
-            className="mt-1 text-[11px] tabular-nums text-zinc-500"
+            className="mt-1 text-[11px] tabular-nums text-nx-faint"
             aria-live="off"
           >
             {t('call.remaining', { seconds })}
@@ -79,17 +80,17 @@ export function IncomingCallCard({
           title={muted ? t('call.ringToneOn') : t('call.ringToneOff')}
           aria-pressed={muted}
           onClick={onToggleMute}
-          className={`focus-ring grid size-8 shrink-0 place-items-center rounded-lg border text-sm transition ${
+          className={`focus-ring grid size-10 shrink-0 place-items-center rounded-[var(--nx-radius-control)] border transition ${
             muted
-              ? 'border-amber-400/20 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
-              : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+              ? 'border-amber-400/25 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+              : 'border-nx-border bg-nx-surface-2 text-nx-muted hover:bg-nx-surface-3'
           }`}
         >
-          {muted ? '🔕' : '🔔'}
+          {muted ? <BellOffIcon size={16} /> : <BellIcon size={16} />}
         </button>
       </div>
 
-      <div className="flex gap-2 border-t border-white/5 bg-black/20 px-3.5 py-2.5">
+      <div className="flex gap-2 border-t border-nx-border bg-nx-bg/40 px-3.5 py-2.5">
         <Button
           data-testid={busy ? 'incoming-busy' : 'incoming-accept'}
           className="min-w-0 flex-1 px-2.5 py-1.5 text-xs"

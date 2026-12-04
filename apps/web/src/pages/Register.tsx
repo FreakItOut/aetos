@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Alert, Button, Card, Input } from '../components/ui';
+import { NexusMark } from '../components/icons';
 import { MIN_REGISTRATION_PASSWORD_LENGTH, validateRegistrationPassword } from '../lib/registration';
 import { useT } from '../i18n/I18nProvider';
 
@@ -42,18 +43,20 @@ export function RegisterPage(): ReactNode {
   }
 
   return (
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden px-4 py-12">
+    <div className="relative flex min-h-full items-center justify-center overflow-hidden bg-nx-bg px-4 py-10 sm:py-14">
       <div
         aria-hidden
-        className="pointer-events-none absolute -top-32 left-1/2 size-80 -translate-x-1/2 rounded-full bg-indigo-500/10 blur-3xl"
+        className="pointer-events-none absolute -top-40 left-1/2 size-96 -translate-x-1/2 rounded-full bg-[var(--nx-accent-soft)] blur-3xl"
       />
-      <div className="relative w-full max-w-sm space-y-6">
+      <div className="relative w-full max-w-sm space-y-5">
         <div className="text-center">
-          <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500/30 to-indigo-500/10 text-2xl font-bold text-indigo-200 ring-1 ring-indigo-400/20">
-            N
+          <div className="mx-auto mb-3 flex justify-center">
+            <NexusMark size={48} />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">{t('register.title')}</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="text-[24px] font-semibold tracking-tight text-nx-text">
+            {t('register.title')}
+          </h1>
+          <p className="mt-1 text-sm text-nx-muted">
             {t('register.subtitle', { min: MIN_REGISTRATION_PASSWORD_LENGTH })}
           </p>
         </div>
@@ -102,9 +105,9 @@ export function RegisterPage(): ReactNode {
           </form>
         </Card>
 
-        <p className="text-center text-sm text-zinc-400">
+        <p className="text-center text-sm text-nx-muted">
           {t('register.haveAccount')}{' '}
-          <Link className="text-indigo-300 hover:text-indigo-200" to="/login">
+          <Link className="font-medium text-nx-accent hover:brightness-110" to="/login">
             {t('register.login')}
           </Link>
         </p>

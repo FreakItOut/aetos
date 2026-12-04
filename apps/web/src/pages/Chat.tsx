@@ -1,10 +1,22 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { ChatProvider, useChat } from '../hooks/useChat';
 import { useConversation } from '../hooks/useConversation';
 import { Alert, Badge, Button, PresenceDot, Spinner } from '../components/ui';
+import {
+  CloseIcon,
+  LogOutIcon,
+  MenuIcon,
+  MessageIcon,
+  NexusMark,
+  PhoneIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  UsersIcon,
+} from '../components/icons';
 import { E2EEUnlockScreen } from '../chat/E2EEUnlock';
 import { ConversationList } from '../chat/ConversationList';
 import { ConversationHeader } from '../chat/ConversationHeader';
@@ -29,6 +41,7 @@ import { useCallNotifications } from '../notifications/useCallNotifications';
 import type { ChatMessageView } from '../chat/messageModel';
 import type { SettablePresence } from '../hooks/useDirectory';
 import { useI18n } from '../i18n/I18nProvider';
+import { toggleConversationMuted, usePreferences } from '../lib/preferences';
 import type { TranslationKey } from '../i18n/messages.de';
 
 /** Call-Overlay erst bei Bedarf laden (hält `livekit-client` aus dem Haupt-Chunk). */
@@ -50,6 +63,17 @@ const CONNECTION_KEYS: Record<string, TranslationKey> = {
   closed: 'connection.closed',
 };
 
+function initialsOf(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) return '?';
+  const first = parts[0]?.[0] ?? '';
+  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
+  return `${first}${second}`.toUpperCase() || '?';
+}
+
 /** `/` → Chat. E2EE-entsperrt rendert das Chat-Layout. */
 export function ChatPage(): ReactNode {
   const { status } = useE2EE();
@@ -64,6 +88,7 @@ export function ChatPage(): ReactNode {
 function ChatShell(): ReactNode {
   const { language, t } = useI18n();
   const chat = useChat();
+  const preferences = usePreferences();
   const { lock, e2ee } = useE2EE();
   const { signOut } = useAuth();
 
@@ -93,8 +118,11 @@ function ChatShell(): ReactNode {
   } | null>(null);
 
   const navigate = useNavigate();
+  const location = useLocation();
   const conversation = conv.conversation;
   const myUserId = chat.myUserId;
+  const conversationMuted =
+    conversationId !== null && preferences.mutedConversations.includes(conversationId);
   const myHandle = chat.myProfile?.user.handle ?? '';
   const myDisplayName = chat.myProfile?.user.displayName ?? myHandle;
   const callActive = call.status !== 'idle';
@@ -134,6 +162,13 @@ function ChatShell(): ReactNode {
   const callBusy = call.status !== 'idle' && call.status !== 'error';
   const callNotice = call.notice;
   const clearCallNotice = call.clearNotice;
+  const socketLabel =
+    chat.socketStatus === 'open'
+      ? t('connection.open')
+      : (() => {
+          const key = CONNECTION_KEYS[chat.socketStatus];
+          return key === undefined ? chat.socketStatus : t(key);
+        })();
 
   // Kurzer Hinweis (z. B. „Anruf abgelehnt") blendet sich nach einigen Sekunden aus.
   useEffect(() => {
@@ -248,48 +283,55 @@ function ChatShell(): ReactNode {
   });
 
   return (
-    <div className="relative flex h-full min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="relative flex h-full min-h-0 overflow-hidden bg-nx-bg text-nx-text">
       {/* ── Sidebar (mobil als Drawer) ──────────────────────────────── */}
       {sidebarOpen ? (
         <button
           type="button"
           aria-label={t('app.sidebarClose')}
-          className="fixed inset-0 z-30 cursor-default bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-30 cursor-default bg-black/65 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       ) : null}
 
       <aside
         aria-label={t('app.sidebarLabel')}
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-white/5 bg-zinc-900/80 backdrop-blur transition-transform duration-200 ease-out lg:static lg:z-auto lg:translate-x-0 lg:shadow-none ${
-          sidebarOpen ? 'translate-x-0 shadow-2xl shadow-black/50' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[86vw] shrink-0 flex-col border-r border-nx-border bg-nx-surface transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-72 lg:translate-x-0 lg:shadow-none ${
+          sidebarOpen ? 'translate-x-0 shadow-[var(--nx-shadow-pop)]' : '-translate-x-full'
         }`}
       >
-        <header className="flex items-center gap-3 border-b border-white/5 p-4">
-          <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500/30 to-indigo-500/10 text-sm font-bold text-indigo-200 ring-1 ring-indigo-400/20">
-            N
-          </div>
+        <header className="flex items-center gap-2.5 border-b border-nx-border px-3.5 py-3">
+          <NexusMark size={32} />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <p className="text-[15px] leading-tight font-semibold tracking-tight">Nexus</p>
+            <span className="flex items-center gap-1.5 text-[11px] text-nx-muted">
               <PresenceDot status={chat.myPresence} />
-              <span className="truncate text-sm font-medium text-zinc-100">{myDisplayName}</span>
-            </div>
-            <span className="truncate text-xs text-zinc-500">@{myHandle}</span>
+              <span className="truncate">{t('app.conversations')}</span>
+            </span>
           </div>
+          <Button
+            data-testid="global-search-open"
+            variant="subtle"
+            className="nx-btn-icon focus-ring"
+            title={t('app.searchAllTitle')}
+            aria-label={t('app.searchAllAria')}
+            onClick={() => setGlobalSearchOpen(true)}
+          >
+            <SearchIcon size={17} />
+          </Button>
           <button
             type="button"
             aria-label={t('app.sidebarClose')}
             onClick={() => setSidebarOpen(false)}
-            className="focus-ring grid size-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200 lg:hidden"
+            className="focus-ring grid size-10 shrink-0 place-items-center rounded-[var(--nx-radius-control)] text-nx-muted transition hover:bg-nx-surface-2 hover:text-nx-text lg:hidden"
           >
-            ✕
+            <CloseIcon size={18} />
           </button>
         </header>
 
-        {/* Präsenz-Umschalter wie in Home */}
-        <div className="border-b border-white/5 p-3">
+        <div className="border-b border-nx-border px-3 py-2.5">
           <div
-            className="flex gap-1 rounded-lg bg-white/5 p-1"
+            className="nx-segmented"
             role="group"
             aria-label={t('app.presenceLabel')}
           >
@@ -299,10 +341,8 @@ function ChatShell(): ReactNode {
                 type="button"
                 onClick={() => chat.setPresence(option.value)}
                 aria-pressed={chat.myPresence === option.value}
-                className={`focus-ring flex-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium transition ${
-                  chat.myPresence === option.value
-                    ? 'bg-indigo-500 text-white shadow-sm shadow-indigo-950/40'
-                    : 'text-zinc-300 hover:bg-white/5'
+                className={`nx-segment focus-ring text-[11px] ${
+                  chat.myPresence === option.value ? 'is-active' : ''
                 }`}
               >
                 {t(option.labelKey)}
@@ -311,87 +351,101 @@ function ChatShell(): ReactNode {
           </div>
         </div>
 
-        <div className="flex items-center justify-between px-3 py-2">
-          <span className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
-            {t('app.conversations')}
-          </span>
-          <div className="flex items-center gap-1">
-            <Button
-              data-testid="global-search-open"
-              variant="ghost"
-              className="px-2 py-1 text-sm"
-              title={t('app.searchAllTitle')}
-              aria-label={t('app.searchAllAria')}
-              onClick={() => setGlobalSearchOpen(true)}
-            >
-              🔍
-            </Button>
-            <Button
-              data-testid="conversation-create"
-              variant="ghost"
-              className="px-2 py-1 text-sm"
-              title={t('app.newConversation')}
-              aria-label={t('app.newConversation')}
-              onClick={() => setCreating(true)}
-            >
-              +
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-2 pb-2">
+        <div className="flex-1 overflow-y-auto px-2 py-2">
           <ConversationList
             conversations={chat.conversations}
             selectedId={conversationId}
             myUserId={myUserId}
             onSelect={selectConversation}
+            onCreate={() => setCreating(true)}
           />
         </div>
 
-        <footer className="space-y-2 border-t border-white/5 p-3">
-          <div className="flex items-center justify-between gap-2">
+        <footer className="border-t border-nx-border p-2.5">
+          <div className="mb-2 flex items-center justify-between gap-2 px-1">
             <Badge tone={chat.socketStatus === 'open' ? 'success' : 'neutral'}>
-              {chat.socketStatus === 'open'
-                ? t('connection.open')
-                : (() => {
-                    const key = CONNECTION_KEYS[chat.socketStatus];
-                    return key === undefined ? chat.socketStatus : t(key);
-                  })()}
+              <span
+                aria-hidden
+                className={`inline-block size-1.5 rounded-full ${
+                  chat.socketStatus === 'open' ? 'bg-emerald-400' : 'bg-nx-faint'
+                }`}
+              />
+              {socketLabel}
             </Badge>
-            <span className="truncate text-[11px] text-zinc-500">{t('app.nexus')}</span>
+            <span className="truncate text-[11px] text-nx-faint">Nexus</span>
           </div>
-          <div className="flex flex-wrap items-center gap-1">
+
+          <div className="grid grid-cols-2 gap-1">
+            <Link
+              to="/"
+              aria-current={location.pathname === '/' ? 'page' : undefined}
+              className={`nx-nav-item focus-ring text-xs ${
+                location.pathname === '/' ? 'is-active' : ''
+              }`}
+            >
+              <span className="nx-nav-icon">
+                <MessageIcon size={16} />
+              </span>
+              {t('app.chat')}
+            </Link>
             <Link
               to="/directory"
-              className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
+              aria-current={location.pathname === '/directory' ? 'page' : undefined}
+              className={`nx-nav-item focus-ring text-xs ${
+                location.pathname === '/directory' ? 'is-active' : ''
+              }`}
             >
+              <span className="nx-nav-icon">
+                <UsersIcon size={16} />
+              </span>
               {t('app.users')}
             </Link>
             <button
               type="button"
               data-testid="call-history-open"
-              className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
+              aria-pressed={historyOpen}
+              className={`nx-nav-item focus-ring text-xs ${historyOpen ? 'is-active' : ''}`}
               onClick={() => setHistoryOpen(true)}
             >
+              <span className="nx-nav-icon">
+                <PhoneIcon size={16} />
+              </span>
               {t('app.calls')}
             </button>
             <Link
               to="/settings"
-              className="focus-ring rounded-lg px-2 py-1 text-xs text-zinc-300 transition-colors hover:bg-white/5 hover:text-zinc-100"
+              aria-current={location.pathname === '/settings' ? 'page' : undefined}
+              className={`nx-nav-item focus-ring text-xs ${
+                location.pathname === '/settings' ? 'is-active' : ''
+              }`}
             >
+              <span className="nx-nav-icon">
+                <SettingsIcon size={16} />
+              </span>
               {t('app.settings')}
             </Link>
-            <Button
-              variant="subtle"
-              className="px-2 py-1 text-xs"
+          </div>
+
+          <div className="mt-2 flex items-center gap-2 border-t border-nx-border pt-2.5">
+            <div className="grid size-9 shrink-0 place-items-center rounded-full bg-nx-surface-2 text-xs font-semibold text-nx-text ring-1 ring-nx-border">
+              {initialsOf(myDisplayName)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium leading-tight">{myDisplayName}</p>
+              <p className="truncate text-[11px] text-nx-muted">@{myHandle}</p>
+            </div>
+            <button
+              type="button"
               title={t('app.signOut')}
+              aria-label={t('app.signOut')}
               onClick={() => {
                 lock();
                 void signOut();
               }}
+              className="focus-ring grid size-10 shrink-0 place-items-center rounded-[var(--nx-radius-control)] text-nx-muted transition hover:bg-nx-surface-2 hover:text-nx-text"
             >
-              {t('app.signOut')}
-            </Button>
+              <LogOutIcon size={17} />
+            </button>
           </div>
         </footer>
       </aside>
@@ -420,6 +474,10 @@ function ChatShell(): ReactNode {
                 callDisabled={!canStartCall(call.status, conversationId)}
                 searchOpen={searchOpen}
                 onToggleSearch={toggleSearch}
+                muted={conversationMuted}
+                onToggleMute={() => {
+                  if (conversationId !== null) toggleConversationMuted(conversationId);
+                }}
               />
 
               {searchOpen ? (
@@ -438,18 +496,18 @@ function ChatShell(): ReactNode {
               ) : null}
 
               {epochNotice !== undefined ? (
-                <div className="border-b border-amber-400/20 bg-amber-500/5 px-4 py-2">
+                <div className="border-b border-nx-border px-3 py-2 sm:px-4">
                   <Alert tone="info">
                     <div className="flex items-center justify-between gap-3">
                       <span>{epochNotice}</span>
                       {conversationId !== null ? (
                         <button
                           type="button"
-                          className="focus-ring rounded px-1 text-xs text-zinc-400 hover:text-zinc-200"
+                          className="focus-ring shrink-0 rounded p-1 text-nx-muted hover:bg-nx-surface-3 hover:text-nx-text"
                           aria-label={t('app.closeNotice')}
                           onClick={() => chat.clearEpochNotice(conversationId)}
                         >
-                          ✕
+                          <CloseIcon size={14} />
                         </button>
                       ) : null}
                     </div>
@@ -458,33 +516,33 @@ function ChatShell(): ReactNode {
               ) : null}
 
               {conv.catchUpNotice !== null ? (
-                <div className="px-4 py-2">
+                <div className="px-3 py-2 sm:px-4">
                   <Alert tone="info">{conv.catchUpNotice}</Alert>
                 </div>
               ) : null}
 
               {chat.conversationsError ? (
-                <div className="px-4 py-2">
+                <div className="px-3 py-2 sm:px-4">
                   <Alert>{chat.conversationsError}</Alert>
                 </div>
               ) : null}
               {conv.error ? (
-                <div className="px-4 py-2">
+                <div className="px-3 py-2 sm:px-4">
                   <Alert>{conv.error}</Alert>
                 </div>
               ) : null}
               {conv.sendError ? (
-                <div className="px-4 py-2">
+                <div className="px-3 py-2 sm:px-4">
                   <Alert>
                     <div className="flex items-center justify-between gap-3">
                       <span>{t('app.sendFailed', { error: conv.sendError })}</span>
                       <button
                         type="button"
-                        className="focus-ring rounded px-1 text-xs"
+                        className="focus-ring shrink-0 rounded p-1"
                         aria-label={t('app.closeError')}
                         onClick={conv.clearSendError}
                       >
-                        ✕
+                        <CloseIcon size={14} />
                       </button>
                     </div>
                   </Alert>
@@ -524,7 +582,13 @@ function ChatShell(): ReactNode {
                 onRetry={(clientId) => void conv.retryMessage(clientId)}
               />
 
-              <TypingIndicator names={conv.typingUsers.map((userId) => memberName(userId))} />
+              <TypingIndicator
+                names={
+                  preferences.chat.typingShow
+                    ? conv.typingUsers.map((userId) => memberName(userId))
+                    : []
+                }
+              />
 
               <Composer
                 key={conversationId ?? 'none'}
@@ -546,33 +610,36 @@ function ChatShell(): ReactNode {
             </>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex items-center gap-2 border-b border-white/5 px-3 py-2 lg:hidden">
+              <div className="flex items-center gap-2 border-b border-nx-border bg-nx-surface px-3 py-2 lg:hidden">
                 <Button
                   variant="ghost"
-                  className="px-2.5 py-1.5 text-sm"
+                  className="nx-btn-icon"
                   aria-label={t('app.sidebarOpen')}
                   title={t('app.conversations')}
                   onClick={() => setSidebarOpen(true)}
                 >
-                  ☰
+                  <MenuIcon size={18} />
                 </Button>
-                <span className="text-sm font-semibold text-zinc-200">{t('app.nexus')}</span>
+                <span className="text-sm font-semibold text-nx-text">Nexus</span>
               </div>
               <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
                 {chat.conversationsLoading ? (
                   <Spinner />
                 ) : (
                   <>
-                    <div className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500/25 to-indigo-500/5 text-xl ring-1 ring-indigo-400/20">
-                      💬
+                    <div className="grid size-14 place-items-center rounded-2xl border border-nx-border bg-nx-surface-2 text-nx-accent">
+                      <MessageIcon size={26} />
                     </div>
-                    <h2 className="text-base font-semibold text-zinc-200">
+                    <h2 className="text-lg font-semibold text-nx-text">
                       {t('app.selectConversation.title')}
                     </h2>
-                    <p className="max-w-sm text-sm leading-relaxed text-zinc-500">
+                    <p className="max-w-sm text-sm leading-relaxed text-nx-muted">
                       {t('app.selectConversation.body')}
                     </p>
-                    <Button onClick={() => setCreating(true)}>{t('app.newConversation')}</Button>
+                    <Button onClick={() => setCreating(true)}>
+                      <PlusIcon size={16} />
+                      {t('app.newConversation')}
+                    </Button>
                   </>
                 )}
               </div>
@@ -632,11 +699,11 @@ function ChatShell(): ReactNode {
               <span>{call.notice}</span>
               <button
                 type="button"
-                className="focus-ring shrink-0 rounded px-1 text-xs"
+                className="focus-ring shrink-0 rounded p-1 text-nx-muted hover:bg-nx-surface-3 hover:text-nx-text"
                 aria-label={t('app.closeNotice')}
                 onClick={call.clearNotice}
               >
-                ✕
+                <CloseIcon size={14} />
               </button>
             </div>
           </Alert>

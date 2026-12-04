@@ -176,9 +176,9 @@ function QrScanner({
         muted
         playsInline
         aria-label={t('keyTransfer.cameraPreviewAria')}
-        className="aspect-square w-full max-w-xs rounded-lg border border-white/10 bg-black object-cover"
+        className="aspect-square w-full max-w-xs rounded-lg border border-nx-border bg-black object-cover"
       />
-      <p className="text-xs text-zinc-500">{t('keyTransfer.cameraHint')}</p>
+      <p className="text-xs text-nx-faint">{t('keyTransfer.cameraHint')}</p>
       {error !== null ? (
         <Alert>
           <span data-testid="key-transfer-scan-error">{error}</span>
@@ -310,19 +310,19 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
   }
 
   return (
-    <section className="space-y-4 border-t border-white/10 pt-4" data-testid="key-transfer">
+    <section className="space-y-4 border-t border-nx-border pt-4" data-testid="key-transfer">
       <div>
-        <p className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
+        <p className="text-xs font-semibold tracking-wide text-nx-muted uppercase">
           {t('keyTransfer.section')}
         </p>
-        <p className="mt-1 text-xs text-zinc-500">{t('keyTransfer.description')}</p>
+        <p className="mt-1 text-xs text-nx-faint">{t('keyTransfer.description')}</p>
       </div>
 
       <Alert tone="info">{t('keyTransfer.hint')}</Alert>
 
       <div className="grid gap-5 md:grid-cols-2">
         <div className="space-y-3">
-          <p className="text-sm font-medium text-zinc-200">{t('keyTransfer.send')}</p>
+          <p className="text-sm font-medium text-nx-text">{t('keyTransfer.send')}</p>
           <Button
             type="button"
             data-testid="key-transfer-send"
@@ -333,7 +333,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
             {t('keyTransfer.sendButton')}
           </Button>
           {!ready ? (
-            <p className="text-xs text-zinc-500">{t('keyTransfer.locked')}</p>
+            <p className="text-xs text-nx-faint">{t('keyTransfer.locked')}</p>
           ) : null}
           {sendError !== null ? (
             <Alert>
@@ -342,7 +342,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
           ) : null}
 
           {transfer !== null ? (
-            <div className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-3" data-testid="key-transfer-active">
+            <div className="space-y-3 rounded-xl border border-nx-border bg-nx-surface-2 p-3" data-testid="key-transfer-active">
               <img
                 data-testid="key-transfer-qr"
                 src={transfer.qrDataUrl}
@@ -350,17 +350,17 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
                 className="mx-auto size-44 rounded-lg bg-white p-2 sm:size-48"
               />
               <div>
-                <p className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
+                <p className="text-[11px] font-semibold tracking-wide text-nx-muted uppercase">
                   {t('keyTransfer.code')}
                 </p>
                 <code
                   data-testid="key-transfer-code"
-                  className="mt-1 block rounded-md bg-zinc-950/70 px-2 py-1.5 font-mono text-xs break-all text-zinc-200 select-all"
+                  className="mt-1 block rounded-md bg-nx-bg/70 px-2 py-1.5 font-mono text-xs break-all text-nx-text select-all"
                 >
                   {transfer.code}
                 </code>
               </div>
-              <p className="text-xs text-zinc-500" data-testid="key-transfer-expires">
+              <p className="text-xs text-nx-faint" data-testid="key-transfer-expires">
                 {t('keyTransfer.codeExpires', {
                   date: formatExpiry(transfer.expiresAt, language),
                 })}
@@ -381,7 +381,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
         </div>
 
         <form onSubmit={(event) => void submitReceive(event)} className="space-y-3">
-          <p className="text-sm font-medium text-zinc-200">{t('keyTransfer.receive')}</p>
+          <p className="text-sm font-medium text-nx-text">{t('keyTransfer.receive')}</p>
           <Input
             label={t('keyTransfer.codeLabel')}
             data-testid="key-transfer-receive-code"
@@ -396,7 +396,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
             }}
           />
           {!ready ? (
-            <p className="text-xs text-zinc-500">{t('keyTransfer.receiveLocked')}</p>
+            <p className="text-xs text-nx-faint">{t('keyTransfer.receiveLocked')}</p>
           ) : null}
 
           {scanSupported ? (
@@ -432,7 +432,7 @@ export function KeyTransfer({ onReload }: KeyTransferProps = {}): ReactNode {
                   skipped: receiveResult.skipped,
                 })}
               </p>
-              <p className="text-xs text-zinc-500">{t('keyTransfer.resultHint')}</p>
+              <p className="text-xs text-nx-faint">{t('keyTransfer.resultHint')}</p>
               <div className="flex justify-end">
                 <Button type="button" data-testid="key-transfer-reload" onClick={reload}>
                   {t('keyTransfer.reload')}

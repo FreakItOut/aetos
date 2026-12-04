@@ -18,6 +18,7 @@ import {
   overallState,
 } from '../lib/health';
 import { Alert, Button, Card, LampDot } from './ui';
+import { confirmAction, usePreferences } from '../lib/preferences';
 
 const ERROR_MESSAGE =
   'Systemzustand konnte nicht gelesen werden. Was tun? Prüfe den Datenordner und versuche es erneut.';
@@ -124,6 +125,7 @@ function resultLine(action: OpsActionMeta, run: ActionRun): string {
 
 /** Kompakter Gesundheitsüberblick für das Dashboard inkl. Wartungsaktionen. */
 export function SystemHealthPanel(): ReactNode {
+  const { preferences } = usePreferences();
   const [snapshot, setSnapshot] = useState<SystemHealth | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -135,9 +137,9 @@ export function SystemHealthPanel(): ReactNode {
   const mounted = useRef(true);
   const actionLock = useRef(false);
 
-  const refresh = useCallback(async (): Promise<void> => {
+  const refresh = useCallback(async (showBusy = true): Promise<void> => {
     if (!mounted.current) return;
-    setBusy(true);
+    if (showBusy) setBusy(true);
     setError(null);
     try {
       if (typeof systemHealth !== 'function') {
@@ -150,7 +152,7 @@ export function SystemHealthPanel(): ReactNode {
       if (!mounted.current) return;
       setError(cause instanceof Error ? cause.message : ERROR_MESSAGE);
     } finally {
-      if (mounted.current) setBusy(false);
+      if (mounted.current && showBusy) setBusy(false);
     }
   }, []);
 
@@ -189,6 +191,15 @@ export function SystemHealthPanel(): ReactNode {
     };
   }, [refresh, loadActionStatus]);
 
+  useEffect(() => {
+    if (preferences.autoRefreshSeconds <= 0) return;
+    const timer = setInterval(() => {
+      void refresh(false);
+      void loadActionStatus();
+    }, preferences.autoRefreshSeconds * 1000);
+    return () => clearInterval(timer);
+  }, [preferences.autoRefreshSeconds, refresh, loadActionStatus]);
+
   const rows = snapshot === null ? [] : buildHealthRows(snapshot);
   const overall = overallState(rows);
   const actionBusy = Object.values(actionRuns).some((entry) => entry?.pending === true);
@@ -199,7 +210,7 @@ export function SystemHealthPanel(): ReactNode {
   async function executeAction(action: OpsActionMeta): Promise<void> {
     const status = actionStatus?.[action.id];
     if (status === undefined || !status.available || actionLock.current) return;
-    if (typeof window.confirm === 'function' && !window.confirm(action.confirm)) return;
+    if (!confirmAction(preferences, action.confirm)) return;
 
     actionLock.current = true;
     setActionRuns((previous) => ({

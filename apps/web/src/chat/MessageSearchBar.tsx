@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from '../components/ui';
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon, SearchIcon } from '../components/icons';
 import { useT } from '../i18n/I18nProvider';
 
 /**
@@ -59,10 +60,10 @@ export function MessageSearchBar({
   return (
     <div
       data-testid="message-search"
-      className="flex items-center gap-1.5 border-b border-white/5 bg-zinc-900/40 px-2 py-2 backdrop-blur sm:px-3"
+      className="flex items-center gap-1.5 border-b border-nx-border bg-nx-surface/80 px-2 py-2 backdrop-blur sm:px-3"
     >
-      <span aria-hidden className="shrink-0 pl-1 text-sm text-zinc-500">
-        🔍
+      <span aria-hidden className="shrink-0 pl-1 text-nx-muted">
+        <SearchIcon size={15} />
       </span>
       <input
         ref={inputRef}
@@ -74,46 +75,46 @@ export function MessageSearchBar({
         placeholder={t('search.placeholder')}
         aria-label={t('search.aria')}
         autoFocus
-        className="focus-ring min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-900/80 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500"
+        className="nx-input focus-ring h-9 min-h-9 min-w-0 flex-1 py-1"
       />
       <span
         data-testid="message-search-count"
         aria-live="polite"
-        className="shrink-0 px-1 text-[11px] tabular-nums text-zinc-400"
+        className="shrink-0 px-1 text-[11px] tabular-nums text-nx-muted"
       >
         {counter}
       </span>
       <Button
         data-testid="message-search-prev"
         variant="subtle"
-        className="px-2 py-1 text-xs"
+        className="nx-btn-icon"
         aria-label={t('search.prev')}
         title={t('search.prevTitle')}
         disabled={total === 0}
         onClick={onPrev}
       >
-        ↑
+        <ArrowUpIcon size={16} />
       </Button>
       <Button
         data-testid="message-search-next"
         variant="subtle"
-        className="px-2 py-1 text-xs"
+        className="nx-btn-icon"
         aria-label={t('search.next')}
         title={t('search.nextTitle')}
         disabled={total === 0}
         onClick={onNext}
       >
-        ↓
+        <ArrowDownIcon size={16} />
       </Button>
       <Button
         data-testid="message-search-close"
         variant="subtle"
-        className="px-2 py-1 text-xs"
+        className="nx-btn-icon"
         aria-label={t('search.close')}
         title={t('search.closeTitle')}
         onClick={onClose}
       >
-        ✕
+        <CloseIcon size={16} />
       </Button>
     </div>
   );

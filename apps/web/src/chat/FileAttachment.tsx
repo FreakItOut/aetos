@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { FileReference } from '@nexus/sdk';
 import { Button, Spinner } from '../components/ui';
 import { useE2EE } from '../e2ee/E2EEProvider';
+import { usePreferences } from '../lib/preferences';
 import { formatFileSize } from './timeFormat';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -31,12 +32,15 @@ export function filePreviewKind(mime: string, name: string): FilePreviewKind {
 export function FileAttachment({ reference }: { reference: FileReference }): ReactNode {
   const { language, t } = useI18n();
   const { e2ee } = useE2EE();
+  const preferences = usePreferences();
+  const autoLoadImages = preferences.chat.autoLoadImages;
   const previewKind = filePreviewKind(reference.mime, reference.name);
   const imageTooLarge = reference.size > FILE_PREVIEW_MAX_BYTES;
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [imageRequested, setImageRequested] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -55,8 +59,10 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
   const textRequestRef = useRef(0);
 
   // Bilder inline laden (begrenzt); Blob-URL beim Unmount wieder freigeben.
+  // „Bilder automatisch laden" aus → erst nach explizitem Klick entschlüsseln.
   useEffect(() => {
     if (previewKind !== 'image' || e2ee === null || imageTooLarge) return;
+    if (!autoLoadImages && !imageRequested) return;
     let cancelled = false;
     let createdUrl: string | null = null;
     setImageLoading(true);
@@ -83,7 +89,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
       if (createdUrl !== null) URL.revokeObjectURL(createdUrl);
       setImageUrl(null);
     };
-  }, [e2ee, previewKind, imageTooLarge, reference]);
+  }, [e2ee, previewKind, imageTooLarge, reference, autoLoadImages, imageRequested]);
 
   // Escape schließt die Bildvorschau (role=dialog nur hier).
   useEffect(() => {
@@ -232,15 +238,15 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
         }
       }}
     >
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-black/20 p-2.5">
-        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/5 text-base">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-nx-border bg-nx-surface-2/60 p-2.5">
+        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-nx-surface-2 text-base">
           {icon}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-zinc-100" title={reference.name}>
+          <p className="truncate text-sm font-medium text-nx-text" title={reference.name}>
             {reference.name}
           </p>
-          <p className="truncate text-xs text-zinc-500">
+          <p className="truncate text-xs text-nx-faint">
             {formatFileSize(reference.size, language)}
             {reference.mime ? ` · ${reference.mime}` : ''}
           </p>
@@ -313,14 +319,32 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
                 className="max-h-72 max-w-full rounded-lg object-contain transition hover:opacity-90"
               />
             </button>
+          ) : !autoLoadImages && !imageRequested && !imageTooLarge ? (
+            <div
+              data-testid="file-image-placeholder"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-nx-border bg-nx-surface-2/50 px-3 py-2"
+            >
+              <span className="text-xs leading-relaxed text-nx-muted">
+                {t('file.autoLoadOff')}
+              </span>
+              <Button
+                data-testid="file-image-load"
+                variant="ghost"
+                type="button"
+                className="px-2.5 py-1.5 text-xs"
+                onClick={() => setImageRequested(true)}
+              >
+                {t('file.loadImage')}
+              </Button>
+            </div>
           ) : null}
           {imageLoading ? (
-            <p className="flex items-center gap-2 text-xs text-zinc-500">
+            <p className="flex items-center gap-2 text-xs text-nx-faint">
               <Spinner /> {t('file.loadingImage')}
             </p>
           ) : null}
           {imageTooLarge ? (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-nx-faint">
               {t('file.tooLargePreview', {
                 size: formatFileSize(FILE_PREVIEW_MAX_BYTES, language),
               })}
@@ -340,28 +364,28 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
           role="region"
           aria-label={t('file.textPreviewAria', { name: reference.name })}
           data-testid="file-text-preview"
-          className="mt-1 rounded-lg border border-white/10 bg-black/30 p-2"
+          className="mt-1 rounded-lg border border-nx-border bg-nx-surface-2/60 p-2"
         >
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium text-zinc-300">
+            <span className="truncate text-xs font-medium text-nx-text/90">
               {t('file.textPreview')}
             </span>
             <button
               type="button"
               onClick={cancelTextPreview}
               aria-label={t('file.textPreviewClose')}
-              className="focus-ring rounded px-1 text-xs text-zinc-400 hover:text-zinc-200"
+              className="focus-ring rounded px-1 text-xs text-nx-muted hover:text-nx-text"
             >
               ✕
             </button>
           </div>
           {textLoading ? (
-            <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <div className="flex items-center gap-2 text-xs text-nx-muted">
               <Spinner /> {t('file.loading')}
               <button
                 type="button"
                 onClick={cancelTextPreview}
-                className="focus-ring rounded px-1 text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+                className="focus-ring rounded px-1 text-nx-accent underline underline-offset-2 hover:brightness-110"
               >
                 {t('common.cancel')}
               </button>
@@ -371,7 +395,7 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
               {textError}
             </p>
           ) : (
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-300">
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-nx-text/90">
               {textContent}
             </pre>
           )}
@@ -398,14 +422,14 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
                   className="max-h-[80vh] max-w-full rounded-lg object-contain"
                 />
                 <div className="flex items-center justify-between gap-3">
-                  <span className="truncate text-xs text-zinc-300">{reference.name}</span>
+                  <span className="truncate text-xs text-nx-text/90">{reference.name}</span>
                   <button
                     ref={closeButtonRef}
                     type="button"
                     data-testid="file-lightbox-close"
                     onClick={closeLightbox}
                     aria-label={t('file.imagePreviewClose')}
-                    className="focus-ring rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-100 transition hover:bg-white/10"
+                    className="focus-ring rounded-lg border border-nx-border bg-nx-surface-2 px-3 py-1.5 text-xs text-nx-text transition hover:bg-nx-surface-3"
                   >
                     {t('common.close')}
                   </button>

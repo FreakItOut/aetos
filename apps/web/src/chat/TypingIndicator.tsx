@@ -11,11 +11,11 @@ export function TypingIndicator({ names }: { names: string[] }): ReactNode {
     label = t('typing.two', { first: names[0] ?? '', second: names[1] ?? '' });
   else label = t('typing.many', { count: names.length });
   return (
-    <div className="px-4 pb-1 text-xs text-zinc-500" aria-live="polite">
+    <div className="px-4 pb-1 text-xs text-nx-muted" aria-live="polite">
       <span className="mr-1 inline-flex gap-0.5">
-        <span className="size-1 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.3s]" />
-        <span className="size-1 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.15s]" />
-        <span className="size-1 animate-bounce rounded-full bg-zinc-500" />
+        <span className="size-1 animate-bounce rounded-full bg-nx-faint [animation-delay:-0.3s]" />
+        <span className="size-1 animate-bounce rounded-full bg-nx-faint [animation-delay:-0.15s]" />
+        <span className="size-1 animate-bounce rounded-full bg-nx-faint" />
       </span>
       {label}
     </div>

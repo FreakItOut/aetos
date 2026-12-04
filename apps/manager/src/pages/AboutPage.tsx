@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import packageInfo from '../../package.json';
-import { openDocs, readLogs, type EnvProbe } from '../lib/ipc';
+import serverInfo from '../../server/package.json';
+import apiInfo from '../../server/apps/api/package.json';
+import { openDataDir, openDocs, readLogs, type EnvProbe } from '../lib/ipc';
 import { Alert, Button, Card, PageHeader } from '../components/ui';
 import { AppUpdateCard } from '../components/AppUpdateCard';
 
@@ -57,6 +59,22 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
             </dd>
           </div>
           <div>
+            <dt>Server-Version</dt>
+            <dd>
+              <span className="badge badge-idle" data-testid="about-server-version">
+                {serverInfo.version}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>API-Version</dt>
+            <dd>
+              <span className="badge badge-idle" data-testid="about-api-version">
+                {apiInfo.version}
+              </span>
+            </dd>
+          </div>
+          <div>
             <dt>Datenordner</dt>
             <dd className="path-value" data-testid="about-datadir">
               {probe.server.dir}
@@ -83,7 +101,14 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
           <Button variant="secondary" pending={busy} onClick={() => void exportLogs()}>
             Logs exportieren
           </Button>
+          <Button variant="ghost" onClick={() => void openDataDir()}>
+            Datenordner öffnen
+          </Button>
         </div>
+        <p className="settings-note">
+          Doku: <span className="mono">docs/DEPLOYMENT.md</span> · Runbook:{' '}
+          <span className="mono">docs/RUNBOOK.md</span>
+        </p>
         <Alert tone="info">
           Logs werden als Textdatei gespeichert. Bei Problemen zuerst Docker-Status und freie Ports
           prüfen.

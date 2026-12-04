@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Spinner } from '../components/ui';
+import { ArrowDownIcon, LockIcon } from '../components/icons';
 import { MessageItem } from './MessageItem';
 import { formatDayLabel, shouldShowDaySeparator } from './timeFormat';
 import type { ChatMessageView, ReactionSummary } from './messageModel';
@@ -368,7 +369,7 @@ export function MessageList({
         ref={scrollRef}
         data-testid="message-list"
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5"
       >
         <p role="status" aria-live="polite" className="sr-only">
           {announcement}
@@ -379,7 +380,7 @@ export function MessageList({
             data-testid="reply-jump-notice"
             role="status"
             aria-live="polite"
-            className="sticky top-0 z-20 mx-auto mb-2 w-fit rounded-full border border-amber-400/30 bg-zinc-900/95 px-3 py-1 text-center text-xs text-amber-200 shadow-lg shadow-black/30 backdrop-blur"
+            className="sticky top-0 z-20 mx-auto mb-2 w-fit rounded-full border border-nx-border bg-nx-surface/95 px-3 py-1 text-center text-xs text-nx-muted shadow-[var(--nx-shadow-card)] backdrop-blur"
           >
             {jumpNotice}
           </div>
@@ -391,7 +392,7 @@ export function MessageList({
               type="button"
               onClick={onLoadOlder}
               disabled={loadingOlder}
-              className="focus-ring rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+              className="nx-btn nx-btn-ghost focus-ring min-h-8 rounded-full px-3 py-1 text-xs"
             >
               {loadingOlder ? <Spinner /> : t('chat.loadOlder')}
             </button>
@@ -399,23 +400,23 @@ export function MessageList({
         ) : null}
 
         {loading ? (
-          <div className="flex justify-center py-10 text-zinc-500">
+          <div className="flex justify-center py-10 text-nx-muted">
             <Spinner />
           </div>
         ) : messages.length === 0 ? (
           <div className="mx-auto flex max-w-sm flex-col items-center gap-2 px-4 py-12 text-center">
-            <div className="grid size-10 place-items-center rounded-2xl bg-white/5 text-lg ring-1 ring-white/5">
-              🔒
+            <div className="grid size-10 place-items-center rounded-2xl border border-nx-border bg-nx-surface-2 text-nx-accent">
+              <LockIcon size={18} />
             </div>
-            <p className="text-sm font-medium text-zinc-300">
+            <p className="text-sm font-medium text-nx-text">
               {t('chat.messages.empty.title')}
             </p>
-            <p className="text-xs leading-relaxed text-zinc-500">
+            <p className="text-xs leading-relaxed text-nx-muted">
               {t('chat.messages.empty.body')}
             </p>
           </div>
         ) : (
-          <ol className="space-y-3">
+          <ol className="space-y-2.5">
             {messages.map((message, index) => {
               const previous = index > 0 ? messages[index - 1] : null;
               const showSeparator = shouldShowDaySeparator(
@@ -428,12 +429,14 @@ export function MessageList({
                   ? (byId.get(message.replyToMessageId) ?? null)
                   : null;
               return (
-                <li key={message.id} data-message-id={message.id} className="space-y-3">
+                <li key={message.id} data-message-id={message.id} className="space-y-2.5">
                   {showSeparator ? (
-                    <div className="flex items-center justify-center py-1">
-                      <span className="rounded-full border border-white/5 bg-white/5 px-3 py-0.5 text-[11px] font-medium text-zinc-400">
+                    <div className="flex items-center gap-2 py-1">
+                      <span aria-hidden className="h-px flex-1 bg-nx-border" />
+                      <span className="text-[11px] font-medium text-nx-muted">
                         {formatDayLabel(message.createdAt, new Date(), language)}
                       </span>
+                      <span aria-hidden className="h-px flex-1 bg-nx-border" />
                     </div>
                   ) : null}
                   {showUnread ? (
@@ -443,11 +446,11 @@ export function MessageList({
                       aria-label={t('chat.newMessages')}
                       className="flex items-center gap-2 py-1"
                     >
-                      <span aria-hidden className="h-px flex-1 bg-indigo-400/30" />
-                      <span className="rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
+                      <span aria-hidden className="h-px flex-1 bg-[var(--nx-accent-border)]" />
+                      <span className="rounded-full border border-nx-accent-border bg-nx-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-nx-accent">
                         {t('chat.newMessages')}
                       </span>
-                      <span aria-hidden className="h-px flex-1 bg-indigo-400/30" />
+                      <span aria-hidden className="h-px flex-1 bg-[var(--nx-accent-border)]" />
                     </div>
                   ) : null}
                   <MessageItem
@@ -482,9 +485,9 @@ export function MessageList({
             type="button"
             data-testid="jump-to-new"
             onClick={jumpToNewMessages}
-            className="focus-ring pointer-events-auto rounded-full border border-indigo-400/30 bg-zinc-900/95 px-3.5 py-1.5 text-xs font-medium text-indigo-200 shadow-lg shadow-black/40 backdrop-blur transition hover:bg-indigo-500/20"
+            className="focus-ring pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-nx-accent-border bg-nx-surface/95 px-3.5 py-1.5 text-xs font-medium text-nx-accent shadow-[var(--nx-shadow-card)] backdrop-blur transition hover:bg-nx-accent-soft"
           >
-            ↓{' '}
+            <ArrowDownIcon size={14} />
             {unreadAnchor !== null && hasReadMarker
               ? t('chat.jump.newMessages')
               : t('chat.jump.bottom')}

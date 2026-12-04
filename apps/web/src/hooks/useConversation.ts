@@ -6,6 +6,7 @@ import { enqueueDecrypt } from '../lib/decryptQueue';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { useChat } from './useChat';
 import { readStoredLanguage, translate } from '../i18n/I18nProvider';
+import { currentPreferences, usePreferences } from '../lib/preferences';
 import {
   addTyping,
   activeTypingKeys,
@@ -96,6 +97,7 @@ function viewVisible(): boolean {
 
 export function useConversation(conversationId: string | null): UseConversationResult {
   const chat = useChat();
+  const preferences = usePreferences();
   const { e2ee } = useE2EE();
   const myUserId = chat.myUserId;
   const myUserIdRef = useRef<string | null>(null);
@@ -395,6 +397,9 @@ export function useConversation(conversationId: string | null): UseConversationR
   const markConversationRead = chat.markConversationRead;
   const markRead = useCallback((): void => {
     if (conversationId === null) return;
+    // Lesebestätigungen sind abschaltbar: dann bleibt der eigene Lesestand
+    // lokal, andere Lesestände werden weiterhin angezeigt.
+    if (!currentPreferences().chat.readReceipts) return;
     // Während eines Konversationswechsels gehören `messages` noch zur alten ID.
     if (!readyRef.current) return;
     if (!viewVisible()) return;
@@ -799,6 +804,7 @@ export function useConversation(conversationId: string | null): UseConversationR
 
   const notifyTyping = useCallback((): void => {
     if (conversationId === null) return;
+    if (!currentPreferences().chat.typingSend) return;
     if (!readyRef.current) return;
     const now = Date.now();
     if (!typingActiveRef.current || shouldSendTypingStart(lastTypingStartAt.current, now)) {
@@ -829,8 +835,11 @@ export function useConversation(conversationId: string | null): UseConversationR
   );
 
   const typingUsers = useMemo(
-    () => activeTypingKeys(typing, Date.now(), myUserId !== null ? [myUserId] : []),
-    [typing, myUserId],
+    () =>
+      preferences.chat.typingShow
+        ? activeTypingKeys(typing, Date.now(), myUserId !== null ? [myUserId] : [])
+        : [],
+    [typing, myUserId, preferences.chat.typingShow],
   );
 
   const reactionsForReady = ready ? reactionsFor : (): ReactionSummary[] => [];

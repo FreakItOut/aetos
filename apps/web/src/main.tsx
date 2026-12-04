@@ -4,6 +4,7 @@ import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { I18nProvider } from './i18n/I18nProvider';
+import { initAppearance } from './lib/appearance';
 import { isTauriRuntime } from './lib/client';
 import { installServerDeepLinkHandler } from './lib/deep-link';
 import { registerServiceWorker } from './lib/pwa';
@@ -12,6 +13,10 @@ import './index.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root fehlt in index.html');
+
+// Theme/Akzent/Dichte vor dem ersten Render anwenden (Double-Check zum
+// Inline-Skript in index.html; deckt Tests und Tauri-Startwege ab).
+initAppearance();
 
 // Tauri-Release lädt statische Assets ohne SPA-Fallback → HashRouter,
 // damit ein Reload auf /settings nicht 404/leer endet.

@@ -31,6 +31,8 @@ import {
   type OutgoingCallState,
 } from './callSignaling';
 import { ringtone } from './ringtone';
+import { readMuteRingtone, writeMuteRingtone } from '../lib/callPreferences';
+import { currentPreferences } from '../lib/preferences';
 import e2eeWorkerUrl from 'livekit-client/e2ee-worker?url';
 import workletUrl from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?url';
 import wasmUrl from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
@@ -260,7 +262,7 @@ export function useCall(): UseCallResult {
   const [diagnostics, setDiagnostics] = useState<CallDiagnostics | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCallState | null>(null);
   const [incomingRemainingMs, setIncomingRemainingMs] = useState(0);
-  const [ringtoneMuted, setRingtoneMuted] = useState(false);
+  const [ringtoneMuted, setRingtoneMuted] = useState(() => readMuteRingtone());
   const [outgoingCall, setOutgoingCall] = useState<OutgoingCallState | null>(null);
   const [activeCall, setActiveCall] = useState<CallSummary | null>(null);
 
@@ -1002,11 +1004,12 @@ export function useCall(): UseCallResult {
         livekitRef.current = modules.livekit;
 
         let session: CallSession;
+        const callPreferences = currentPreferences().calls;
         try {
           session = await modules.CallSession.connect({
             url: rtc.url,
             token: rtc.token,
-            useNoiseSuppression: true,
+            useNoiseSuppression: callPreferences.noiseSuppression,
             rnnoiseAssets: RNNOISE_ASSETS,
             e2ee: { key: callKey.key, rotation: callKey.rotation, workerUrl: e2eeWorkerUrl },
           });
@@ -1036,20 +1039,44 @@ export function useCall(): UseCallResult {
         setParticipants(session.participants());
 
         // Mikrofon: bei fehlender Berechtigung ohne Mic starten.
-        try {
-          await session.setMicEnabled(true);
-          if (!isCurrent()) {
-            await session.disconnect().catch(() => undefined);
-            return;
-          }
-          setMicEnabled(true);
-        } catch {
-          if (!isCurrent()) {
-            await session.disconnect().catch(() => undefined);
-            return;
-          }
+        // „Stumm starten" überspringt das Aktivieren bewusst.
+        if (callPreferences.startMuted) {
           setMicEnabled(false);
-          setNotice('Kein Mikrofonzugriff – du nimmst ohne Mikrofon teil.');
+        } else {
+          try {
+            await session.setMicEnabled(true);
+            if (!isCurrent()) {
+              await session.disconnect().catch(() => undefined);
+              return;
+            }
+            setMicEnabled(true);
+          } catch {
+            if (!isCurrent()) {
+              await session.disconnect().catch(() => undefined);
+              return;
+            }
+            setMicEnabled(false);
+            setNotice('Kein Mikrofonzugriff – du nimmst ohne Mikrofon teil.');
+          }
+        }
+
+        // Persistierte Geräte anwenden; nicht unterstützte Geräte/Ausgaben
+        // fallen still auf den Browser-Default zurück.
+        const preferredMic = callPreferences.micDeviceId;
+        const preferredSpeaker = callPreferences.speakerDeviceId;
+        if (preferredMic !== null) {
+          try {
+            await session.room.switchActiveDevice('audioinput', preferredMic);
+          } catch {
+            // Default-Gerät bleibt aktiv.
+          }
+        }
+        if (preferredSpeaker !== null) {
+          try {
+            await session.room.switchActiveDevice('audiooutput', preferredSpeaker);
+          } catch {
+            // setSinkId/Output-Auswahl wird nicht überall unterstützt.
+          }
         }
 
         // LiveKit aktiviert den Cryptor oft erst mit dem Mic-Publish.
@@ -1568,6 +1595,7 @@ export function useCall(): UseCallResult {
     const next = !ringtoneMutedRef.current;
     ringtoneMutedRef.current = next;
     setRingtoneMuted(next);
+    writeMuteRingtone(next);
     if (next) {
       ringtone.stop();
     } else if (incomingRef.current !== null) {
@@ -1592,6 +1620,10 @@ export function useCall(): UseCallResult {
     }
     try {
       await session.setMicEnabled(true);
+      const preferredMic = currentPreferences().calls.micDeviceId;
+      if (preferredMic !== null) {
+        await session.room.switchActiveDevice('audioinput', preferredMic).catch(() => undefined);
+      }
       setMicEnabled(true);
       setNotice(null);
     } catch {

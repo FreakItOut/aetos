@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Button } from '../components/ui';
+import { PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from '../components/icons';
 import { FileAttachment } from './FileAttachment';
 import { ReactionBar } from './ReactionBar';
 import { highlightSegments, messageMatchesQuery } from './messageSearch';
@@ -81,22 +82,22 @@ export function MessageItem({
 
   return (
     <div
-      className={`group flex flex-col ${own ? 'items-end' : 'items-start'} ${highlighted ? 'message-highlight rounded-xl ring-1 ring-indigo-400/40' : ''}`}
+      className={`group flex flex-col ${own ? 'items-end' : 'items-start'} ${highlighted ? 'message-highlight rounded-xl ring-1 ring-[var(--nx-accent-border)]' : ''}`}
       data-highlighted={highlighted ? 'true' : undefined}
     >
       {!own ? (
-        <p className="mb-0.5 px-1 text-[11px] font-medium text-zinc-400">{senderName}</p>
+        <p className="mb-0.5 px-1 text-[11px] font-medium text-nx-muted">{senderName}</p>
       ) : null}
 
       <div
-        className={`flex max-w-[88%] items-end gap-1.5 sm:max-w-[78%] ${own ? 'flex-row-reverse' : 'flex-row'}`}
+        className={`flex max-w-[90%] items-end gap-1 sm:max-w-[80%] ${own ? 'flex-row-reverse' : 'flex-row'}`}
       >
         <div
           className={`relative rounded-2xl px-3 py-2 ring-1 ${
             own
-              ? 'rounded-br-md bg-indigo-500/20 text-zinc-50 ring-indigo-400/10'
-              : 'rounded-bl-md bg-white/[0.06] text-zinc-100 ring-white/5'
-          } ${failed ? 'ring-rose-400/50' : ''}`}
+              ? 'rounded-br-md bg-[var(--nx-accent-soft)] text-nx-text ring-[var(--nx-accent-border)]'
+              : 'rounded-bl-md bg-nx-surface-2 text-nx-text ring-nx-border'
+          } ${failed ? 'ring-rose-400/60' : ''}`}
         >
           {quotedMessage ? (
             <button
@@ -107,9 +108,9 @@ export function MessageItem({
                 name: quotedSender ?? t('common.unknown'),
               })}
               title={t('chat.message.jumpOriginal')}
-              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-indigo-400/60 bg-black/20 px-2 py-1 text-left text-xs text-zinc-400 transition hover:border-indigo-300 hover:bg-black/30"
+              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-[var(--nx-accent-border)] bg-black/20 px-2 py-1 text-left text-xs text-nx-muted transition hover:bg-black/30"
             >
-              <p className="font-medium text-zinc-300">{quotedSender}</p>
+              <p className="font-medium text-nx-text/90">{quotedSender}</p>
               <p className="line-clamp-2">
                 {quotedMessage.deleted === true
                   ? t('chat.message.deleted')
@@ -124,14 +125,14 @@ export function MessageItem({
               onClick={() => onJumpToMessage(message.replyToMessageId ?? '')}
               aria-label={t('chat.message.originalNotLoadedAria')}
               title={t('chat.message.originalNotLoadedTitle')}
-              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-zinc-500/40 bg-black/20 px-2 py-1 text-left text-xs text-zinc-500 transition hover:bg-black/30"
+              className="focus-ring mb-1.5 block w-full rounded-lg border-l-2 border-nx-border-strong bg-black/20 px-2 py-1 text-left text-xs text-nx-muted transition hover:bg-black/30"
             >
               {t('chat.message.replyNotLoaded')}
             </button>
           ) : null}
 
           {message.deleted === true ? (
-            <p className="italic text-zinc-500">{t('chat.message.deleted')}</p>
+            <p className="italic text-nx-faint">{t('chat.message.deleted')}</p>
           ) : (
             <>
               {message.body !== undefined && message.body !== '' ? (
@@ -147,8 +148,8 @@ export function MessageItem({
                           key={index}
                           className={
                             highlightActive
-                              ? 'rounded bg-indigo-300 px-0.5 font-medium text-zinc-950 ring-2 ring-indigo-200/80'
-                              : 'rounded bg-indigo-500/40 px-0.5 text-zinc-50'
+                              ? 'rounded bg-[var(--nx-accent)] px-0.5 font-medium text-[var(--nx-accent-contrast)] ring-2 ring-[var(--nx-accent-border)]'
+                              : 'rounded bg-nx-accent-soft px-0.5 text-nx-text'
                           }
                         >
                           {segment.text}
@@ -172,13 +173,13 @@ export function MessageItem({
                   ))
                 : null}
               {message.caption ? (
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-1 text-xs text-nx-muted">
                   {searchQuery !== '' && messageMatchesQuery(message, searchQuery)
                     ? highlightSegments(message.caption, searchQuery).map((segment, index) =>
                         segment.match ? (
                           <mark
                             key={index}
-                            className="rounded bg-indigo-500/40 px-0.5 text-zinc-50"
+                            className="rounded bg-nx-accent-soft px-0.5 text-nx-text"
                           >
                             {segment.text}
                           </mark>
@@ -192,7 +193,7 @@ export function MessageItem({
             </>
           )}
 
-          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
+          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-nx-faint">
             <span className="tabular-nums">
               {formatMessageTime(message.createdAt, language)}
             </span>
@@ -200,7 +201,7 @@ export function MessageItem({
               <span>{t('chat.message.edited')}</span>
             ) : null}
             {own && !message.local ? (
-              <span className="text-zinc-400/80">{readReceipt ?? t('chat.receipt.sent')}</span>
+              <span className="text-nx-muted">{readReceipt ?? t('chat.receipt.sent')}</span>
             ) : null}
             {sending ? <span>{t('chat.message.sending')}</span> : null}
           </div>
@@ -213,51 +214,51 @@ export function MessageItem({
           <Button
             variant="subtle"
             type="button"
-            className="px-1.5 py-1 text-xs"
+            className="nx-btn-xs"
             title={t('chat.message.reply')}
             aria-label={t('chat.message.replyAria')}
             onClick={() => onReply(message)}
           >
-            ↩
+            <ReplyIcon size={14} />
           </Button>
           <Button
             variant="subtle"
             type="button"
-            className="px-1.5 py-1 text-xs"
+            className="nx-btn-xs"
             title={t('chat.message.react')}
             aria-label={t('chat.message.reactAria')}
             onClick={() => onToggleReaction(message.id, '👍', 'add')}
           >
-            😊
+            <SmileIcon size={14} />
           </Button>
           {own && message.kind === 'text' && message.deleted !== true ? (
             <Button
               variant="subtle"
               type="button"
-              className="px-1.5 py-1 text-xs"
+              className="nx-btn-xs"
               title={t('chat.message.edit')}
               aria-label={t('chat.message.editAria')}
               onClick={() => onEdit(message)}
             >
-              ✏️
+              <PencilIcon size={14} />
             </Button>
           ) : null}
           {own && message.deleted !== true ? (
             <Button
               variant="subtle"
               type="button"
-              className="px-1.5 py-1 text-xs"
+              className="nx-btn-xs"
               title={t('chat.message.delete')}
               aria-label={t('chat.message.deleteAria')}
               onClick={() => onDelete(message)}
             >
-              🗑️
+              <TrashIcon size={14} />
             </Button>
           ) : null}
         </div>
       </div>
 
-      <div className={`max-w-[88%] sm:max-w-[78%] ${own ? 'pr-1' : 'pl-1'}`}>
+      <div className={`max-w-[90%] sm:max-w-[80%] ${own ? 'pr-1' : 'pl-1'}`}>
         <ReactionBar
           reactions={reactions}
           onToggle={(emoji, action) => onToggleReaction(message.id, emoji, action)}

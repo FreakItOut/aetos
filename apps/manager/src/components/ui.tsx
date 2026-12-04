@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
+import { Icon } from './icons';
 
 export function PageHeader({
   title,
@@ -77,7 +78,7 @@ export function StatCard({
 export function EmptyState({
   title,
   description,
-  icon = '◇',
+  icon,
   children,
 }: {
   title: string;
@@ -88,7 +89,7 @@ export function EmptyState({
   return (
     <div className="empty-state">
       <span className="empty-icon" aria-hidden="true">
-        {icon}
+        {icon ?? <Icon name="inbox" />}
       </span>
       <p className="empty-title">{title}</p>
       {description ? <p className="empty-description">{description}</p> : null}

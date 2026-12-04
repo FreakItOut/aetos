@@ -4,6 +4,29 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.6.0 / 0.7.0] – 2026-12-04
+
+### Geändert
+
+- **Design-Relaunch Client und Manager:** graphitbasierte Tokens, geschichtete
+  Flächen, 16px-Karten/10px-Controls, ruhigere Typografie, einheitliche
+  Inline-SVG-Icons, klarere Navigations- und Fokuszustände.
+- **Einstellungen als Sektionen** (Konto, Darstellung, Benachrichtigungen, Chat,
+  Anrufe, Datenschutz, Sicherheit, Daten, Über) statt einer langen Seite.
+
+### Hinzugefügt
+
+- **Darstellung:** Themes Graphit/Mitternacht/Warm, sechs Akzentfarben, Dichte,
+  Schriftgröße, hoher Kontrast, reduzierte Bewegung – sofort wirksam.
+- **Konto:** Anzeigename bearbeiten.
+- **Benachrichtigungen:** Ton, Ruhezeiten, Chats stummschalten, Testhinweis.
+- **Chat:** Lesebestätigungen senden, Tippen senden/anzeigen, Bilder erst auf
+  Klick laden, Entwurfsverwaltung.
+- **Anrufe:** Standard-Mikrofon/-Ausgabe, stumm starten, Rauschunterdrückung,
+  Klingelton-Lautstärke.
+- **Daten:** Cache leeren, Speicherbelegung, Entwürfe löschen.
+- **Manager:** Auto-Refresh, Standard-Logzeilen, Bestätigung vor destruktiven
+  Aktionen, Statuswechsel-Ton, Über-Seite mit Versionen.
 ## [0.5.1] – 2026-12-04
 
 ### Behoben

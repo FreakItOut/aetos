@@ -133,16 +133,16 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
   }
 
   return (
-    <section className="space-y-4 border-t border-white/10 pt-4">
+    <section className="space-y-4 border-t border-nx-border pt-4">
       <div>
-        <p className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
+        <p className="text-xs font-semibold tracking-wide text-nx-muted uppercase">
           {t('keyBackup.section')}
         </p>
-        <p className="mt-1 text-xs text-zinc-500">{t('keyBackup.description')}</p>
+        <p className="mt-1 text-xs text-nx-faint">{t('keyBackup.description')}</p>
       </div>
 
       <form onSubmit={(event) => void submitCreate(event)} className="space-y-2">
-        <p className="text-sm font-medium text-zinc-200">{t('keyBackup.create')}</p>
+        <p className="text-sm font-medium text-nx-text">{t('keyBackup.create')}</p>
         <Input
           label={t('keyBackup.passphrase')}
           type="password"
@@ -161,7 +161,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
           disabled={!ready || createBusy}
           onChange={(event) => setConfirm(event.target.value)}
         />
-        <p className="text-xs text-zinc-500">{t('keyBackup.independent')}</p>
+        <p className="text-xs text-nx-faint">{t('keyBackup.independent')}</p>
         {createError !== null ? <Alert>{createError}</Alert> : null}
         {createNotice !== null ? <Alert tone="success">{createNotice}</Alert> : null}
         <div className="flex justify-end">
@@ -178,9 +178,9 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
 
       <form
         onSubmit={(event) => void submitImport(event)}
-        className="space-y-2 border-t border-white/5 pt-3"
+        className="space-y-2 border-t border-nx-border pt-3"
       >
-        <p className="text-sm font-medium text-zinc-200">{t('keyBackup.import')}</p>
+        <p className="text-sm font-medium text-nx-text">{t('keyBackup.import')}</p>
         <Input
           label={t('keyBackup.file')}
           type="file"
@@ -207,7 +207,7 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
                 skipped: importResult.skipped,
               })}
             </p>
-            <p className="text-xs text-zinc-500">{t('keyBackup.resultHint')}</p>
+            <p className="text-xs text-nx-faint">{t('keyBackup.resultHint')}</p>
             <div className="flex justify-end">
               <Button type="button" data-testid="e2ee-backup-reload" onClick={reload}>
                 {t('keyBackup.reload')}

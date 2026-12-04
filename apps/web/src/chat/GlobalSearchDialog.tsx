@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import type { ConversationSummary } from '@nexus/protocol';
 import type { NexusE2EE } from '@nexus/sdk';
 import { Alert, Button, Spinner } from '../components/ui';
+import { CloseIcon, SearchIcon } from '../components/icons';
 import { apiClient } from '../lib/client';
 import {
   GLOBAL_SEARCH_MAX_CONVERSATIONS,
@@ -238,7 +239,7 @@ export function GlobalSearchDialog({
       aria-modal="true"
       aria-labelledby="global-search-title"
       data-testid="global-search-dialog"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-2 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-2 backdrop-blur-sm sm:items-center sm:p-4"
       onKeyDown={handleDialogKeyDown}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -251,12 +252,12 @@ export function GlobalSearchDialog({
         ref={dialogRef}
         className="card flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden sm:max-h-[85vh]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <header className="flex items-start justify-between gap-3 border-b border-nx-border px-4 py-3">
           <div className="min-w-0">
-            <h2 id="global-search-title" className="text-base font-semibold text-zinc-100">
+            <h2 id="global-search-title" className="text-[15px] font-semibold text-nx-text">
               {t('globalSearch.title')}
             </h2>
-            <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+            <p className="mt-0.5 text-xs leading-relaxed text-nx-muted">
               {t('globalSearch.subtitle', { max: GLOBAL_SEARCH_MAX_CONVERSATIONS })}
             </p>
           </div>
@@ -269,21 +270,21 @@ export function GlobalSearchDialog({
               abortRunning();
               onClose();
             }}
-            className="focus-ring shrink-0 rounded px-2 py-1 text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200"
+            className="focus-ring grid size-9 shrink-0 place-items-center rounded-[var(--nx-radius-control)] text-nx-muted transition hover:bg-nx-surface-2 hover:text-nx-text"
           >
-            ✕
+            <CloseIcon size={16} />
           </button>
         </header>
 
         <form
-          className="flex flex-wrap items-center gap-2 border-b border-white/5 px-4 py-3"
+          className="flex flex-wrap items-center gap-2 border-b border-nx-border px-4 py-3"
           onSubmit={(event) => {
             event.preventDefault();
             void startSearch();
           }}
         >
-          <span aria-hidden className="text-sm text-zinc-500">
-            🔍
+          <span aria-hidden className="text-nx-muted">
+            <SearchIcon size={15} />
           </span>
           <input
             ref={inputRef}
@@ -294,7 +295,7 @@ export function GlobalSearchDialog({
             placeholder={t('globalSearch.placeholder')}
             aria-label={t('globalSearch.aria')}
             autoFocus
-            className="focus-ring min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-900/80 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500"
+            className="nx-input focus-ring h-10 min-w-0 flex-1 py-1.5"
           />
           <Button
             data-testid="global-search-submit"
@@ -317,11 +318,11 @@ export function GlobalSearchDialog({
           ) : null}
         </form>
 
-        <div className="space-y-1.5 border-b border-white/5 px-4 py-2.5">
+        <div className="space-y-1.5 border-b border-nx-border px-4 py-2.5">
           <p
             data-testid="global-search-progress"
             aria-live="polite"
-            className="flex items-center gap-2 text-[11px] leading-relaxed text-zinc-400"
+            className="flex items-center gap-2 text-[11px] leading-relaxed text-nx-muted"
           >
             {running ? <Spinner /> : null}
             <span>{statusText}</span>
@@ -332,11 +333,11 @@ export function GlobalSearchDialog({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
-            className="h-1 overflow-hidden rounded-full bg-white/5"
+            className="h-1 overflow-hidden rounded-full bg-nx-surface-2"
           >
             <div
               data-testid="global-search-progress-bar"
-              className="h-full rounded-full bg-indigo-400/80 transition-[width] duration-200"
+              className="h-full rounded-full bg-[var(--nx-accent)] transition-[width] duration-200"
               style={{ width: `${percent}%` }}
             />
           </div>
@@ -351,20 +352,20 @@ export function GlobalSearchDialog({
 
           {phase === 'idle' && failure === null ? (
             <div className="px-3 py-8 text-center">
-              <div className="mx-auto grid size-10 place-items-center rounded-2xl bg-white/5 text-lg ring-1 ring-white/5">
+              <div className="mx-auto grid size-10 place-items-center rounded-2xl bg-nx-surface-2 text-lg ring-1 ring-white/5">
                 🔎
               </div>
-              <p className="mt-2 text-sm font-medium text-zinc-300">
+              <p className="mt-2 text-sm font-medium text-nx-text">
                 {t('globalSearch.hint.title')}
               </p>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-zinc-500">
+              <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-nx-faint">
                 {t('globalSearch.hint.body', { max: maxConversations })}
               </p>
             </div>
           ) : null}
 
           {phase === 'running' && hits.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-zinc-500">
+            <p className="px-3 py-6 text-center text-xs text-nx-faint">
               {t('globalSearch.runningPlaceholder')}
             </p>
           ) : null}
@@ -373,8 +374,8 @@ export function GlobalSearchDialog({
           activeQuery !== '' &&
           hits.length === 0 ? (
             <div data-testid="global-search-empty" className="px-3 py-8 text-center">
-              <p className="text-sm text-zinc-300">{t('globalSearch.noHits')}</p>
-              <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+              <p className="text-sm text-nx-text">{t('globalSearch.noHits')}</p>
+              <p className="mt-1 text-xs leading-relaxed text-nx-faint">
                 {t('globalSearch.noHits.body', { query: activeQuery })}
               </p>
             </div>
@@ -387,13 +388,13 @@ export function GlobalSearchDialog({
                   key={group.conversationId}
                   data-testid="global-search-group"
                   aria-label={t('globalSearch.groupAria', { title: group.conversationTitle })}
-                  className="overflow-hidden rounded-xl border border-white/5 bg-white/[0.02]"
+                  className="overflow-hidden rounded-xl border border-nx-border bg-nx-surface-2"
                 >
-                  <header className="flex items-baseline justify-between gap-2 border-b border-white/5 px-3 py-2">
-                    <h3 className="min-w-0 truncate text-xs font-semibold text-zinc-200">
+                  <header className="flex items-baseline justify-between gap-2 border-b border-nx-border px-3 py-2">
+                    <h3 className="min-w-0 truncate text-xs font-semibold text-nx-text">
                       {group.conversationTitle}
                     </h3>
-                    <span className="shrink-0 rounded-full bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-indigo-200">
+                    <span className="shrink-0 rounded-full bg-nx-accent-soft px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-nx-accent">
                       {group.hits.length}
                     </span>
                   </header>
@@ -407,10 +408,10 @@ export function GlobalSearchDialog({
                             abortRunning();
                             onOpenHit(hit.conversationId, hit.messageId);
                           }}
-                          className="focus-ring block w-full px-3 py-2 text-left transition hover:bg-white/5"
+                          className="focus-ring block w-full px-3 py-2 text-left transition hover:bg-nx-surface-2"
                         >
-                          <span className="flex items-baseline justify-between gap-2 text-[11px] text-zinc-500">
-                            <span className="truncate font-medium text-zinc-400">
+                          <span className="flex items-baseline justify-between gap-2 text-[11px] text-nx-faint">
+                            <span className="truncate font-medium text-nx-muted">
                               {hit.senderName}
                             </span>
                             <span className="shrink-0 tabular-nums">
@@ -419,13 +420,13 @@ export function GlobalSearchDialog({
                           </span>
                           <span
                             data-testid="global-search-snippet"
-                            className="mt-0.5 block line-clamp-2 text-xs leading-relaxed break-words text-zinc-300"
+                            className="mt-0.5 block line-clamp-2 text-xs leading-relaxed break-words text-nx-text"
                           >
                             {hit.snippet.segments.map((segment, index) =>
                               segment.match ? (
                                 <mark
                                   key={index}
-                                  className="rounded bg-indigo-500/40 px-0.5 text-zinc-50"
+                                  className="rounded bg-nx-accent-soft px-0.5 text-nx-text"
                                 >
                                   {segment.text}
                                 </mark>
