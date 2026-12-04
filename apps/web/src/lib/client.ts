@@ -1,10 +1,20 @@
 import { ApiClient, ApiError } from '@nexus/sdk';
-import type { CallSummary, DevicePlatform } from '@nexus/protocol';
+import type {
+  CallSummary,
+  CreateKeyTransferResponse,
+  DevicePlatform,
+  KeyTransferPayload,
+  RevokeOtherSessionsResponse,
+} from '@nexus/protocol';
 import {
   callResponseSchema,
   callsResponseSchema,
+  createKeyTransferResponseSchema,
+  keyTransferPayloadSchema,
+  okResponseSchema,
   pushPublicKeyResponseSchema,
   pushSubscribeResponseSchema,
+  revokeOtherSessionsResponseSchema,
 } from '@nexus/protocol';
 import { getOrCreateInstallId } from './install';
 import { getServerUrl, SERVER_CHANGED_EVENT } from './server-url';
@@ -98,6 +108,21 @@ export interface PushSubscriptionInput {
   endpoint: string;
   keys: { p256dh: string; auth: string };
   userAgent?: string | undefined;
+}
+
+/**
+ * Kurzlebiger Geräte-Umzug: Der Client legt nur den bereits E2EE-verschlüsselten
+ * Backup-Blob ab. Das Transfer-Geheimnis (QR-Code) ist nie Teil der Requests.
+ */
+export interface KeyTransferApi {
+  /** Legt einen Transfer an (TTL 10 Minuten, max. 2 MiB, max. 3 offen). */
+  createKeyTransfer(payload: string): Promise<CreateKeyTransferResponse>;
+  /** Holt den Blob einmalig ab; danach antwortet der Server mit 404. */
+  getKeyTransfer(id: string): Promise<KeyTransferPayload>;
+  /** Bricht einen noch offenen Transfer ab (idempotent genug für die UI). */
+  deleteKeyTransfer(id: string): Promise<void>;
+  /** Meldet alle Sitzungen außer der aktuellen ab. Liefert die Anzahl. */
+  revokeOtherSessions(): Promise<RevokeOtherSessionsResponse>;
 }
 
 /** Typisierte Zusatz-API für Klingel-Signalisierung und Web Push. */
@@ -307,8 +332,35 @@ function callsApiFor(client: ApiClient): CallsApi {
   };
 }
 
-/** Gemeinsamer Client inklusive Anruf-/Push-Methoden. */
-export type NexusApiClient = ApiClient & CallsApi;
+function keyTransferApiFor(client: ApiClient): KeyTransferApi {
+  const transferPath = (id: string): string => `/me/key-transfer/${encodeURIComponent(id)}`;
+
+  return {
+    async createKeyTransfer(payload) {
+      return requestCallApi(client, createKeyTransferResponseSchema, '/me/key-transfer', {
+        method: 'POST',
+        body: { payload },
+      });
+    },
+    async getKeyTransfer(id) {
+      return requestCallApi(client, keyTransferPayloadSchema, transferPath(id));
+    },
+    async deleteKeyTransfer(id) {
+      await requestCallApi(client, okResponseSchema, transferPath(id), { method: 'DELETE' });
+    },
+    async revokeOtherSessions() {
+      return requestCallApi(
+        client,
+        revokeOtherSessionsResponseSchema,
+        '/auth/sessions/revoke-others',
+        { method: 'POST' },
+      );
+    },
+  };
+}
+
+/** Gemeinsamer Client inklusive Anruf-/Push- und Geräte-Umzug-Methoden. */
+export type NexusApiClient = ApiClient & CallsApi & KeyTransferApi;
 
 /**
  * Erzeugt den gemeinsamen Client. Injizierbarer Konstruktor für Tests.
@@ -317,7 +369,7 @@ export function createApiClient(
   ApiClientCtor: typeof ApiClient = ApiClient,
 ): NexusApiClient {
   const client = new ApiClientCtor(apiClientOptions());
-  return Object.assign(client, callsApiFor(client));
+  return Object.assign(client, callsApiFor(client), keyTransferApiFor(client));
 }
 
 /**

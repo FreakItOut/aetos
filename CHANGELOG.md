@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.4.0] – 2026-12-04
+
+### Hinzugefügt
+
+- **Gerätewechsel per QR/Code:** Die verschlüsselte Key-Sicherung wird über einen
+  kurzlebigen Relay (10 Minuten, einmalig, max. 2 MiB) übertragen. Das
+  Zufallsgeheimnis steckt nur im QR/Code, der Server sieht nur Ciphertext.
+  Optionaler Kamera-Scan (BarcodeDetector), sonst Code einfügen.
+- **Alle anderen Sitzungen abmelden:** beendet alle anderen Geräte sofort,
+  inklusive Call-Cleanup und Key-Rotation; die aktuelle Sitzung bleibt.
 ## [0.3.1] – 2026-12-04
 
 ### Behoben

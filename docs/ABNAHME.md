@@ -536,3 +536,13 @@ Fern-Anrufe ueber PC/Laptop.
 - **Client 0.3.1** gebaut/installiert, Web-Dist ausgerollt; 333 Web-Tests gruen.
 - **CI:** Quality gruen (SDK-Timeout, Geraete-Race behoben); Integration nach
   Presence-Stabilisierung erneut geprueft.
+### 10.14 Geraete-Paket (04.12.2026)
+
+- **Key-Transfer-Relay:** `key_transfers` (Migration 0009), TTL 10 Minuten,
+  einmalig, max. 2 MiB/3 offene; atomarer Consume, Eigentuemerbindung.
+- **Client 0.4.0:** QR/Code-Uebertragung der verschluesselten Key-Sicherung,
+  optionaler Kamera-Scan, "Alle anderen Sitzungen abmelden" mit Bestaetigung.
+- **Sicherheit:** Server sieht nur Ciphertext; Geheimnis bleibt im QR/Code;
+  keine Payload-Logs; Audit nur mit Transfer-ID.
+- **Verifikation:** API 144 Unit + 70 Integration, Protocol 39, Web 359 Tests;
+  Migration eingespielt (`key_transfers` vorhanden), Endpunkte 400/401 korrekt.

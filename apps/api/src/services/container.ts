@@ -10,6 +10,7 @@ import type { AuthService } from './auth-service';
 import type { CallsService } from './calls-service';
 import type { ConversationService } from './conversation-service';
 import type { KeyService } from './key-service';
+import type { KeyTransferService } from './key-transfer-service';
 import type { LivekitService } from './livekit-service';
 import type { MessageService } from './message-service';
 import type { PresenceService } from './presence-service';
@@ -38,6 +39,7 @@ export interface AppServices {
   authService: AuthService;
   webauthn: WebauthnService;
   keyService: KeyService;
+  keyTransfers: KeyTransferService;
   userService: UserService;
   conversations: ConversationService;
   calls: CallsService;

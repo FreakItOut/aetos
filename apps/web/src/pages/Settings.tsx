@@ -18,6 +18,7 @@ export function SettingsPage(): ReactNode {
   const [devices, setDevices] = useState<Device[]>([]);
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const [totpSetup, setTotpSetup] = useState<{ secret: string; qrDataUrl: string } | null>(null);
@@ -47,6 +48,7 @@ export function SettingsPage(): ReactNode {
   async function withBusy(key: string, action: () => Promise<void>): Promise<void> {
     setBusy(key);
     setError(null);
+    setNotice(null);
     try {
       await action();
     } catch (cause) {
@@ -55,6 +57,8 @@ export function SettingsPage(): ReactNode {
       setBusy(null);
     }
   }
+
+  const otherSessionCount = sessions.filter((session) => !session.current).length;
 
   return (
     <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-6 px-4 py-8">
@@ -69,6 +73,11 @@ export function SettingsPage(): ReactNode {
       </header>
 
       {error ? <Alert>{error}</Alert> : null}
+      {notice ? (
+        <Alert tone="success">
+          <span data-testid="settings-notice">{notice}</span>
+        </Alert>
+      ) : null}
 
       <ChatKeysCard />
 
@@ -83,6 +92,9 @@ export function SettingsPage(): ReactNode {
         description="Jede Anmeldung ist eine eigene Sitzung. Beenden wirkt sofort — auch auf verbundene WebSockets."
       >
         <ul className="divide-y divide-white/5">
+          {sessions.length === 0 ? (
+            <li className="py-3 text-sm text-zinc-500">Keine aktiven Sitzungen geladen.</li>
+          ) : null}
           {sessions.map((session) => (
             <li key={session.id} className="flex items-center justify-between gap-4 py-3">
               <div className="min-w-0">
@@ -117,6 +129,36 @@ export function SettingsPage(): ReactNode {
             </li>
           ))}
         </ul>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-4">
+          <p className="text-xs text-zinc-500">
+            {otherSessionCount === 0
+              ? 'Keine weiteren Sitzungen aktiv.'
+              : `${otherSessionCount} weitere ${otherSessionCount === 1 ? 'Sitzung' : 'Sitzungen'} würden abgemeldet.`}
+          </p>
+          <Button
+            variant="danger"
+            data-testid="sessions-revoke-others"
+            pending={busy === 'sessions:revoke-others'}
+            disabled={otherSessionCount === 0}
+            onClick={() =>
+              void withBusy('sessions:revoke-others', async () => {
+                const confirmed = window.confirm(
+                  `Alle anderen Sitzungen (${otherSessionCount}) abmelden? Die aktuelle Sitzung bleibt angemeldet.`,
+                );
+                if (!confirmed) return;
+                const { revoked } = await apiClient.revokeOtherSessions();
+                await load();
+                setNotice(
+                  revoked === 1
+                    ? '1 weitere Sitzung wurde abgemeldet. Diese Sitzung bleibt aktiv.'
+                    : `${revoked} weitere Sitzungen wurden abgemeldet. Diese Sitzung bleibt aktiv.`,
+                );
+              })
+            }
+          >
+            Alle anderen Sitzungen abmelden
+          </Button>
+        </div>
       </Card>
 
       <Card

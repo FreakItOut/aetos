@@ -104,6 +104,13 @@ export const sessionInfoSchema = z.object({
 });
 export type SessionInfo = z.infer<typeof sessionInfoSchema>;
 
+/** Antwort von `POST /api/v1/auth/sessions/revoke-others`. */
+export const revokeOtherSessionsResponseSchema = z.object({
+  /** Anzahl der tatsächlich widerrufenen Sitzungen (ohne die aktuelle). */
+  revoked: z.number().int().min(0),
+});
+export type RevokeOtherSessionsResponse = z.infer<typeof revokeOtherSessionsResponseSchema>;
+
 export const myProfileSchema = z.object({
   user: publicUserSchema,
   email: z.string().email().nullable(),

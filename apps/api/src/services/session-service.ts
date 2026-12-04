@@ -14,7 +14,7 @@ import {
   type TokenService,
 } from '../lib/tokens';
 import type { RedisClient } from '../redis';
-import type { AuditService } from './audit-service';
+import type { AuditEntry } from './audit-service';
 
 export interface SessionCreation {
   session: SessionRow;
@@ -39,7 +39,7 @@ export class SessionService {
       redis: RedisClient;
       config: AppConfig;
       tokens: TokenService;
-      audit: AuditService;
+      audit: { record(entry: AuditEntry): Promise<void> };
       /** informiert alle WS-Gateways über sofortige Widerrufe */
       notifyRevoked: (sessionIds: string[]) => Promise<void>;
     },
@@ -237,6 +237,59 @@ export class SessionService {
     const ids = rows.map((row) => row.id).filter((id) => id !== options.exceptSessionId);
     await this.#markRevoked(ids, options.reason);
     return ids;
+  }
+
+  /**
+   * „Alle anderen Geräte abmelden“: widerruft alle aktiven Sessions des
+   * Nutzers außer der aktuellen. Betroffene Geräte werden zusätzlich aus
+   * laufenden Calls entfernt (Epoch-Rotation) — der Aufrufer liefert dafür
+   * `removeDeviceFromCalls`, damit dieser Service nicht vom
+   * ConversationService abhängt.
+   */
+  async revokeOtherSessions(
+    userId: string,
+    keepSessionId: string,
+    options: RevokeOptions & {
+      removeDeviceFromCalls?: (deviceId: string) => Promise<void>;
+    },
+  ): Promise<number> {
+    const rows = await this.deps.db
+      .select({ id: sessions.id, deviceId: sessions.deviceId })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          isNull(sessions.revokedAt),
+          gt(sessions.expiresAt, new Date()),
+        ),
+      );
+
+    const affected = rows.filter((row) => row.id !== keepSessionId);
+    const ids = affected.map((row) => row.id);
+    await this.#markRevoked(ids, options.reason);
+
+    const deviceIds = [
+      ...new Set(
+        affected
+          .map((row) => row.deviceId)
+          .filter((deviceId): deviceId is string => deviceId !== null),
+      ),
+    ];
+    if (options.removeDeviceFromCalls) {
+      for (const deviceId of deviceIds) {
+        await options.removeDeviceFromCalls(deviceId);
+      }
+    }
+
+    await this.deps.audit.record({
+      action: 'session.revoked_others',
+      actorUserId: options.actorUserId ?? userId,
+      target: keepSessionId,
+      ip: options.ip ?? null,
+      meta: { count: ids.length, deviceCount: deviceIds.length },
+    });
+
+    return ids.length;
   }
 
   async list(userId: string, currentSessionId: string): Promise<SessionInfo[]> {

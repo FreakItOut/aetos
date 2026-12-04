@@ -4,6 +4,7 @@ import {
   loginResponseSchema,
   okResponseSchema,
   registerRequestSchema,
+  revokeOtherSessionsResponseSchema,
   sessionBundleSchema,
   sessionsResponseSchema,
   totpVerifyRequestSchema,
@@ -112,6 +113,32 @@ export function authRoutes(services: AppServices): FastifyPluginAsyncZod {
         }
         clearRefreshCookie(reply, services.config);
         return reply.send({ ok: true as const });
+      },
+    );
+
+    /**
+     * „Alle anderen Geräte abmelden“: beendet alle aktiven Sessions außer der
+     * aktuellen und wirft die betroffenen Geräte aus laufenden Calls.
+     */
+    app.post(
+      '/sessions/revoke-others',
+      {
+        preHandler: authenticate,
+        schema: { response: { 200: revokeOtherSessionsResponseSchema } },
+        config: {
+          rateLimit: { max: 10, timeWindow: '10 minutes', groupId: 'sessions-revoke-others' },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        const revoked = await services.sessions.revokeOtherSessions(auth.userId, auth.sessionId, {
+          reason: 'revoke_others',
+          actorUserId: auth.userId,
+          ip: request.ip,
+          removeDeviceFromCalls: (deviceId) =>
+            services.conversations.removeDeviceFromCalls(auth.userId, deviceId),
+        });
+        return { revoked };
       },
     );
 

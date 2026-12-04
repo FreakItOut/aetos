@@ -11,6 +11,7 @@ export const REQUIRED_SCHEMA_TABLES = [
   'app_settings',
   'devices',
   'sessions',
+  'key_transfers',
   'device_keys',
   'one_time_prekeys',
   'conversations',

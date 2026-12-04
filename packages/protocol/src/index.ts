@@ -2,6 +2,7 @@ export * from './errors';
 export * from './common';
 export * from './auth';
 export * from './keys';
+export * from './key-transfer';
 export * from './messages';
 export * from './conversations';
 export * from './attachments';

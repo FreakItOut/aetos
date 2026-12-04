@@ -536,6 +536,33 @@ JSON `{ "header": …, "data": … }`:
   widerrufen) werden; das Backup ersetzt keinen Geräte-Widerruf.
 - Der Server sieht vom Backup **nichts** (kein Upload, keine Metadaten).
 
+### 12.4 Kurzlebiger Key-Transfer zwischen eigenen Geräten
+
+Für den direkten Umzug **ohne Datei** kann Gerät A das bereits nach §12.1
+verschlüsselte Backup über einen kurzlebigen Relay ablegen. Das
+Backup-Passwort ist ein **clientseitig erzeugtes Zufallsgeheimnis** und wird
+im QR-Code/Code an Gerät B übertragen — es verlässt das Gerät **nie** in
+Richtung Server. Der Server sieht ausschließlich den opaken Ciphertext-Blob.
+
+| Methode | Pfad | Antwort | Bedeutung |
+| --- | --- | --- | --- |
+| POST | `/api/v1/me/key-transfer` | `201 { id, expiresAt }` | Blob ablegen (Body `{ payload }`, max. 2 MiB) |
+| GET | `/api/v1/me/key-transfer/:id` | `200 { payload, expiresAt }` | einmalig abholen; zweiter Abruf/abgelaufen → `404` |
+| DELETE | `/api/v1/me/key-transfer/:id` | `200 { ok: true }` | Eintrag löschen (auch nach Verbrauch) |
+
+- TTL **10 Minuten**, pro Nutzer höchstens **3 offene** Transfers (ältere
+  offene/abgelaufene werden beim Anlegen verworfen).
+- Strikte Eigentümerbindung: fremde IDs liefern `404`; ein Consume setzt
+  atomar `consumedAt` (genau einmal).
+- `payload` wird **niemals** geloggt oder in Audit-Metadaten geschrieben;
+  Audit nur `key_transfer.created` / `key_transfer.consumed` mit der ID.
+- Abgelaufene Einträge werden lazy beim Anlegen/Zugriff gelöscht (kein Cron).
+
+„Alle anderen Geräte abmelden“: `POST /api/v1/auth/sessions/revoke-others`
+widerruft alle aktiven Sessions außer der aktuellen (`{ revoked: n }`), wirft
+deren Geräte aus laufenden Calls (Epoch-Rotation) und auditiert
+`session.revoked_others` mit der Anzahl.
+
 ## 13. Versionierung
 
 `PROTOCOL_VERSION = 1`. Wire-Objekte tragen `version: 1` (Ratchet-Header,

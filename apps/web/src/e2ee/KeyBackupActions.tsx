@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Alert, Button, Input } from '../components/ui';
 import { useE2EE } from './E2EEProvider';
+import { KeyTransfer } from './KeyTransfer';
 import {
   KEY_BACKUP_MAX_BYTES,
   KEY_BACKUP_TOO_LARGE_MESSAGE,
@@ -230,6 +231,8 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
           </Button>
         </div>
       </form>
+
+      <KeyTransfer onReload={reload} />
     </section>
   );
 }

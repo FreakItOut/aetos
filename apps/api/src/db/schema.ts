@@ -145,6 +145,31 @@ export const sessions = pgTable(
   ],
 );
 
+/**
+ * Kurzlebiger Ende-zu-Ende-verschlüsselter Key-Transfer zwischen zwei Geräten
+ * desselben Nutzers. Der Server sieht nur den bereits verschlüsselten Blob.
+ * Ein Eintrag ist genau einmal abholbar (`consumedAt`) und läuft nach 10
+ * Minuten ab; beides wird ohne Cron beim Erstellen/Zugriff aufgeräumt.
+ */
+export const keyTransfers = pgTable(
+  'key_transfers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Clientseitig verschlüsselter Backup-Blob — niemals loggen. */
+    payload: text('payload').notNull(),
+    expiresAt: tstz('expires_at').notNull(),
+    consumedAt: tstz('consumed_at'),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('key_transfers_user_idx').on(table.userId),
+    index('key_transfers_expires_idx').on(table.expiresAt),
+  ],
+);
+
 export const totpRecoveryCodes = pgTable(
   'totp_recovery_codes',
   {
@@ -435,6 +460,7 @@ export type UserRow = typeof users.$inferSelect;
 export type AppSettingRow = typeof appSettings.$inferSelect;
 export type DeviceRow = typeof devices.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
+export type KeyTransferRow = typeof keyTransfers.$inferSelect;
 export type WebauthnCredentialRow = typeof webauthnCredentials.$inferSelect;
 export type DeviceKeyRow = typeof deviceKeys.$inferSelect;
 export type ConversationRow = typeof conversations.$inferSelect;

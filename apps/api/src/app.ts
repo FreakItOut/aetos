@@ -13,6 +13,7 @@ import { conversationsRoutes } from './routes/conversations';
 import { devicesRoutes } from './routes/devices';
 import { healthRoutes } from './routes/health';
 import { keysRoutes } from './routes/keys';
+import { keyTransferRoutes } from './routes/key-transfer';
 import { meRoutes } from './routes/me';
 import { pushRoutes } from './routes/push';
 import { rtcRoutes } from './routes/rtc';
@@ -29,6 +30,7 @@ import { CallsService, DrizzleCallsRepository } from './services/calls-service';
 import type { AppServices } from './services/container';
 import { ConversationService } from './services/conversation-service';
 import { KeyService } from './services/key-service';
+import { DrizzleKeyTransferRepository, KeyTransferService } from './services/key-transfer-service';
 import { LivekitService, type RoomParticipantRemover } from './services/livekit-service';
 import { MessageService } from './services/message-service';
 import { PresenceService } from './services/presence-service';
@@ -133,6 +135,10 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     audit,
   });
   const keyService = new KeyService({ db: options.db, audit, redis: options.redis });
+  const keyTransfers = new KeyTransferService({
+    repo: new DrizzleKeyTransferRepository(options.db),
+    audit,
+  });
   const userService = new UserService({ db: options.db, presence });
   const livekitService = new LivekitService({
     config,
@@ -211,6 +217,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     authService,
     webauthn,
     keyService,
+    keyTransfers,
     userService,
     conversations: conversationService,
     calls: callsService,
@@ -232,6 +239,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await app.register(attachmentsRoutes(services), { prefix: '/api/v1/attachments' });
   await app.register(rtcRoutes(services), { prefix: '/api/v1/rtc' });
   await app.register(meRoutes(services), { prefix: '/api/v1' });
+  await app.register(keyTransferRoutes(services), { prefix: '/api/v1' });
   await app.register(devicesRoutes(services), { prefix: '/api/v1/devices' });
   await app.register(usersRoutes(services), { prefix: '/api/v1' });
   await app.register(wsTicketRoutes(services), { prefix: '/api/v1/ws' });
