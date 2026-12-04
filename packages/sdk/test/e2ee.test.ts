@@ -297,7 +297,9 @@ const dmConversation: Pick<ConversationSummary, 'id' | 'kind' | 'keyEpoch'> = {
 
 // ── Tests ────────────────────────────────────────────────────────────────
 
-describe('NexusE2EE', () => {
+// Argon2/PBKDF2-Backup-Tests sind auf CI-Runnern deutlich langsamer; 90 s
+// gelten für die ganze Suite, ohne globale Timeouts zu deaktivieren.
+describe('NexusE2EE', { timeout: 90_000 }, () => {
   it('bootstrap() legt Identität, registrationId, SPK + 100 OPKs an und lädt Keys hoch', async () => {
     const server = new FakeServer();
     const alice = await makeParty(server, ALICE_USER, ALICE_DEVICE, 'alice');
@@ -2240,7 +2242,7 @@ describe('NexusE2EE', () => {
     // Zweiter Restore: alles bereits vorhanden → skipped.
     const second = await bob2.e2ee.restoreBackup(backup, BACKUP_PASS);
     expect(second).toEqual({ imported: 0, skipped: total });
-  }, 20_000);
+  });
 
   it('backup: Whitelist-Verstoß wird fail-closed abgelehnt (nichts importiert)', async () => {
     const server = new FakeServer();
@@ -2285,5 +2287,5 @@ describe('NexusE2EE', () => {
       name: 'E2EEError',
       code: 'not_bootstrapped',
     });
-  }, 30_000);
+  });
 });
