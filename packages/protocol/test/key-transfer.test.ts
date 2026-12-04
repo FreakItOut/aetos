@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   KEY_TRANSFER_TTL_SECONDS,
@@ -7,6 +6,12 @@ import {
   keyTransferPayloadSchema,
   revokeOtherSessionsResponseSchema,
 } from '../src/index';
+
+/**
+ * Node 22 stellt die Web-Crypto-API global bereit. Das Protocol-Test-tsconfig
+ * hat bewusst keine Node-/DOM-Typen, daher hier die minimale lokale Signatur.
+ */
+declare const crypto: { randomUUID(): string };
 
 describe('Key-Transfer-Protokoll', () => {
   it('übernimmt den Payload unverändert (kein Trim)', () => {
@@ -27,7 +32,7 @@ describe('Key-Transfer-Protokoll', () => {
   });
 
   it('validiert Antwort-DTOs', () => {
-    const id = randomUUID();
+    const id = crypto.randomUUID();
     expect(
       createKeyTransferResponseSchema.safeParse({
         id,
