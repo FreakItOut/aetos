@@ -45,13 +45,33 @@ function setRangeValue(page: Page, testId: string, value: string): Promise<void>
 test.describe('Einstellungen 0.6', () => {
   test('Sektionsnavigation, Darstellung persistiert, Anzeigename speichern', async ({
     browser,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(300_000);
 
     const alice = await registerUser(browser, 'alice');
 
     try {
       await openSettings(alice.page);
+
+      // Mobil: Sektionsleiste bleibt beim Scrollen sticky und wechselt Sektion.
+      if (testInfo.project.name === 'mobile') {
+        await openSettingsSection(alice.page, 'appearance');
+        const mobileNav = alice.page.getByTestId('settings-mobile-nav');
+        await expect(mobileNav).toBeVisible();
+        expect(await mobileNav.evaluate((element) => getComputedStyle(element).position)).toBe(
+          'sticky',
+        );
+        await alice.page.evaluate(() => window.scrollTo(0, 900));
+        await expect(mobileNav).toBeInViewport();
+        const navBox = await mobileNav.boundingBox();
+        expect(navBox).not.toBeNull();
+        if (navBox !== null) expect(navBox.y).toBeLessThan(40);
+
+        await alice.page.getByTestId('settings-section-select').selectOption('data');
+        await expect(alice.page.getByTestId('settings-section-data')).toBeVisible();
+        await expect(mobileNav).toBeInViewport();
+        await alice.page.evaluate(() => window.scrollTo(0, 0));
+      }
 
       // Alle Bereiche sind über Sidebar (Desktop) bzw. Select (Mobil) erreichbar.
       for (const section of SECTIONS) {
@@ -129,9 +149,10 @@ test.describe('Einstellungen 0.6', () => {
 
   test('Benachrichtigungen, Chat-Preferences, Lesebestätigungen und Bild-Platzhalter', async ({
     browser,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(300_000);
 
+    const mobile = testInfo.project.name === 'mobile';
     const alice = await registerUser(browser, 'alice');
     const bob = await registerUser(browser, 'bob');
     const pageErrors: string[] = [];
@@ -204,6 +225,21 @@ test.describe('Einstellungen 0.6', () => {
       });
       expect(await readRequest, 'markRead trotz deaktivierter Lesebestätigungen').toBe(false);
 
+      // Mobil: Backup-Hinweis ist auf max. 2 Zeilen begrenzt und bleibt flach.
+      if (mobile) {
+        const banner = alice.page.getByTestId('backup-reminder');
+        await expect(banner).toBeVisible();
+        const bannerBox = await banner.boundingBox();
+        expect(bannerBox).not.toBeNull();
+        if (bannerBox !== null) expect(bannerBox.height).toBeLessThan(90);
+        const bannerBody = alice.page.getByTestId('backup-reminder-body');
+        expect(
+          await bannerBody.evaluate((element) =>
+            getComputedStyle(element).getPropertyValue('-webkit-line-clamp'),
+          ),
+        ).toBe('2');
+      }
+
       // ── Bild-Platzhalter bei Auto-Load aus, Klick lädt. ───────────────
       await alice.page.getByTestId('message-attach-input').setInputFiles({
         name: 'pixel.png',
@@ -219,6 +255,47 @@ test.describe('Einstellungen 0.6', () => {
       await expect(imageCard.getByTestId('file-image-preview')).toBeVisible({
         timeout: 60_000,
       });
+
+      // Touch: „…“ öffnet das fixierte Sheet; Escape/Außenklick schließen,
+      // Aktion (Antworten) funktioniert. Desktop: Hover zeigt Einzelaktionen.
+      if (mobile) {
+        const trigger = alice.page.getByTestId('message-actions-trigger').first();
+        const menu = alice.page.getByTestId('message-actions-menu');
+        await expect(trigger).toBeVisible();
+        await trigger.click();
+        await expect(menu).toBeVisible();
+        await expect(menu).toBeInViewport();
+        await alice.page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+
+        await trigger.click();
+        await expect(menu).toBeVisible();
+        await alice.page.getByTestId('message-list').click({ position: { x: 8, y: 8 } });
+        await expect(menu).toHaveCount(0);
+
+        await trigger.click();
+        await alice.page.getByTestId('message-action-reply').click();
+        await expect(menu).toHaveCount(0);
+        const cancelReply = alice.page.getByRole('button', { name: 'Antwort abbrechen' });
+        await expect(cancelReply).toBeVisible();
+        await alice.page.keyboard.press('Escape');
+        await expect(cancelReply).toHaveCount(0);
+      } else {
+        const messageRow = alice.page.locator('main li').filter({ hasText: marker }).first();
+        await messageRow.getByText(marker, { exact: true }).hover();
+        const reply = messageRow.getByTestId('message-action-reply');
+        await expect(reply).toBeVisible();
+        await expect
+          .poll(
+            () =>
+              reply.evaluate(
+                (element) => getComputedStyle(element.parentElement as HTMLElement).opacity,
+              ),
+            { timeout: 5_000 },
+          )
+          .toBe('1');
+        await expect(alice.page.getByTestId('message-actions-trigger')).toHaveCount(0);
+      }
 
       // ── Stummschalten: Header-Glocke + Symbol in der Liste. ───────────
       const mute = alice.page.getByTestId('conversation-mute');

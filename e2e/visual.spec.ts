@@ -45,13 +45,30 @@ test.describe('Visueller Smoke', () => {
         path: path.join(dir, mobile ? 'mobile-chat.png' : 'desktop-chat.png'),
         fullPage: true,
       });
+      if (mobile) {
+        const overflow = await alice.page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, 'horizontaler Overflow im mobilen Chat').toBeLessThanOrEqual(1);
+      }
 
       await openSettings(alice.page);
       await openSettingsSection(alice.page, 'appearance');
+      if (mobile) {
+        await expect(alice.page.getByTestId('settings-mobile-nav')).toBeVisible();
+      }
       await alice.page.screenshot({
         path: path.join(dir, mobile ? 'mobile-settings.png' : 'desktop-settings.png'),
         fullPage: true,
       });
+      if (mobile) {
+        const overflow = await alice.page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, 'horizontaler Overflow in den mobilen Einstellungen').toBeLessThanOrEqual(
+          1,
+        );
+      }
 
       if (!mobile) {
         await goToChat(alice.page);
