@@ -68,15 +68,17 @@ export async function closeSidebar(page: Page): Promise<void> {
   if (!isMobileLayout(page)) return;
   const sidebar = page.locator('aside[aria-label="Seitenleiste"]');
   const box = await sidebar.boundingBox();
-  if (box === null || box.x < 0) return;
+  if (box === null) return;
+  const offscreenX = -box.width + 1;
+  if (box.x <= offscreenX) return;
 
   // Die Auswahl einer Konversation startet bereits die Schließ-Animation;
   // Escape ist dort ein No-op. Bei offenem Drawer (nach Konversation anlegen)
   // schließt der globale Escape-Handler ihn zuverlässig.
-  await page.keyboard.press('Escape');
+  if (box.x >= 0) await page.keyboard.press('Escape');
   await expect
-    .poll(async () => (await sidebar.boundingBox())?.x ?? 0, { timeout: 10_000 })
-    .toBeLessThan(0);
+    .poll(async () => (await sidebar.boundingBox())?.x ?? offscreenX, { timeout: 10_000 })
+    .toBeLessThanOrEqual(offscreenX);
 }
 
 /**
@@ -395,6 +397,34 @@ export async function openConversation(page: Page, title: string): Promise<void>
   await item.click();
   await expect(page.getByTestId('message-input')).toBeVisible({ timeout: 20_000 });
   await closeSidebar(page);
+}
+
+/** Führt eine Nachrichtenaktion über Desktop-Hover bzw. das Touch-„…“-Sheet aus. */
+async function runMessageAction(page: Page, body: string, actionTestId: string): Promise<void> {
+  const row = page.locator('main li').filter({ hasText: body }).first();
+  await expect(row).toBeVisible({ timeout: 45_000 });
+  const mobile = (page.viewportSize()?.width ?? 1280) < 1024;
+  if (mobile) {
+    await row.getByTestId('message-actions-trigger').click();
+    await page.getByTestId(actionTestId).click();
+  } else {
+    await row.getByText(body, { exact: true }).hover();
+    await row.getByTestId(actionTestId).click();
+  }
+}
+
+/** Pinnt eine Nachricht über die UI und wartet auf den Pin-Indikator. */
+export async function pinMessage(page: Page, body: string): Promise<void> {
+  await runMessageAction(page, body, 'message-action-pin');
+  const row = page.locator('main li').filter({ hasText: body }).first();
+  await expect(row.getByTestId('message-pinned-indicator')).toBeVisible({ timeout: 30_000 });
+}
+
+/** Entfernt einen Pin über die UI. */
+export async function unpinMessage(page: Page, body: string): Promise<void> {
+  await runMessageAction(page, body, 'message-action-pin');
+  const row = page.locator('main li').filter({ hasText: body }).first();
+  await expect(row.getByTestId('message-pinned-indicator')).toHaveCount(0, { timeout: 30_000 });
 }
 
 /** Öffnet die bereits vorhandene DM in der Seitenleiste. */

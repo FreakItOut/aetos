@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.7.1] – 2026-12-04
+
+### Behoben
+
+- Stummschalt- und Mehr-Menü im Chat-Header wurden von der Nachrichtenebene
+  überlagert; beide rendern jetzt per Portal über allen Ebenen, mit
+  Viewport-Kollision, Tastatur/Fokus und zuverlässigem Maus-/Touch-Klick.
+- E2E-Settings-Spec an das neue Dauer-Menü angepasst (CI-Smoke).
 ## [0.7.0 / 0.8.0] – 2026-12-04
 
 ### Hinzugefügt

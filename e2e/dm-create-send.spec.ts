@@ -45,15 +45,16 @@ test.describe('DM anlegen und sofort senden', () => {
         timeout: 45_000,
       });
 
+      const main = alice.page.locator('main');
       // … und nicht versehentlich in der zuvor offenen Bob-DM.
       await openConversation(alice.page, bob.displayName);
-      await expect(alice.page.getByText(toBob, { exact: true })).toBeVisible({
+      await expect(main.getByText(toBob, { exact: true })).toBeVisible({
         timeout: 45_000,
       });
-      await expect(alice.page.getByText(toCarol, { exact: true })).toHaveCount(0);
+      await expect(main.getByText(toCarol, { exact: true })).toHaveCount(0);
 
       await openConversation(alice.page, carol.displayName);
-      await expect(alice.page.getByText(toCarol, { exact: true })).toBeVisible({
+      await expect(main.getByText(toCarol, { exact: true })).toBeVisible({
         timeout: 45_000,
       });
     } finally {

@@ -54,7 +54,7 @@ test.describe('Verschlüsselte Dateianhänge', () => {
         { timeout: 60_000 },
       );
 
-      await bobCard.getByRole('button', { name: 'Download', exact: true }).click();
+      await bobCard.getByTestId('file-download').click();
 
       const download = await downloadPromise;
       const urlsResponse = await urlsPromise;

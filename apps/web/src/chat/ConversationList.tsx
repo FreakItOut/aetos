@@ -260,7 +260,11 @@ export function ConversationList({
                         {last ? (
                           <span className="flex shrink-0 items-center gap-1 text-[10px] tabular-nums text-nx-faint">
                             {muted ? (
-                              <span title={muteText} aria-label={muteText}>
+                              <span
+                                data-testid="conversation-muted-indicator"
+                                title={muteText}
+                                aria-label={muteText}
+                              >
                                 <BellOffIcon size={11} />
                               </span>
                             ) : null}
@@ -268,6 +272,7 @@ export function ConversationList({
                           </span>
                         ) : muted ? (
                           <span
+                            data-testid="conversation-muted-indicator"
                             className="shrink-0 text-nx-faint"
                             title={muteText}
                             aria-label={muteText}

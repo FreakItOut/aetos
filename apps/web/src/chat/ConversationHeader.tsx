@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Badge, Button } from '../components/ui';
 import {
@@ -94,6 +95,10 @@ export function ConversationHeader({
   const { language, t } = useI18n();
   const [openMenu, setOpenMenu] = useState<'mute' | 'more' | null>(null);
   const actionsRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const muteAnchorRef = useRef<HTMLSpanElement | null>(null);
+  const moreAnchorRef = useRef<HTMLSpanElement | null>(null);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 192 });
   const title = conversationTitle(conversation, myUserId, language);
   const avatarMember =
     conversation.members.find((member) => member.userId !== myUserId) ?? conversation.members[0];
@@ -108,6 +113,17 @@ export function ConversationHeader({
         ? `${t('chat.muted')} · ${t(MUTE_UNIT_KEYS[remaining.unit], { count: remaining.count })}`
         : t('chat.muted')
     : t('chat.header.mute');
+  const activeMuteOption: MuteDuration = !muted
+    ? 'off'
+    : mutedUntil === null
+      ? 'forever'
+      : remaining === null
+        ? 'off'
+        : remaining.unit === 'minutes'
+          ? '1h'
+          : remaining.unit === 'hours' && remaining.count <= 8
+            ? '8h'
+            : '1w';
 
   useEffect(() => {
     if (openMenu === null) return;
@@ -115,10 +131,14 @@ export function ConversationHeader({
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       setOpenMenu(null);
+      const anchor = openMenu === 'mute' ? muteAnchorRef.current : moreAnchorRef.current;
+      anchor?.querySelector<HTMLElement>('button')?.focus();
     };
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target;
-      if (target instanceof Node && actionsRef.current?.contains(target) === true) return;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) === true) return;
+      if (actionsRef.current?.contains(target) === true) return;
       setOpenMenu(null);
     };
     document.addEventListener('keydown', onKeyDown);
@@ -126,6 +146,39 @@ export function ConversationHeader({
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [openMenu]);
+
+  useLayoutEffect(() => {
+    if (openMenu === null) return undefined;
+    const anchor = openMenu === 'mute' ? muteAnchorRef.current : moreAnchorRef.current;
+    if (anchor === null) return undefined;
+    const reposition = (): void => {
+      const rect = anchor.getBoundingClientRect();
+      const width = Math.min(
+        openMenu === 'mute' ? 192 : 208,
+        Math.max(160, window.innerWidth - 16),
+      );
+      const menuHeight = menuRef.current?.offsetHeight ?? (openMenu === 'mute' ? 220 : 180);
+      const margin = 8;
+      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+      const left = Math.min(Math.max(margin, rect.right - width), maxLeft);
+      let top = rect.bottom + 6;
+      if (top + menuHeight > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - menuHeight - 6);
+      }
+      setMenuPos({ top, left, width });
+    };
+    reposition();
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    const firstItem = menuRef.current?.querySelector<HTMLElement>(
+      '[role="menuitemradio"][aria-checked="true"], [role="menuitem"]',
+    );
+    firstItem?.focus();
+    return () => {
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
     };
   }, [openMenu]);
 
@@ -252,136 +305,157 @@ export function ConversationHeader({
         ) : null}
 
         {onSetMute !== undefined ? (
-          <Button
-            data-testid="conversation-mute"
-            variant="subtle"
-            className={`nx-btn-icon ${muted ? 'bg-nx-accent-soft text-nx-accent' : ''}`}
-            aria-label={muteLabel}
-            title={muteLabel}
-            aria-haspopup="menu"
-            aria-expanded={openMenu === 'mute'}
-            onClick={() => setOpenMenu((current) => (current === 'mute' ? null : 'mute'))}
-          >
-            {muted ? <BellOffIcon size={17} /> : <BellIcon size={17} />}
-          </Button>
-        ) : null}
-
-        <Button
-          data-testid="conversation-menu"
-          variant="subtle"
-          className={`nx-btn-icon ${openMenu === 'more' ? 'bg-nx-accent-soft text-nx-accent' : ''}`}
-          aria-label={t('chat.header.more')}
-          title={t('chat.header.more')}
-          aria-haspopup="menu"
-          aria-expanded={openMenu === 'more'}
-          onClick={() => setOpenMenu((current) => (current === 'more' ? null : 'more'))}
-        >
-          <MoreHorizontalIcon size={18} />
-        </Button>
-
-        {openMenu === 'mute' && onSetMute !== undefined ? (
-          <div
-            data-testid="conversation-mute-menu"
-            role="menu"
-            aria-label={t('chat.mute.title')}
-            className="nx-card absolute top-full right-0 z-40 mt-1 w-48 overflow-hidden p-1"
-          >
-            {MUTE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="menuitem"
-                data-testid={`conversation-mute-${option.value}`}
-                onClick={() => {
-                  onSetMute(option.value);
-                  setOpenMenu(null);
-                }}
-                className="focus-ring flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
-              >
-                <span>{t(option.labelKey)}</span>
-                {option.value === 'off' && !muted ? (
-                  <CheckIcon size={14} />
-                ) : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        {openMenu === 'more' ? (
-          <div
-            data-testid="conversation-more-menu"
-            role="menu"
-            aria-label={t('chat.header.more')}
-            className="nx-card absolute top-full right-0 z-40 mt-1 w-52 overflow-hidden p-1"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              data-testid="conversation-menu-safety"
-              onClick={() => {
-                setOpenMenu(null);
-                onOpenSafetyNumber();
-              }}
-              className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+          <span ref={muteAnchorRef} className="inline-flex">
+            <Button
+              data-testid="conversation-mute"
+              variant="subtle"
+              className={`nx-btn-icon ${muted ? 'bg-nx-accent-soft text-nx-accent' : ''}`}
+              aria-label={muteLabel}
+              title={muteLabel}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'mute'}
+              onClick={() => setOpenMenu((current) => (current === 'mute' ? null : 'mute'))}
             >
-              <ShieldIcon size={15} />
-              {t('chat.header.safety')}
-            </button>
-            {!membersDisabled ? (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="conversation-menu-members"
-                aria-pressed={showMembers}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onToggleMembers();
-                }}
-                className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
-              >
-                <PanelIcon size={15} />
-                <span className="flex-1">
-                  {showMembers ? t('chat.header.hideMembers') : t('chat.header.showMembers')}
-                </span>
-              </button>
-            ) : null}
-            {onRename !== undefined && conversation.kind === 'group' ? (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="conversation-menu-rename"
-                onClick={() => {
-                  setOpenMenu(null);
-                  const next = window.prompt(
-                    t('chat.header.renamePrompt'),
-                    conversation.title ?? '',
-                  );
-                  if (next !== null && next.trim() !== '') onRename(next.trim());
-                }}
-                className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
-              >
-                <PencilIcon size={15} />
-                {t('chat.header.rename')}
-              </button>
-            ) : null}
-            {onToggleArchive !== undefined ? (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="conversation-archive-toggle"
-                onClick={() => {
-                  setOpenMenu(null);
-                  onToggleArchive();
-                }}
-                className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
-              >
-                {archived ? <ArchiveRestoreIcon size={15} /> : <ArchiveIcon size={15} />}
-                {archived ? t('chat.archive.restore') : t('chat.archive.action')}
-              </button>
-            ) : null}
-          </div>
+              {muted ? <BellOffIcon size={17} /> : <BellIcon size={17} />}
+            </Button>
+          </span>
         ) : null}
+
+        <span ref={moreAnchorRef} className="inline-flex">
+          <Button
+            data-testid="conversation-menu"
+            variant="subtle"
+            className={`nx-btn-icon ${openMenu === 'more' ? 'bg-nx-accent-soft text-nx-accent' : ''}`}
+            aria-label={t('chat.header.more')}
+            title={t('chat.header.more')}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'more'}
+            onClick={() => setOpenMenu((current) => (current === 'more' ? null : 'more'))}
+          >
+            <MoreHorizontalIcon size={18} />
+          </Button>
+        </span>
       </div>
+      {typeof document !== 'undefined' && openMenu === 'mute' && onSetMute !== undefined
+        ? createPortal(
+            <div
+              ref={menuRef}
+              data-testid="conversation-mute-menu"
+              role="menu"
+              aria-label={t('chat.mute.title')}
+              style={{
+                position: 'fixed',
+                top: menuPos.top,
+                left: menuPos.left,
+                width: menuPos.width,
+              }}
+              className="nx-card z-[1000] max-h-[min(70vh,24rem)] overflow-y-auto p-1"
+            >
+              {MUTE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={activeMuteOption === option.value}
+                  data-testid={`conversation-mute-${option.value}`}
+                  onClick={() => {
+                    onSetMute(option.value);
+                    setOpenMenu(null);
+                  }}
+                  className="focus-ring flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+                >
+                  <span>{t(option.labelKey)}</span>
+                  {activeMuteOption === option.value ? <CheckIcon size={14} /> : null}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
+      {typeof document !== 'undefined' && openMenu === 'more'
+        ? createPortal(
+            <div
+              ref={menuRef}
+              data-testid="conversation-more-menu"
+              role="menu"
+              aria-label={t('chat.header.more')}
+              style={{
+                position: 'fixed',
+                top: menuPos.top,
+                left: menuPos.left,
+                width: menuPos.width,
+              }}
+              className="nx-card z-[1000] max-h-[min(70vh,24rem)] overflow-y-auto p-1"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="conversation-menu-safety"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenSafetyNumber();
+                }}
+                className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+              >
+                <ShieldIcon size={15} />
+                {t('chat.header.safety')}
+              </button>
+              {!membersDisabled ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="conversation-menu-members"
+                  aria-pressed={showMembers}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onToggleMembers();
+                  }}
+                  className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+                >
+                  <PanelIcon size={15} />
+                  <span className="flex-1">
+                    {showMembers ? t('chat.header.hideMembers') : t('chat.header.showMembers')}
+                  </span>
+                </button>
+              ) : null}
+              {onRename !== undefined && conversation.kind === 'group' ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="conversation-menu-rename"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    const next = window.prompt(
+                      t('chat.header.renamePrompt'),
+                      conversation.title ?? '',
+                    );
+                    if (next !== null && next.trim() !== '') onRename(next.trim());
+                  }}
+                  className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+                >
+                  <PencilIcon size={15} />
+                  {t('chat.header.rename')}
+                </button>
+              ) : null}
+              {onToggleArchive !== undefined ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="conversation-archive-toggle"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onToggleArchive();
+                  }}
+                  className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+                >
+                  {archived ? <ArchiveRestoreIcon size={15} /> : <ArchiveIcon size={15} />}
+                  {archived ? t('chat.archive.restore') : t('chat.archive.action')}
+                </button>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
     </header>
   );
 }
