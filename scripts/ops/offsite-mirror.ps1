@@ -43,6 +43,17 @@ if (-not (Test-Path $source)) { Fail "Quelle fehlt: $source" }
 $latest = Get-ChildItem $source -File -Filter 'nexus-*.tar.gz.enc' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $latest) { Fail "Kein Archiv in $source gefunden" }
 
+# Schutz gegen Scheinsicherheit: liegen Quelle und Ziel auf demselben
+# Datentraeger, ist das KEINE zweite Kopie (Plattenfehler trifft beide).
+$sourceDrive = (Get-Item $source).PSDrive.Name
+$targetParent = Split-Path -Qualifier $target
+if ($targetParent) {
+  $targetDrive = $targetParent.TrimEnd(':')
+  if ($targetDrive -eq $sourceDrive -and -not $config.allowSameDisk) {
+    Fail "Ziel $target liegt auf demselben Datentraeger wie die Quelle ($($sourceDrive):). Das ist keine zweite Kopie. Bitte USB/NAS/Cloud waehlen oder allowSameDisk=true setzen."
+  }
+}
+
 # Ziel kann ein Ordner (lokal/USB/NAS) oder ein OneDrive-Pfad sein.
 if (-not (Test-Path $target)) {
   try { New-Item -ItemType Directory -Path $target -Force | Out-Null } catch { Fail "Ziel nicht erreichbar: $target" }
