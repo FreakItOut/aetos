@@ -270,10 +270,8 @@ test.describe('Einstellungen 0.6', () => {
       await expect(imageCard.getByTestId('file-image-placeholder')).toBeVisible({
         timeout: 30_000,
       });
-      // Serverbestätigung abwarten: vorher ersetzt die optimistische Nachricht
-      // ihre `local:`-ID durch die Server-ID (Remount) und ein früher Klick auf
-      // „Bild laden" ginge verloren.
-      await expect(imageCard).toContainText(/gesendet|gelesen/, { timeout: 45_000 });
+      // „Bild laden" direkt auf der optimistischen Nachricht: der Wunsch muss
+      // den Remount beim Ersetzen durch die Serverkopie überleben.
       await imageCard.getByTestId('file-image-load').click();
       await expect(imageCard.getByTestId('file-image-preview')).toBeVisible({
         timeout: 60_000,
