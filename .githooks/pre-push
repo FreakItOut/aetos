@@ -1,0 +1,8 @@
+#!/bin/sh
+#
+# Git pre-push hook (Windows-freundlich): delegiert an PowerShell.
+# Git fuehrt Hooks ueber sh aus; stdin (die zu pushenden Refs) wird
+# unveraendert durchgereicht.
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$SCRIPT_DIR/pre-push.ps1"

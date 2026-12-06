@@ -1,0 +1,30 @@
+#!/bin/sh
+#
+# Git commit-msg hook: erzwingt Conventional Commits (kurz und pragmatisch).
+# Erlaubte Typen: feat, fix, refactor, perf, test, docs, build, ci, chore, style, revert.
+
+MSG_FILE="$1"
+FIRST_LINE=$(head -n 1 "$MSG_FILE")
+
+# Merge-/Revert-Commits und Fixup/Squash durchlassen.
+case "$FIRST_LINE" in
+  "Merge "*|Revert*|fixup!*|squash!*|"Initial commit"*) exit 0 ;;
+esac
+
+if ! printf '%s' "$FIRST_LINE" | grep -Eq '^(feat|fix|refactor|perf|test|docs|build|ci|chore|style|revert)(\([a-zA-Z0-9._/ -]+\))?!?: .{3,}$'; then
+  echo ""
+  echo "  X  Commit-Nachricht passt nicht zu Conventional Commits."
+  echo "     Beispiel:  feat(chat): Offline-Outbox fuer Nachrichten"
+  echo "     Erlaubt:   feat fix refactor perf test docs build ci chore style revert"
+  echo ""
+  exit 1
+fi
+
+if [ "$(printf '%s' "$FIRST_LINE" | wc -c)" -gt 100 ]; then
+  echo ""
+  echo "  X  Erste Zeile ist laenger als 100 Zeichen - bitte kuerzen."
+  echo ""
+  exit 1
+fi
+
+exit 0
