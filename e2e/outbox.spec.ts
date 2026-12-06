@@ -16,7 +16,7 @@ import {
 } from './helpers';
 
 /**
- * Offline-Outbox (Client 1.1.0).
+ * Offline-Outbox (Client 1.1.x).
  *
  * `blockMessageSend` lässt Verschlüsselung und Geräteabfrage durch und blockiert
  * nur den POST auf `/messages`. Das ist derselbe Zustand wie ein
@@ -92,14 +92,7 @@ test.describe('Offline-Outbox', () => {
     }
   });
 
-  /**
-   * Blockiert: `outboxAliveRef` wird beim StrictMode-Cleanup auf `false` gesetzt
-   * und beim Remount nie wieder `true`. Damit kehrt `flushOutboxNow` sofort
-   * zurück und weder `online`-Event, `socket open`, Mount noch „Jetzt senden“
-   * schicken die wartende Nachricht. Der Outbox-Eintrag selbst ist korrekt.
-   * Fix: `outboxAliveRef` im Mount-Effekt wieder auf `true` setzen.
-   */
-  test.fixme('Reconnect/„Jetzt senden“ stellt die wartende Nachricht genau einmal zu', async ({
+  test('Reconnect/„Jetzt senden“ stellt die wartende Nachricht genau einmal zu', async ({
     browser,
   }) => {
     test.setTimeout(300_000);
@@ -137,19 +130,16 @@ test.describe('Offline-Outbox', () => {
       await expect(alice.page.getByText(marker, { exact: true })).toHaveCount(1, {
         timeout: 60_000,
       });
+      // Auch nach erneutem Verbinden bleibt es bei einer Kopie.
+      await alice.page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await alice.page.waitForTimeout(3_000);
+      await expect(bob.page.getByText(marker, { exact: true })).toHaveCount(1);
     } finally {
       await closeUsers(alice, bob);
     }
   });
 
-  /**
-   * Blockiert: Bei `context.setOffline(true)` scheitert `sendPayload` schon an
-   * `apiClient.conversationDevices` (vor der Verschlüsselung). Der Fehler wird
-   * als endgültig behandelt → „Nicht gesendet“ + „Erneut senden“, statt den
-   * Ciphertext in die Outbox zu legen. Fix: Geräteabfrage bei Netzfehlern in
-   * die Outbox fallen lassen (oder Geräte aus dem Konversations-State nutzen).
-   */
-  test.fixme('echtes Offline-Senden landet in der Outbox', async ({ browser }) => {
+  test('echtes Offline-Senden landet in der Outbox', async ({ browser }) => {
     test.setTimeout(300_000);
 
     const alice = await registerUser(browser, 'alice');
@@ -173,6 +163,12 @@ test.describe('Offline-Outbox', () => {
       await alice.context.setOffline(false);
       await expect(alice.page.getByTestId('outbox-banner')).toHaveCount(0, { timeout: 120_000 });
       await expect(bob.page.getByText(marker, { exact: true })).toBeVisible({ timeout: 90_000 });
+      await expect(bob.page.getByText(marker, { exact: true })).toHaveCount(1);
+      await expect(alice.page.getByText(marker, { exact: true })).toHaveCount(1);
+
+      // Kein Duplikat nach einem weiteren Verbindungs-Event.
+      await alice.page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await alice.page.waitForTimeout(3_000);
       await expect(bob.page.getByText(marker, { exact: true })).toHaveCount(1);
     } finally {
       await closeUsers(alice, bob);
@@ -243,6 +239,42 @@ test.describe('Offline-Outbox', () => {
       await shot('light');
     } finally {
       await closeUsers(alice, bob, carol);
+    }
+  });
+
+  test('Lazy-Markdown offline: Klartext-Fallback statt Chat-Crash', async ({ browser }) => {
+    test.setTimeout(300_000);
+
+    const alice = await registerUser(browser, 'alice');
+    const bob = await registerUser(browser, 'bob');
+    const pageErrors: string[] = [];
+    alice.page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    try {
+      await createDm(bob, alice);
+      const marker = `markdown-${randomBytes(4).toString('hex')}`;
+      await sendMessage(bob.page, `**${marker}**`);
+
+      // Lazy-Chunk blockieren, bevor die Nachricht zum ersten Mal gerendert wird.
+      const chunk = '**/src/chat/MessageMarkdown.tsx*';
+      await alice.context.route(chunk, (route) => route.abort('internetdisconnected'));
+
+      await openDm(alice.page, bob.displayName);
+      // Chat bleibt bedienbar; der Text erscheint als Klartext-Fallback.
+      const fallback = alice.page.getByTestId('message-markdown-fallback');
+      await expect(fallback.first()).toBeVisible({ timeout: 45_000 });
+      await expect(fallback.first()).toContainText(marker);
+      await expect(alice.page.getByTestId('message-input')).toBeEnabled();
+
+      // Kein React-Crash durch den fehlgeschlagenen dynamischen Import.
+      expect(
+        pageErrors.filter((text) => /MessageMarkdown|dynamically imported/i.test(text)),
+      ).toEqual([]);
+
+      // Senden funktioniert weiterhin.
+      await sendMessage(alice.page, `nach-fallback-${randomBytes(3).toString('hex')}`);
+    } finally {
+      await closeUsers(alice, bob);
     }
   });
 
