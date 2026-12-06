@@ -199,8 +199,13 @@ export function Composer({
   }, [replyTo, editing, onCancelReply, onCancelEdit]);
 
   // Aufnahme beim Unmount hart beenden; es darf kein Upload mehr starten.
-  useEffect(
-    () => () => {
+  // StrictMode führt den Effekt im Dev-Modus cleanup → setup aus. Wie bei der
+  // Outbox muss der Lifecycle-Ref beim (Re-)Mount wieder auf „aktiv" stehen.
+  useEffect(() => {
+    unmountedRef.current = false;
+    cancelledRef.current = false;
+    stoppingRef.current = false;
+    return () => {
       unmountedRef.current = true;
       cancelledRef.current = true;
       const recorder = recorderRef.current;
@@ -215,9 +220,8 @@ export function Composer({
         }
       }
       cleanupRecording();
-    },
-    [],
-  );
+    };
+  }, []);
 
   function cleanupRecording(): void {
     if (recordingTimerRef.current !== null) {
@@ -239,7 +243,11 @@ export function Composer({
     recorderRef.current = null;
     chunksRef.current = [];
     stoppingRef.current = false;
-    if (!unmountedRef.current) setRecordingLevel(0);
+    if (!unmountedRef.current) {
+      setRecordingLevel(0);
+      setRecording(false);
+      setRecordingSeconds(0);
+    }
   }
 
   function startLevelMeter(stream: MediaStream): void {

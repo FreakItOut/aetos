@@ -14,7 +14,7 @@ vi.mock('../src/e2ee/E2EEProvider', () => ({
   useE2EE: () => ({ e2ee: e2eeMock }),
 }));
 
-import { FileAttachment } from '../src/chat/FileAttachment';
+import { FileAttachment, resetImageLoadRequests } from '../src/chat/FileAttachment';
 
 const reference: FileReference = {
   attachmentId: 'a1',
@@ -28,6 +28,7 @@ const reference: FileReference = {
 beforeEach(() => {
   localStorage.clear();
   resetPreferencesCache();
+  resetImageLoadRequests();
   updatePreferences({ chat: { ...DEFAULT_PREFERENCES.chat, autoLoadImages: false } });
   e2eeMock.downloadFile.mockReset();
   e2eeMock.downloadFile.mockResolvedValue(new Uint8Array([1, 2, 3, 4]));
@@ -47,6 +48,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   resetPreferencesCache();
+  resetImageLoadRequests();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -106,5 +108,22 @@ describe('Bilder automatisch laden', () => {
 
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+  });
+
+  it('behält „Bild laden" über den Remount nach Serverbestätigung', async () => {
+    e2eeMock.downloadFile
+      .mockImplementationOnce(() => new Promise<Uint8Array>(() => undefined))
+      .mockResolvedValueOnce(new Uint8Array([1, 2, 3, 4]));
+
+    const { rerender } = render(<FileAttachment key="local:m1" reference={reference} />);
+    fireEvent.click(screen.getByTestId('file-image-load'));
+    await waitFor(() => expect(e2eeMock.downloadFile).toHaveBeenCalledTimes(1));
+
+    // Serverkopie ersetzt die optimistische Nachricht → neuer Key/Remount.
+    rerender(<FileAttachment key="server:m1" reference={reference} />);
+
+    await waitFor(() => expect(e2eeMock.downloadFile).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('file-image-placeholder')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('file-image-preview')).toBeTruthy());
   });
 });

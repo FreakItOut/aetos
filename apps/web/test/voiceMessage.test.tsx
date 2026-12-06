@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Composer } from '../src/chat/Composer';
 
@@ -122,5 +123,20 @@ describe('Sprachnachrichten im Composer', () => {
     await waitFor(() =>
       expect(screen.getByTestId('voice-error').textContent).toContain('nicht unterstützt'),
     );
+  });
+
+  it('bleibt nach StrictMode-Unmount/Remount bedienbar', async () => {
+    const onSendFile = vi.fn().mockResolvedValue(undefined);
+    render(
+      <StrictMode>
+        <Composer {...makeProps({ onSendFile })} />
+      </StrictMode>,
+    );
+
+    fireEvent.click(screen.getByTestId('voice-record'));
+    await screen.findByTestId('voice-recorder');
+
+    fireEvent.click(screen.getByTestId('voice-stop'));
+    await waitFor(() => expect(onSendFile).toHaveBeenCalledTimes(1));
   });
 });

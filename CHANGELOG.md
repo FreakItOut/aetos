@@ -1,3 +1,12 @@
+## [1.2.1] – 2026-12-06
+
+### Behoben
+
+- **„Bild laden“ überlebt den Remount:** Wurde während der optimistischen
+  Nachricht geklickt, ging der Wunsch beim Ersetzen durch die Serverkopie
+  verloren. Der Anforderungszustand hängt jetzt an der Attachment-Referenz.
+- **Sprachnachricht nach StrictMode-Remount:** Lifecycle-Refs wurden beim
+  erneuten Mount nicht zurückgesetzt; der Recorder war danach blockiert.
 ## [1.2.0] – 2026-12-06
 
 ### Hinzugefügt

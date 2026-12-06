@@ -12,6 +12,23 @@ export const FILE_PREVIEW_MAX_BYTES = 20 * 1024 * 1024;
 /** Obergrenze für Textvorschauen (Inhalt wird inline gerendert). */
 export const TEXT_PREVIEW_MAX_BYTES = 256 * 1024;
 
+/**
+ * „Bild laden" muss einen Remount überleben: Beim Ersetzen einer optimistischen
+ * Datei-Nachricht durch die Serverkopie wechselt nur die Nachrichten-ID, die
+ * Attachment-Referenz bleibt gleich. Der Wunsch wird daher pro Referenz
+ * außerhalb der Komponente gehalten.
+ */
+const requestedImageLoads = new Set<string>();
+
+export function attachmentLoadKey(reference: FileReference): string {
+  if (reference.attachmentId !== '') return reference.attachmentId;
+  return `${reference.name}:${reference.fileKey}:${reference.size}`;
+}
+
+export function resetImageLoadRequests(): void {
+  requestedImageLoads.clear();
+}
+
 export type FilePreviewKind = 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'none';
 
 /** Vorschautyp anhand MIME-Typ und Dateiendung (ohne neue API). */
@@ -38,13 +55,15 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
   const autoLoadImages = preferences.chat.autoLoadImages;
   const previewKind = filePreviewKind(reference.mime, reference.name);
   const imageTooLarge = reference.size > FILE_PREVIEW_MAX_BYTES;
+  const imageLoadKey = attachmentLoadKey(reference);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [imageRequested, setImageRequested] = useState(false);
-  const [imageNear, setImageNear] = useState(false);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageRequested, setImageRequested] = useState(() =>
+    requestedImageLoads.has(imageLoadKey),
+  );
+  const [imageNear, setImageNear] = useState(false);  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -67,9 +86,13 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
   const [textError, setTextError] = useState<string | null>(null);
   const textRequestRef = useRef(0);
 
-  // Auto-Laden erst kurz vor dem Viewport starten (300px Vorlauf).
+  // Referenzwechsel oder Remount: einmal angeforderte Bilder bleiben angefordert.
   useEffect(() => {
-    if (previewKind !== 'image' || !autoLoadImages || imageRequested) return undefined;
+    if (requestedImageLoads.has(imageLoadKey)) setImageRequested(true);
+  }, [imageLoadKey]);
+
+  // Auto-Laden erst kurz vor dem Viewport starten (300px Vorlauf).
+  useEffect(() => {    if (previewKind !== 'image' || !autoLoadImages || imageRequested) return undefined;
     const element = imageBoxRef.current;
     if (typeof IntersectionObserver === 'undefined' || element === null) {
       setImageNear(true);
@@ -415,7 +438,10 @@ export function FileAttachment({ reference }: { reference: FileReference }): Rea
                 variant="ghost"
                 type="button"
                 className="px-2.5 py-1.5 text-xs"
-                onClick={() => setImageRequested(true)}
+                onClick={() => {
+                  requestedImageLoads.add(imageLoadKey);
+                  setImageRequested(true);
+                }}
               >
                 {t('file.loadImage')}
               </Button>
