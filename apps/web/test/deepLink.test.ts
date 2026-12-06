@@ -35,11 +35,17 @@ function captureLinkEvent(): { listener: ReturnType<typeof vi.fn>; dispose: () =
 beforeEach(() => {
   cancelPendingServerLink();
   window.localStorage.clear();
+  // Der Test asserts `currentUrl` gegen den same-origin-Default. Im Release-Runner
+  // ist `VITE_API_URL` gesetzt (Build-Default der Desktop-App) — dann liefert
+  // `getServerUrl()` diese URL statt `/api/v1`. Der Test ist damit umgebungs-
+  // abhängig, nicht storage-abhängig: hier explizit auf den Testdefault pinnen.
+  vi.stubEnv('VITE_API_URL', '');
 });
 
 afterEach(() => {
   cancelPendingServerLink();
   window.localStorage.clear();
+  vi.unstubAllEnvs();
 });
 
 describe('parseServerDeepLink', () => {

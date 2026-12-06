@@ -2150,7 +2150,9 @@ describe('NexusE2EE', { timeout: 90_000 }, () => {
     for (const key of keys) {
       expect(key.startsWith('plaintext/') || key.startsWith('senderkey/')).toBe(true);
     }
-  }, 15_000);
+    // Kein Einzel-Timeout: es gilt das Suite-Limit (90 s). Ein eigener, kleinerer
+    // Deckel (vorher 15 s) riss auf langsamen Runnern, obwohl die Suite 90 s hat.
+  });
 
   it('backup: Restore füllt frischen Store, Cache + Sender-Key nutzbar, neue Sessions', async () => {
     const server = new FakeServer();
