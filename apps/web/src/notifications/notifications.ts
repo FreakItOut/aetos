@@ -2,6 +2,11 @@ import type { MessageKind } from '@nexus/protocol';
 import { translate, type Language } from '../i18n/I18nProvider';
 import { currentPreferences, isConversationMuted, isQuietHoursActive } from '../lib/preferences';
 import { playNotificationSound } from '../lib/notificationSound';
+import {
+  callNotificationActions,
+  messageNotificationActions,
+  type NotificationActionSpec,
+} from './notificationActions';
 
 /**
  * Web-Notifications (Browser). Datenschutz-Default: Inhalt AUS — standardmäßig
@@ -158,6 +163,87 @@ export function resetNotificationThrottle(): void {
 
 interface MaybeNotifyOptions {
   onClick?: (() => void) | undefined;
+  /** Aktionen für die System-Benachrichtigung (Open/Mute bzw. Accept/Decline). */
+  actions?: readonly NotificationActionSpec[] | undefined;
+  /** Datenblock, den der Service Worker an den Client weiterreicht. */
+  data?: Record<string, unknown> | undefined;
+  /** Sprache für die Aktionen (Default Deutsch). */
+  locale?: Language | undefined;
+}
+
+/** Erweiterte Options (DOM-Typen kennen `actions` noch nicht überall). */
+type NotificationOptionsWithActions = NotificationOptions & {
+  actions?: NotificationActionSpec[];
+};
+
+/** Nur für Tests: merkt sich den zuletzt erzeugten Notification-Optionsblock. */
+export const __notificationTestState = {
+  lastOptions: null as NotificationOptionsWithActions | null,
+  serviceWorkerUsed: false,
+};
+
+/** Browser/Service Worker unterstützen Aktions-Buttons? */
+export function supportsNotificationActions(): boolean {
+  if (typeof globalThis === 'undefined') return false;
+  const maybe = (globalThis as { Notification?: { maxActions?: unknown } }).Notification;
+  return maybe !== undefined && typeof maybe.maxActions === 'number' && maybe.maxActions > 0;
+}
+
+/**
+ * Zwischengespeicherte Registrierung: `navigator.serviceWorker.ready` wird
+ * einmalig angefragt, damit der synchrone Notify-Pfad die Aktionen an den
+ * Service Worker geben kann (dort läuft `notificationclick`).
+ */
+let cachedRegistration: ServiceWorkerRegistration | null = null;
+let registrationRequested = false;
+
+function registrationCache(): ServiceWorkerRegistration | null {
+  if (cachedRegistration !== null) return cachedRegistration;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  if (!registrationRequested) {
+    registrationRequested = true;
+    try {
+      void navigator.serviceWorker.ready
+        .then((registration) => {
+          cachedRegistration = registration;
+        })
+        .catch(() => undefined);
+    } catch {
+      // Kein Worker: Fallback auf `new Notification`.
+    }
+  }
+  return cachedRegistration;
+}
+
+/** Nur für Tests: Registrierung direkt setzen (oder mit `null` leeren). */
+export function __setServiceWorkerRegistration(
+  registration: ServiceWorkerRegistration | null,
+): void {
+  cachedRegistration = registration;
+  registrationRequested = true;
+}
+
+/**
+ * Zeigt die Benachrichtigung über den Service Worker, damit dessen
+ * `notificationclick`-Handler `action` (open/mute/accept/decline) bekommt.
+ * Gibt `false` zurück, wenn kein aktiver Worker bekannt ist (Fallback).
+ */
+export function showViaServiceWorker(
+  title: string,
+  options: NotificationOptionsWithActions,
+): boolean {
+  const registration = registrationCache();
+  if (registration === null || typeof registration.showNotification !== 'function') {
+    return false;
+  }
+  try {
+    __notificationTestState.lastOptions = options;
+    void registration.showNotification(title, options);
+    __notificationTestState.serviceWorkerUsed = true;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function showNotification(
@@ -165,6 +251,7 @@ function showNotification(
   body: string,
   tag: string,
   options: MaybeNotifyOptions,
+  notificationData: Record<string, unknown> = {},
 ): Notification | null {
   if (!isNotificationSupported() || Notification.permission !== 'granted') return null;
   try {
@@ -172,6 +259,7 @@ function showNotification(
       tag,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
+      data: { ...notificationData, ...(options.data ?? {}) },
       ...(body !== '' ? { body } : {}),
     });
     notification.onclick = () => {
@@ -206,6 +294,25 @@ export function maybeNotifyMessage(
   if (!notificationsEnabled()) return false;
   const now = input.now ?? Date.now();
   if (!canNotifyConversation(input.conversationId, now)) return false;
+  const language = input.locale ?? 'de';
+  const actions = options.actions ?? messageNotificationActions(language);
+
+  // Service-Worker-Pfad: `actions` + `notificationclick` vom SW (moderne Browser).
+  if (actions.length > 0 && supportsNotificationActions()) {
+    const handled = showViaServiceWorker(decision.title, {
+      tag: decision.tag,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      ...(decision.body !== '' ? { body: decision.body } : {}),
+      actions: [...actions],
+      data: { type: 'message', conversationId: input.conversationId },
+    });
+    if (handled) {
+      if (preferences.notifications.sound) playNotificationSound();
+      return true;
+    }
+  }
+
   const delivered = showNotification(decision.title, decision.body, decision.tag, options) !== null;
   if (delivered && preferences.notifications.sound) playNotificationSound();
   return delivered;
@@ -217,6 +324,7 @@ export function showIncomingCallNotification(
   options: MaybeNotifyOptions = {},
   language: Language = 'de',
   conversationId?: string | undefined,
+  callId?: string | undefined,
 ): Notification | null {
   const preferences = currentPreferences();
   if (isQuietHoursActive(preferences)) return null;
@@ -224,12 +332,30 @@ export function showIncomingCallNotification(
     return null;
   }
   if (!notificationsEnabled()) return null;
-  const notification = showNotification(
-    translate(language, 'notifications.call.title', { title: conversationTitle }),
-    '',
-    'nexus-call',
-    options,
-  );
+  const data: Record<string, unknown> = {
+    type: 'call',
+    ...(conversationId !== undefined ? { conversationId } : {}),
+    ...(callId !== undefined ? { callId } : {}),
+  };
+  const actions = options.actions ?? callNotificationActions(language);
+  const title = translate(language, 'notifications.call.title', { title: conversationTitle });
+
+  // Service-Worker-Pfad: accept/decline landen als `notification-action` im Client.
+  if (actions.length > 0 && supportsNotificationActions()) {
+    const handled = showViaServiceWorker(title, {
+      tag: 'nexus-call',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      actions: [...actions],
+      data: { ...data, ...options.data },
+    });
+    if (handled) {
+      if (preferences.notifications.sound) playNotificationSound();
+      return null;
+    }
+  }
+
+  const notification = showNotification(title, '', 'nexus-call', options, data);
   if (notification !== null && preferences.notifications.sound) playNotificationSound();
   return notification;
 }

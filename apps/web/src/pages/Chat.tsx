@@ -33,6 +33,7 @@ import { unreadMentionCountFor, useMentionSeqMap } from '../chat/mentionStore';
 import { formatMessageTime } from '../chat/timeFormat';
 import { BackupReminder } from '../chat/BackupReminder';
 import { Composer } from '../chat/Composer';
+import { OutboxNotice } from '../chat/OutboxNotice';
 import { MembersSidebar } from '../chat/MembersSidebar';
 import { CreateConversationDialog } from '../chat/CreateConversationDialog';
 import { SafetyNumberDialog } from '../chat/SafetyNumberDialog';
@@ -45,6 +46,8 @@ import { CallHistoryPanel } from '../call/CallHistoryPanel';
 import { useCall } from '../call/useCall';
 import { useMessageNotifications } from '../notifications/useMessageNotifications';
 import { useCallNotifications } from '../notifications/useCallNotifications';
+import { useMessageNotificationActions } from '../notifications/useMessageNotificationActions';
+import { useUnreadBadge } from '../notifications/useUnreadBadge';
 import type { ChatMessageView } from '../chat/messageModel';
 import type { SettablePresence } from '../hooks/useDirectory';
 import { useI18n } from '../i18n/I18nProvider';
@@ -373,6 +376,24 @@ function ChatShell(): ReactNode {
     status: call.status,
     conversationId: call.conversationId,
     title: callTitle,
+    incoming: call.incomingCall?.call.id !== undefined,
+    callId: call.incomingCall?.call.id ?? null,
+  });
+
+  // Ungelesen-Badge: Tab-/Fenstertitel + Favicon (Zahlen aus readState/Mentions).
+  useUnreadBadge({
+    conversations: chat.conversations,
+    myUserId,
+    readState: chat.readState,
+    enabled: preferences.notifications.unreadBadge,
+  });
+
+  // Benachrichtigungs-Aktionen für Nachrichten (open/mute).
+  useMessageNotificationActions({
+    onOpenConversation: (id) => {
+      navigate('/');
+      selectConversation(id);
+    },
   });
 
   return (
@@ -708,6 +729,15 @@ function ChatShell(): ReactNode {
                 <div className="px-3 py-2 sm:px-4">
                   <Alert tone="info">{conv.catchUpNotice}</Alert>
                 </div>
+              ) : null}
+
+              {conv.outboxPending > 0 || conv.outboxFailed > 0 ? (
+                <OutboxNotice
+                  count={conv.outboxPending}
+                  failed={conv.outboxFailed}
+                  flushing={conv.outboxFlushing}
+                  onSendNow={() => void conv.sendOutboxNow()}
+                />
               ) : null}
 
               {chat.conversationsError ? (

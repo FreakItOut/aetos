@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChatMessage, ConversationSummary, SendMessageRequest } from '@nexus/protocol';
+import type { ChatMessage, ConversationSummary, MessageKind, SendMessageRequest } from '@nexus/protocol';
 import type { DecryptedEvent, NexusE2EE, OutgoingPayload } from '@nexus/sdk';
 import { apiClient } from '../lib/client';
 import { enqueueDecrypt } from '../lib/decryptQueue';
@@ -29,6 +29,26 @@ import {
 import { retryPendingControls } from '../chat/controlRetry';
 import { resolveConversationForSend, shouldResendFreshAfter400 } from '../chat/sendErrors';
 import {
+  attemptOutboxEntry,
+  claimOutboxClient,
+  enqueueOutboxEntry,
+  flushOutbox,
+  releaseOutboxClient,
+  subscribeOutboxEvents,
+  type OutboxEvent,
+  type OutboxTransport,
+} from '../lib/outboxQueue';
+import {
+  OUTBOX_BACKOFF_MS,
+  hasEarlierPendingEntry,
+  isOutboxContentEntry,
+  isOutboxEntryExhausted,
+  listOutboxEntries,
+  nextOutboxTimestamp,
+  outboxEntryRetryAt,
+  type OutboxEntry,
+} from '../lib/outbox';
+import {
   aggregateReactions,
   applyDecryptedEvent,
   highestSeq,
@@ -45,6 +65,14 @@ import {
 } from '../chat/messageModel';
 
 export type SendFileStage = 'reading' | 'encrypting' | 'uploading' | 'sending' | 'done';
+
+/**
+ * Auslöser eines Outbox-Laufs:
+ *  - `auto`: Backoff + Versuchsgrenze beachten (Timer)
+ *  - `reconnect`: Verbindung/Entsperren wieder da → Backoff übergehen
+ *  - `manual`: „Jetzt senden" → Backoff und Versuchsgrenze übergehen
+ */
+export type OutboxFlushMode = 'auto' | 'reconnect' | 'manual';
 
 export interface UseConversationResult {
   conversation: ConversationSummary | null;
@@ -74,6 +102,13 @@ export interface UseConversationResult {
   sendDelete(targetMessageId: string): Promise<void>;
   /** Fehlgeschlagene eigene Nachricht erneut senden. */
   retryMessage(clientId: string): Promise<void>;
+  /** Anzahl Nachrichten dieser Konversation, die auf Verbindung warten. */
+  outboxPending: number;
+  /** Davon endgültig fehlgeschlagen (max. 10 Versuche) — manueller Retry. */
+  outboxFailed: number;
+  /** „Jetzt senden": Outbox sofort abarbeiten (ignoriert Backoff). */
+  sendOutboxNow(): Promise<void>;
+  outboxFlushing: boolean;
   /** userIds, die gerade tippen (ohne eigenen Nutzer). */
   typingUsers: string[];
   /** Composer-onChange. */
@@ -149,6 +184,223 @@ export function useConversation(conversationId: string | null): UseConversationR
   >(new Map());
   // Control-Nachrichten (call_key), die vor der Sender-Key-Distribution kamen.
   const pendingControlsRef = useRef<Map<string, ChatMessage>>(new Map());
+
+  // ── Offline-Outbox ────────────────────────────────────────────────────
+  // Der Transport liest `apiClient` zur Laufzeit (Serverwechsel-sicher).
+  const outboxTransportRef = useRef<OutboxTransport>({
+    sendMessage: (convId, request) => apiClient.sendMessage(convId, request),
+  });
+  /** Anzahl wartender Outbox-Nachrichten pro Konversation (für den Hinweis). */
+  const [outboxCounts, setOutboxCounts] = useState<Record<string, number>>({});
+  /** Davon endgültig fehlgeschlagen (max. Versuche erreicht). */
+  const [outboxFailedCounts, setOutboxFailedCounts] = useState<Record<string, number>>({});
+  const [outboxFlushing, setOutboxFlushing] = useState(false);
+  const outboxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Verhindert parallele Läufe innerhalb des Hooks (zusätzlich zur Queue). */
+  const outboxFlushRef = useRef<Promise<void> | null>(null);
+  const conversationIdRef = useRef<string | null>(null);
+  conversationIdRef.current = conversationId;
+  /** Nur Konversationen dieses Accounts dürfen Outbox-Einträge senden. */
+  const conversationsRef = useRef<ConversationSummary[]>([]);
+  conversationsRef.current = chat.conversations;
+  /** E2EE-Instanz für Guards (gesperrt → Outbox nicht abarbeiten). */
+  const e2eeRef = useRef<NexusE2EE | null>(null);
+  e2eeRef.current = e2ee;
+  /** Ein unmounteter Hook startet keine neuen Läufe (Timer-Race beim Verlassen). */
+  const outboxAliveRef = useRef(true);
+  useEffect(
+    () => () => {
+      outboxAliveRef.current = false;
+    },
+    [],
+  );
+
+  /** Zähler aus der Persistenz neu berechnen; optional Status der Liste ziehen. */
+  const refreshOutboxCounts = useCallback(async (): Promise<void> => {
+    let entries: OutboxEntry[];
+    try {
+      entries = await listOutboxEntries();
+    } catch {
+      return;
+    }
+    const counts: Record<string, number> = {};
+    const failedCounts: Record<string, number> = {};
+    for (const entry of entries) {
+      // Nur sichtbare Inhalte zählen; Reaktionen/Edits haben keine Nachricht
+      // in der Timeline und dürfen den Hinweis nicht dauerhaft zeigen.
+      if (!isOutboxContentEntry(entry)) continue;
+      const bucket = isOutboxEntryExhausted(entry) ? failedCounts : counts;
+      bucket[entry.conversationId] = (bucket[entry.conversationId] ?? 0) + 1;
+    }
+    setOutboxCounts(counts);
+    setOutboxFailedCounts(failedCounts);
+  }, []);
+
+  /** Nächster automatischer Versuch nach dem Backoff des ältesten Eintrags. */
+  const scheduleOutboxRetryRef = useRef<() => void>(() => undefined);
+  const outboxTimerDueRef = useRef<number | null>(null);
+  const scheduleOutboxRetry = useCallback((): void => {
+    void listOutboxEntries()
+      .then((entries) => {
+        const waiting = entries.filter((entry) => !isOutboxEntryExhausted(entry));
+        if (waiting.length === 0) return;
+        const dueAt = Math.min(...waiting.map(outboxEntryRetryAt));
+        // Ein früherer Termin (z. B. neue Nachricht ohne Backoff) ersetzt den
+        // bereits geplanten — sonst wartet sie bis zu 5 Minuten unnötig.
+        if (outboxTimerRef.current !== null) {
+          if (outboxTimerDueRef.current !== null && outboxTimerDueRef.current <= dueAt) return;
+          clearTimeout(outboxTimerRef.current);
+          outboxTimerRef.current = null;
+        }
+        if (outboxTimerRef.current !== null) return;
+        const delay = Math.max(0, dueAt - Date.now());
+        const cap = OUTBOX_BACKOFF_MS[OUTBOX_BACKOFF_MS.length - 1] ?? 300_000;
+        outboxTimerDueRef.current = dueAt;
+        outboxTimerRef.current = setTimeout(() => {
+          outboxTimerRef.current = null;
+          outboxTimerDueRef.current = null;
+          void flushOutboxNowRef.current('auto');
+        }, Math.min(delay, cap));
+      })
+      .catch(() => undefined);
+  }, []);
+  scheduleOutboxRetryRef.current = scheduleOutboxRetry;
+
+  /** Ein Outbox-Lauf; `mode` steuert Backoff/Grenze (siehe flushOutbox). */
+  const flushOutboxNowRef = useRef<(mode: OutboxFlushMode) => Promise<void>>(
+    async () => undefined,
+  );
+  const flushOutboxNow = useCallback(
+    async (mode: OutboxFlushMode): Promise<void> => {
+      // E2EE gesperrt oder Hook bereits verlassen: Outbox bleibt liegen.
+      if (e2eeRef.current === null || !outboxAliveRef.current) return;
+      if (outboxFlushRef.current !== null) {
+        // Ein laufender Lauf genügt; ein manueller Lauf wartet kurz und
+        // arbeitet danach selbst (Force ignoriert den alten Backoff).
+        await outboxFlushRef.current;
+        if (mode !== 'manual') return;
+      }
+      const knownConversations = new Set(conversationsRef.current.map((item) => item.id));
+      const task = (async () => {
+        setOutboxFlushing(true);
+        try {
+          await flushOutbox({
+            transport: outboxTransportRef.current,
+            ...(mode === 'manual' ? { force: true } : {}),
+            ...(mode === 'manual' || mode === 'reconnect' ? { ignoreBackoff: true } : {}),
+            // Nur Konversationen, die dieser Account gerade sieht: nach einem
+            // Logout/Accountwechsel bleiben fremde Einträge unangetastet.
+            canSend: (entry) => knownConversations.has(entry.conversationId),
+          });
+        } finally {
+          setOutboxFlushing(false);
+          await refreshOutboxCounts();
+          scheduleOutboxRetryRef.current();
+        }
+      })();
+      outboxFlushRef.current = task;
+      try {
+        await task;
+      } finally {
+        outboxFlushRef.current = null;
+      }
+    },
+    [refreshOutboxCounts],
+  );
+  flushOutboxNowRef.current = flushOutboxNow;
+
+  const applyOutboxEvent = useCallback(
+    (event: OutboxEvent): void => {
+      void refreshOutboxCounts();
+      if (event.conversationId !== conversationIdRef.current) return;
+      if (event.outcome === 'sent') {
+        const pending = pendingRef.current.get(event.clientId);
+        const serverMessage = event.serverMessage ?? null;
+        if (serverMessage !== null && pending !== undefined) {
+          const synthetic = syntheticEventFromPayload(
+            serverMessage,
+            pending.payload,
+            event.clientId,
+          );
+          if (synthetic !== null) setMessages((current) => applyDecryptedEvent(current, synthetic));
+        } else {
+          setMessages((current) => setMessageStatus(current, event.clientId, 'sent'));
+        }
+        pendingRef.current.delete(event.clientId);
+        return;
+      }
+      if (event.outcome === 'terminal') {
+        setMessages((current) =>
+          setMessageStatus(current, event.clientId, 'failed', event.error),
+        );
+        return;
+      }
+      if (event.outcome === 'exhausted') {
+        setMessages((current) =>
+          setMessageStatus(current, event.clientId, 'failed', event.error),
+        );
+        return;
+      }
+      // retry: Nachricht wartet weiter (Uhr). Backoff erneut planen.
+      setMessages((current) => setMessageStatus(current, event.clientId, 'queued'));
+      scheduleOutboxRetryRef.current();
+    },
+    [refreshOutboxCounts],
+  );
+
+  // Ergebnisse aus der Queue (auch aus früheren Sitzungen/Läufen) übernehmen.
+  useEffect(
+    () => subscribeOutboxEvents((event) => applyOutboxEvent(event)),
+    [applyOutboxEvent],
+  );
+
+  // Beim Mounten (Reload/Rückkehr) und nach dem Entsperren sofort abarbeiten.
+  useEffect(() => {
+    if (e2ee === null) return; // gesperrt: Outbox bleibt liegen
+    void refreshOutboxCounts();
+    void flushOutboxNow('reconnect');
+  }, [e2ee, refreshOutboxCounts, flushOutboxNow]);
+
+  // `online`-Event → nachsenden.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = (): void => void flushOutboxNow('reconnect');
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [flushOutboxNow]);
+
+  // `socket open` → nachsenden (inkl. Token-Refresh-Treffer im Chat-Client).
+  useEffect(() => {
+    if (chat.socketStatus !== 'open') return;
+    void flushOutboxNow('reconnect');
+  }, [chat.socketStatus, flushOutboxNow]);
+
+  // Konversationsliste geladen/gewechselt (z. B. nach Reload) → nachsenden.
+  // Ohne diesen Trigger bliebe eine Outbox aus einer früheren Sitzung liegen,
+  // wenn der Socket bereits offen war, bevor die Liste da ist.
+  const conversationCount = chat.conversations.length;
+  useEffect(() => {
+    if (e2ee === null || conversationCount === 0) return;
+    void flushOutboxNow('reconnect');
+  }, [conversationCount, e2ee, flushOutboxNow]);
+
+  // Token-Refresh erfolgreich (`nexus:auth-refreshed`) → Outbox abarbeiten.
+  useEffect(() => {
+    const onRefreshed = (): void => void flushOutboxNow('reconnect');
+    window.addEventListener('nexus:auth-refreshed', onRefreshed);
+    return () => window.removeEventListener('nexus:auth-refreshed', onRefreshed);
+  }, [flushOutboxNow]);
+
+  useEffect(
+    () => () => {
+      if (outboxTimerRef.current !== null) {
+        clearTimeout(outboxTimerRef.current);
+        outboxTimerRef.current = null;
+      }
+      outboxTimerDueRef.current = null;
+    },
+    [],
+  );
 
   const retryControls = useCallback(
     async (instance: NexusE2EE, conv: ConversationSummary): Promise<DecryptedEvent[]> => {
@@ -512,7 +764,8 @@ export function useConversation(conversationId: string | null): UseConversationR
       }
       const senderUserId = myUserIdRef.current ?? '';
       const senderDeviceId = apiClient.currentDeviceId ?? '';
-      const createdAt = new Date().toISOString();
+      // Monoton: Reihenfolge bleibt auch bei mehreren Nachrichten pro ms stabil.
+      const createdAt = nextOutboxTimestamp();
 
       setSending(true);
       setSendError(null);
@@ -528,6 +781,7 @@ export function useConversation(conversationId: string | null): UseConversationR
         });
       } catch (cause) {
         // Verschlüsselung fehlgeschlagen → lokale „nicht gesendet"-Nachricht + Retry.
+        // Hier gibt es noch keinen Ciphertext, also auch keinen Outbox-Eintrag.
         const tempClientId = crypto.randomUUID();
         const failed = makeFailedLocal({
           clientId: tempClientId,
@@ -547,19 +801,58 @@ export function useConversation(conversationId: string | null): UseConversationR
       }
 
       const clientId = result.local.clientId;
-      // Optimistisch einfügen.
+      // Optimistisch einfügen („wird gesendet").
       const optimisticView = optimistic ? optimistic(clientId) : null;
       if (optimisticView !== null)
         setMessages((current) => insertMessageSorted(current, optimisticView));
+      // Klartext nur für den manuellen Retry dieser Sitzung (nie persistiert).
       pendingRef.current.set(clientId, { payload, requests: result.requests });
 
+      // 1) Ciphertext ZUERST in die Outbox — ein Reload/Absturz verliert nichts.
+      const entry: OutboxEntry = {
+        clientId,
+        conversationId,
+        payload: { kind: result.local.kind, requests: result.requests },
+        createdAt,
+        attempts: 0,
+        lastError: null,
+        lastAttemptAt: null,
+      };
+      await enqueueOutboxEntry(entry).catch(() => undefined);
+
+      // 2) Sofort einen Versuch; Ergebnis entscheidet „gesendet" vs. „wartet".
+      //    Ist noch eine ältere Nachricht derselben Konversation offen (Backoff),
+      //    wird NICHT gesendet: die Reihenfolge darf nicht vertauscht werden.
+      const earlier = await listOutboxEntries(conversationId).then(
+        (entries) => hasEarlierPendingEntry(entry, entries),
+        () => false,
+      );
+      if (earlier) {
+        setMessages((current) => setMessageStatus(current, clientId, 'queued'));
+        setSending(false);
+        await refreshOutboxCounts();
+        scheduleOutboxRetryRef.current();
+        return;
+      }
+
+      if (!claimOutboxClient(clientId)) {
+        // Ein paralleler Lauf (z. B. Reconnect) hat den Eintrag übernommen;
+        // dessen Ergebnis aktualisiert die Nachricht.
+        setSending(false);
+        return;
+      }
+      let attempt;
       try {
-        // **requests sequenziell** in Sendereihenfolge (Key-Distribution zuerst!).
-        let serverMessage: ChatMessage | null = null;
-        for (const request of result.requests) {
-          serverMessage = await apiClient.sendMessage(conversationId, request);
-        }
-        // Own-Message ersetzen (keine Duplikate; Sync-Push deduped per clientId/id).
+        attempt = await attemptOutboxEntry(entry, {
+          transport: outboxTransportRef.current,
+          notify: false,
+        });
+      } finally {
+        releaseOutboxClient(clientId);
+      }
+
+      if (attempt.outcome === 'sent') {
+        const serverMessage = attempt.serverMessage ?? null;
         if (serverMessage !== null) {
           const event = syntheticEventFromPayload(serverMessage, payload, clientId);
           if (event !== null) setMessages((current) => applyDecryptedEvent(current, event));
@@ -567,24 +860,46 @@ export function useConversation(conversationId: string | null): UseConversationR
           setMessages((current) => setMessageStatus(current, clientId, 'sent'));
         }
         pendingRef.current.delete(clientId);
-      } catch (cause) {
+        await refreshOutboxCounts();
+        setSending(false);
+        return;
+      }
+
+      if (attempt.outcome === 'terminal') {
+        // 4xx bleibt wie bisher: sichtbar „Nicht gesendet" + manueller Retry.
         // Veraltete Epoche (400): alte Requests sind toter Ballast → Retry
         // verschlüsselt frisch mit der neu geladenen Konversation.
-        if (shouldResendFreshAfter400(cause)) {
-          const entry = pendingRef.current.get(clientId);
-          if (entry !== undefined)
-            pendingRef.current.set(clientId, { payload: entry.payload, requests: null });
+        if (shouldResendFreshAfter400(attempt.cause)) {
+          const pending = pendingRef.current.get(clientId);
+          if (pending !== undefined)
+            pendingRef.current.set(clientId, { payload: pending.payload, requests: null });
           await refreshConversationForEpoch();
         }
-        const message = cause instanceof Error ? cause.message : 'Senden fehlgeschlagen.';
+        const message = attempt.error ?? 'Senden fehlgeschlagen.';
         setMessages((current) => setMessageStatus(current, clientId, 'failed', message));
         setSendError(message); // Sendefehler → Alert + Retry
+        await refreshOutboxCounts();
         setSending(false);
-        throw cause;
+        throw new Error(message);
       }
+
+      // Netz-/5xx-Fehler: Eintrag bleibt, Nachricht zeigt „wartet auf Verbindung".
+      setMessages((current) => setMessageStatus(current, clientId, 'queued'));
       setSending(false);
+      await refreshOutboxCounts();
+      scheduleOutboxRetryRef.current();
+      if (attempt.outcome === 'exhausted') {
+        setMessages((current) =>
+          setMessageStatus(
+            current,
+            clientId,
+            'failed',
+            attempt.error ?? 'Senden fehlgeschlagen.',
+          ),
+        );
+      }
     },
-    [conversationId, e2ee, refreshConversationForEpoch],
+    [conversationId, e2ee, refreshConversationForEpoch, refreshOutboxCounts],
   );
 
   const sendText = useCallback(
@@ -698,7 +1013,65 @@ export function useConversation(conversationId: string | null): UseConversationR
   const retryMessage = useCallback(
     async (clientId: string): Promise<void> => {
       const pending = pendingRef.current.get(clientId);
-      if (pending === undefined) return;
+      // Nach einem Reload ist der Klartext weg; der Ciphertext kann aber noch
+      // in der Outbox liegen (z. B. erschöpft) → reinen Ciphertext-Resend nutzen.
+      if (pending === undefined) {
+        const entry = await listOutboxEntries().then(
+          (entries) => entries.find((item) => item.clientId === clientId) ?? null,
+          () => null,
+        );
+        if (entry === null) return;
+        setSendError(null);
+        setSending(true);
+        setMessages((current) => setMessageStatus(current, clientId, 'sending'));
+        if (!claimOutboxClient(clientId)) {
+          setSending(false);
+          return;
+        }
+        try {
+          // Manueller Retry zählt nicht als automatischer Versuch: Grenze
+          // zurücksetzen, damit ein erschöpfter Eintrag wieder versucht wird.
+          const attempt = await attemptOutboxEntry(
+            { ...entry, attempts: 0, lastAttemptAt: null },
+            { transport: outboxTransportRef.current, notify: false },
+          );
+          if (attempt.outcome === 'sent') {
+            const serverMessage = attempt.serverMessage ?? null;
+            if (serverMessage !== null) {
+              const pendingPlain = pendingRef.current.get(clientId);
+              const synthetic =
+                pendingPlain !== undefined
+                  ? syntheticEventFromPayload(serverMessage, pendingPlain.payload, clientId)
+                  : null;
+              if (synthetic !== null) {
+                setMessages((current) => applyDecryptedEvent(current, synthetic));
+              }
+            } else {
+              setMessages((current) => setMessageStatus(current, clientId, 'sent'));
+            }
+            pendingRef.current.delete(clientId);
+          } else {
+            setMessages((current) =>
+              setMessageStatus(
+                current,
+                clientId,
+                attempt.outcome === 'retry' ? 'queued' : 'failed',
+                attempt.error,
+              ),
+            );
+            if (attempt.outcome !== 'retry') {
+              setSendError(attempt.error ?? 'Senden fehlgeschlagen.');
+            } else {
+              scheduleOutboxRetryRef.current();
+            }
+          }
+          await refreshOutboxCounts();
+        } finally {
+          releaseOutboxClient(clientId);
+          setSending(false);
+        }
+        return;
+      }
       setSendError(null);
 
       // Original-Requests vorhanden: identische clientId erneut senden
@@ -706,31 +1079,63 @@ export function useConversation(conversationId: string | null): UseConversationR
       if (pending.requests !== null && conversationId !== null) {
         setSending(true);
         setMessages((current) => setMessageStatus(current, clientId, 'sending'));
+        if (!claimOutboxClient(clientId)) {
+          setSending(false);
+          return;
+        }
         try {
-          let serverMessage: ChatMessage | null = null;
-          for (const request of pending.requests) {
-            serverMessage = await apiClient.sendMessage(conversationId, request);
-          }
-          if (serverMessage !== null) {
-            const event = syntheticEventFromPayload(serverMessage, pending.payload, clientId);
-            if (event !== null) setMessages((current) => applyDecryptedEvent(current, event));
+          // Bestehenden Eintrag (falls vorhanden) übernehmen, damit `createdAt`
+          // und damit die Position in der Sende-Reihenfolge erhalten bleiben.
+          const existing = await listOutboxEntries().then(
+            (entries) => entries.find((item) => item.clientId === clientId) ?? null,
+            () => null,
+          );
+          const entry: OutboxEntry = existing ?? {
+            clientId,
+            conversationId,
+            payload: { kind: kindForPayload(pending.payload), requests: pending.requests },
+            createdAt: nextOutboxTimestamp(),
+            attempts: 0,
+            lastError: null,
+            lastAttemptAt: null,
+          };
+          const attempt = await attemptOutboxEntry(entry, {
+            transport: outboxTransportRef.current,
+            notify: false,
+          });
+          if (attempt.outcome === 'sent') {
+            const serverMessage = attempt.serverMessage ?? null;
+            if (serverMessage !== null) {
+              const event = syntheticEventFromPayload(serverMessage, pending.payload, clientId);
+              if (event !== null) setMessages((current) => applyDecryptedEvent(current, event));
+            } else {
+              setMessages((current) => setMessageStatus(current, clientId, 'sent'));
+            }
+            pendingRef.current.delete(clientId);
           } else {
-            setMessages((current) => setMessageStatus(current, clientId, 'sent'));
+            // Auch beim Resend kann die Epoche inzwischen veraltet sein → künftig
+            // frisch verschlüsseln (kein Endlos-400).
+            if (shouldResendFreshAfter400(attempt.cause)) {
+              const current = pendingRef.current.get(clientId);
+              if (current !== undefined)
+                pendingRef.current.set(clientId, { payload: current.payload, requests: null });
+              await refreshConversationForEpoch();
+            }
+            const message = attempt.error ?? 'Senden fehlgeschlagen.';
+            setMessages((current) =>
+              setMessageStatus(
+                current,
+                clientId,
+                attempt.outcome === 'retry' ? 'queued' : 'failed',
+                message,
+              ),
+            );
+            if (attempt.outcome === 'retry') scheduleOutboxRetryRef.current();
+            else setSendError(message);
           }
-          pendingRef.current.delete(clientId);
-        } catch (cause) {
-          // Auch beim Resend kann die Epoche inzwischen veraltet sein → künftig
-          // frisch verschlüsseln (kein Endlos-400).
-          if (shouldResendFreshAfter400(cause)) {
-            const entry = pendingRef.current.get(clientId);
-            if (entry !== undefined)
-              pendingRef.current.set(clientId, { payload: entry.payload, requests: null });
-            await refreshConversationForEpoch();
-          }
-          const message = cause instanceof Error ? cause.message : 'Senden fehlgeschlagen.';
-          setMessages((current) => setMessageStatus(current, clientId, 'failed', message));
-          setSendError(message);
+          await refreshOutboxCounts();
         } finally {
+          releaseOutboxClient(clientId);
           setSending(false);
         }
         return;
@@ -778,7 +1183,7 @@ export function useConversation(conversationId: string | null): UseConversationR
         // sendError gesetzt.
       }
     },
-    [conversationId, sendPayload, refreshConversationForEpoch],
+    [conversationId, sendPayload, refreshConversationForEpoch, refreshOutboxCounts],
   );
 
   // ── Typing ausgehend ───────────────────────────────────────────────────
@@ -854,6 +1259,8 @@ export function useConversation(conversationId: string | null): UseConversationR
   );
 
   const reactionsForReady = ready ? reactionsFor : (): ReactionSummary[] => [];
+  const outboxPending = conversationId !== null ? (outboxCounts[conversationId] ?? 0) : 0;
+  const outboxFailed = conversationId !== null ? (outboxFailedCounts[conversationId] ?? 0) : 0;
 
   return {
     conversation,
@@ -875,6 +1282,13 @@ export function useConversation(conversationId: string | null): UseConversationR
     sendEdit,
     sendDelete,
     retryMessage,
+    /** Anzahl der Nachrichten dieser Konversation, die auf Verbindung warten. */
+    outboxPending: ready ? outboxPending : 0,
+    /** Davon endgültig fehlgeschlagen (max. 10 Versuche) — manueller Retry. */
+    outboxFailed: ready ? outboxFailed : 0,
+    /** Manuell „Jetzt senden" (ignoriert Backoff, nur Ciphertext). */
+    sendOutboxNow: () => flushOutboxNow('manual'),
+    outboxFlushing: ready ? outboxFlushing : false,
     typingUsers: ready ? typingUsers : [],
     notifyTyping,
     stopTyping,
@@ -885,6 +1299,21 @@ export function useConversation(conversationId: string | null): UseConversationR
 }
 
 // ── Helfer ───────────────────────────────────────────────────────────────
+
+function kindForPayload(payload: OutgoingPayload): MessageKind {
+  switch (payload.type) {
+    case 'text':
+      return 'text';
+    case 'file':
+      return 'file';
+    case 'reaction':
+      return 'reaction';
+    case 'edit':
+    case 'delete':
+    case 'call_key':
+      return 'control';
+  }
+}
 
 function makeFailedLocal(params: {
   clientId: string;

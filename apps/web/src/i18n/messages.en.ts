@@ -491,6 +491,13 @@ export const en = {
   'chat.message.deleteAria': 'Delete message',
   'chat.message.notSent': 'Not sent',
   'chat.message.resend': 'Send again',
+  'chat.message.queued': 'Waiting for connection',
+  'chat.outbox.banner': '{count} messages waiting for connection',
+  'chat.outbox.bannerOne': '1 message waiting for connection',
+  'chat.outbox.sendNow': 'Send now',
+  'chat.outbox.sending': 'Sending …',
+  'chat.outbox.failedOne': '1 message could not be sent — try again',
+  'chat.outbox.failed': '{count} messages could not be sent — try again',
   'chat.reaction.one': '{count} person',
   'chat.reaction.other': '{count} people',
   'chat.reactionAria': '{emoji} reaction, {people}',
@@ -714,6 +721,13 @@ export const en = {
   'notifications.test.body': 'Notifications work on this device.',
   'notifications.message.title': 'New message in {title}',
   'notifications.call.title': 'Incoming call from {title}',
+  'notifications.action.open': 'Open',
+  'notifications.action.mute': 'Mute 1 hr',
+  'notifications.action.accept': 'Accept',
+  'notifications.action.decline': 'Decline',
+  'notifications.badge.title': 'Show unread counter',
+  'notifications.badge.body':
+    'Shows unread messages and mentions in the tab/window title and favicon.',
 
   'push.title': 'Notifications on your phone',
   'push.description':

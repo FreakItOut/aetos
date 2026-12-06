@@ -8,7 +8,7 @@ import type { DecryptedEvent, FileReference, OutgoingPayload } from '@nexus/sdk'
  * `clientId` eintrifft.
  */
 
-export type MessageDeliveryStatus = 'sending' | 'sent' | 'failed';
+export type MessageDeliveryStatus = 'sending' | 'queued' | 'sent' | 'failed';
 
 export interface ChatMessageView {
   /** Server-ID oder `local:<clientId>` für optimistische Nachrichten. */

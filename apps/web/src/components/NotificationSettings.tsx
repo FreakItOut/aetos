@@ -112,6 +112,14 @@ export function NotificationSettings(): ReactNode {
         />
 
         <Switch
+          checked={preferences.notifications.unreadBadge}
+          onChange={(unreadBadge) => updateNotifications({ unreadBadge })}
+          label={t('notifications.badge.title')}
+          description={t('notifications.badge.body')}
+          testId="notifications-unread-badge"
+        />
+
+        <Switch
           checked={preferences.notifications.quietHoursEnabled}
           onChange={(quietHoursEnabled) => updateNotifications({ quietHoursEnabled })}
           label={t('notifications.quiet.title')}

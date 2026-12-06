@@ -1,3 +1,28 @@
+## [1.1.0] – 2026-12-06
+
+### Behoben
+
+- **Backup-Task zeigte nach der Umbenennung auf den alten Pfad** und lief zwei
+  Tage nicht (0x80070002). Repariert; der Manager heilt solche Task-Pfade jetzt
+  bei jedem Start selbst (live getestet).
+
+### Hinzugefügt
+
+- **Selbsttest beim Start** (Dashboard-Karte): DB, Migrationen, Tasks,
+  Backup-Alter, Zertifikat, Disk, `readyz` – mit Ampel und Direktaktionen.
+- **Alarm-Eskalation:** sofort → 30 Min → 3 h → 12 h → täglich, mit
+  „erledigt"-Meldung beim Abklingen (kein 5-Minuten-Spam mehr).
+- **Offline-Outbox:** Nachrichten werden als Ciphertext gepuffert und bei
+  Verbindung/Entsperren automatisch in Reihenfolge nachgesendet.
+- **Ungelesen-Badge:** Fenstertitel `(3) Aetos`, Favicon-Zahl, Windows-Overlay;
+  abschaltbar.
+- **Benachrichtigungs-Aktionen:** Öffnen/Stummschalten bei Nachrichten,
+  Annehmen/Ablehnen bei Anrufen (wo der Browser Actions unterstützt).
+- **Windows-Dienst (optional):** `AetosServer` mit Backoff, Rollback, ACL-Vorflug;
+  Tasks werden dabei deaktiviert, ohne Dienst bleibt alles wie bisher.
+- **Einzel-Dienststeuerung** im Manager (Whitelist, nur verwaltete Prozesse).
+- **Zweite Off-site-Kopie** (`Nexus Native Offsite Mirror`, täglich 03:45) mit
+  SHA256-Verifikation; **Restore-Drill** prüft jetzt auch echte Login-Daten.
 # Changelog
 
 Alle nennenswerten Änderungen an Nexus (Client, Manager, Server). Format nach

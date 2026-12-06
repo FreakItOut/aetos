@@ -31,6 +31,7 @@ import {
   type OutgoingCallState,
 } from './callSignaling';
 import { ringtone } from './ringtone';
+import { subscribeNotificationMessages } from '../notifications/notificationActions';
 import { readMuteRingtone, writeMuteRingtone } from '../lib/callPreferences';
 import { currentPreferences } from '../lib/preferences';
 import e2eeWorkerUrl from 'livekit-client/e2ee-worker?url';
@@ -286,7 +287,7 @@ export function useCall(): UseCallResult {
   chatRef.current = chat;
   /** Aktueller WS-/SW-Handler (stabile Subscription, frische Closure). */
   const signalHandlerRef = useRef<(message: WsServerMessage) => void>(() => undefined);
-  const notificationHandlerRef = useRef<(data: unknown) => void>(() => undefined);
+  const notificationHandlerRef = useRef<(data: unknown, action?: string) => void>(() => undefined);
   const sessionRef = useRef<CallSession | null>(null);
   const livekitRef = useRef<CallMediaModules['livekit'] | null>(null);
   const startedAtRef = useRef<number | null>(null);
@@ -1476,9 +1477,12 @@ export function useCall(): UseCallResult {
   );
   signalHandlerRef.current = handleSignalingMessage;
 
-  /** Service-Worker-Klick: Konversation öffnen, bei `call` Klingel-UI zeigen. */
+  /**
+   * Service-Worker-Klick/Aktion: Konversation öffnen, bei `call` Klingel-UI
+   * zeigen. `accept`/`decline` aus der Benachrichtigung beantworten den Anruf.
+   */
   const handleNotificationClick = useCallback(
-    (data: unknown): void => {
+    (data: unknown, action: string = ''): void => {
       if (typeof data !== 'object' || data === null) return;
       const record = data as { type?: unknown; callId?: unknown; conversationId?: unknown };
       const targetConversationId =
@@ -1488,19 +1492,50 @@ export function useCall(): UseCallResult {
         if (typeof select === 'function') select.call(chatRef.current, targetConversationId);
       }
 
+      const callId = typeof record.callId === 'string' ? record.callId : null;
+
+      if (record.type !== 'call' || callId === null) return;
+
+      if (action === 'accept') {
+        // Klingelt genau dieser Anruf, direkt annehmen.
+        if (incomingRef.current?.call.id === callId) {
+          void acceptIncomingCall();
+          return;
+        }
+        // Sonst erst laden und dann annehmen (kalter Push-Klick).
+        if (!hasCallApi('callHistory')) return;
+        void apiClient
+          .callHistory({ limit: 20 })
+          .then(async (calls) => {
+            const call = calls.find((item) => item.id === callId);
+            if (call === undefined) return;
+            ringIncomingCall(call);
+            await acceptIncomingCall();
+          })
+          .catch(() => undefined);
+        return;
+      }
+
+      if (action === 'decline') {
+        if (incomingRef.current?.call.id === callId) {
+          void declineIncomingCall({});
+          return;
+        }
+        if (!hasCallApi('declineCall')) return;
+        void apiClient.declineCall(callId).catch(() => undefined);
+        return;
+      }
+
       if (
-        record.type !== 'call' ||
-        typeof record.callId !== 'string' ||
         targetConversationId === null ||
-        incomingRef.current?.call.id === record.callId ||
-        outgoingRef.current?.call.id === record.callId ||
-        activeCallIdRef.current === record.callId ||
+        incomingRef.current?.call.id === callId ||
+        outgoingRef.current?.call.id === callId ||
+        activeCallIdRef.current === callId ||
         !hasCallApi('callHistory')
       ) {
         return;
       }
 
-      const callId = record.callId;
       void apiClient
         .callHistory({ limit: 50 })
         .then((calls) => {
@@ -1509,7 +1544,7 @@ export function useCall(): UseCallResult {
         })
         .catch(() => undefined);
     },
-    [ringIncomingCall],
+    [acceptIncomingCall, declineIncomingCall, ringIncomingCall],
   );
   notificationHandlerRef.current = handleNotificationClick;
 
@@ -1542,22 +1577,15 @@ export function useCall(): UseCallResult {
     };
   }, [ownerUserId, ringIncomingCall]);
 
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
-    const onMessage = (event: MessageEvent): void => {
-      const payload = event.data as { type?: unknown; data?: unknown } | null;
-      if (
-        payload === null ||
-        typeof payload !== 'object' ||
-        payload.type !== 'notification-click'
-      ) {
-        return;
-      }
-      notificationHandlerRef.current(payload.data);
-    };
-    navigator.serviceWorker.addEventListener('message', onMessage);
-    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
-  }, []);
+  // Service-Worker-Meldungen: Klick und Aktionen (accept/decline).
+  useEffect(
+    () =>
+      subscribeNotificationMessages((message) => {
+        if (message.dataType !== 'call') return;
+        notificationHandlerRef.current(message.data, message.action);
+      }),
+    [],
+  );
 
   // Countdown: nach 60 s (Server-Timeout) verschwindet die Klingel-UI.
   useEffect(() => {

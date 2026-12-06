@@ -1,10 +1,19 @@
+param(
+  # Datenordner (Tests/andere Hosts koennen ihn ueberschreiben).
+  [string]$Data = 'C:\ProgramData\Nexus',
+  # readyz-URL; Default entspricht der Tailnet-Adresse des Servers.
+  [string]$HealthUrl = 'https://chat.example.com:8443/readyz',
+  # Nur pruefen, nichts senden/neustarten (fuer Tests und Trockenlauf).
+  [switch]$DryRun
+)
+
 $ErrorActionPreference = 'SilentlyContinue'
-$data = 'C:\ProgramData\Nexus'
+$data = $Data
 $log = Join-Path $data 'watchdog.log'
 $flag = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Nexus-Server-Status.txt'
 $throttle = Join-Path $data 'watchdog-last-restart.txt'
 $setup = 'C:\Users\user\AppData\Local\Aetos Control Center\nexus-setup.exe'
-$health = 'https://chat.example.com:8443/readyz'
+$health = $HealthUrl
 $alert = Join-Path $data 'alert.ps1'
 $nativeEnv = Join-Path $data 'native\config\native.env'
 $backupRoot = Join-Path $data 'native\backups'
@@ -16,6 +25,13 @@ $pgHost = '127.0.0.1'
 $pgPort = '55432'
 $pgUser = 'nexus'
 
+# Schwellen (zentral, wie im Runbook dokumentiert).
+$DISK_MIN_GB = 10
+$DISK_MIN_PERCENT = 8
+$BACKUP_MAX_HOURS = 36
+$CERT_MIN_DAYS = 20
+$LOGIN_MAX_FAILURES = 20
+
 function Write-Log([string]$msg) {
   $line = "[{0}] {1}" -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $msg
   Add-Content -Path $log -Value $line
@@ -24,10 +40,35 @@ function Write-Log([string]$msg) {
   }
 }
 
-function Send-Alert([string]$title, [string]$message, [string]$level = 'warn') {
-  if (Test-Path $alert) {
-    & $alert -Title $title -Message $message -Level $level -Tag 'watchdog'
+# Meldet eine Stoerung. `-Key` ist der stabile Eskalationsschluessel: dieselbe
+# Stoerung steigt sofort -> 30 Min -> 3 h -> 12 h -> taeglich (alert.ps1).
+function Send-Alert([string]$title, [string]$message, [string]$level = 'warn', [string]$key = '') {
+  if ($DryRun) {
+    Write-Log "DRYRUN [$level] [$key] $title :: $message"
+    return
   }
+  if (Test-Path $alert) {
+    & $alert -Title $title -Message $message -Level $level -Tag 'watchdog' -Key $key -Data $data
+  }
+}
+
+# Behebung: alert.ps1 loescht den State und meldet genau einmal "erledigt".
+# Nur aufrufen, wenn die Stoerung wirklich offen ist (kein Prozess-Spawn je Lauf).
+function Test-OpenAlert([string]$key) {
+  $statePath = Join-Path $data 'alert-state.json'
+  if (-not (Test-Path $statePath)) { return $false }
+  try {
+    $parsed = Get-Content $statePath -Raw | ConvertFrom-Json
+    if ($null -eq $parsed) { return $false }
+    return ($null -ne $parsed.PSObject.Properties[$key])
+  } catch {
+    return $false
+  }
+}
+
+function Resolve-Alert([string]$title, [string]$key, [string]$message) {
+  if (-not (Test-OpenAlert $key)) { return }
+  Send-Alert -title $title -message ("behoben: " + $message) -level 'info' -key $key
 }
 
 # Liest einen Wert aus native.env (KEY=value oder KEY="value").
@@ -43,9 +84,9 @@ function Read-NativeEnv([string]$key) {
 }
 
 # Betriebspruefungen (Disk, Backup-Alter, TLS-Ablauf, Login-Fehler).
-# Jede Pruefung alarmiert hoechstens einmal pro Lauf; alert.ps1 drosselt
-# zusaetzlich gleiche Meldungen. Fehler in einer Pruefung brechen den
-# Watchdog nicht ab.
+# Jede Stoerung traegt einen festen `-Key`; ihre Eskalation und die
+# "erledigt"-Meldung uebernimmt alert.ps1. Fehler in einer Pruefung brechen
+# den Watchdog nicht ab.
 function Invoke-OpsChecks {
   # 1) Freier Speicher auf C: (< 10 GB oder < 8 %).
   try {
@@ -55,9 +96,13 @@ function Invoke-OpsChecks {
     } else {
       $freeGB = [math]::Round($disk.FreeSpace / 1GB, 1)
       $freePct = [math]::Round(100.0 * $disk.FreeSpace / $disk.Size, 1)
-      if ($freeGB -lt 10 -or $freePct -lt 8) {
+      if ($freeGB -lt $DISK_MIN_GB -or $freePct -lt $DISK_MIN_PERCENT) {
         Write-Log "Disk C: kritisch: $freeGB GB frei ($freePct %)"
-        Send-Alert 'Nexus: Speicherplatz C: knapp' "Nur $freeGB GB ($freePct %) auf C: frei (Schwelle: 10 GB / 8 %). Bitte alte Backups/Logs pruefen und Speicher freigeben."
+        Send-Alert 'Nexus: Speicherplatz C: knapp' `
+          "Nur $freeGB GB ($freePct %) auf C: frei (Schwelle: $DISK_MIN_GB GB / $DISK_MIN_PERCENT %). Bitte alte Backups/Logs pruefen und Speicher freigeben." `
+          'error' 'disk'
+      } else {
+        Resolve-Alert 'Nexus: Speicherplatz C: knapp' 'disk' "$freeGB GB ($freePct %) auf C: frei"
       }
     }
   } catch {
@@ -70,13 +115,16 @@ function Invoke-OpsChecks {
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $latestBackup) {
       Write-Log "Backup-Pruefung: kein lokales Backup unter $backupRoot"
-      Send-Alert 'Nexus: kein lokales Backup' "Unter $backupRoot wurde kein lokales Backup gefunden. Bitte backup-create/Zeitplan pruefen."
+      Send-Alert 'Nexus: kein lokales Backup' "Unter $backupRoot wurde kein lokales Backup gefunden. Bitte backup-create/Zeitplan pruefen." 'error' 'backup-missing'
     } else {
       $ageHours = [math]::Round(((Get-Date) - $latestBackup.LastWriteTime).TotalHours, 1)
-      if ($ageHours -gt 36) {
+      if ($ageHours -gt $BACKUP_MAX_HOURS) {
         Write-Log "Backup zu alt: $($latestBackup.Name) ($ageHours h)"
-        Send-Alert 'Nexus: lokales Backup zu alt' "Neuestes lokales Backup $($latestBackup.Name) ist $ageHours Stunden alt (Schwelle: 36 h). Bitte Backup-Task pruefen."
+        Send-Alert 'Nexus: lokales Backup zu alt' "Neuestes lokales Backup $($latestBackup.Name) ist $ageHours Stunden alt (Schwelle: $BACKUP_MAX_HOURS h). Bitte Backup-Task pruefen." 'warn' 'backup-age'
+      } else {
+        Resolve-Alert 'Nexus: lokales Backup zu alt' 'backup-age' "Neuestes lokales Backup $($latestBackup.Name) ist $ageHours Stunden alt"
       }
+      Resolve-Alert 'Nexus: kein lokales Backup' 'backup-missing' "wieder Backups unter $backupRoot vorhanden"
     }
   } catch {
     Write-Log "Backup-Pruefung fehlgeschlagen: $($_.Exception.Message)"
@@ -86,7 +134,7 @@ function Invoke-OpsChecks {
   try {
     if (-not (Test-Path $certPath)) {
       Write-Log "TLS-Pruefung: Zertifikat fehlt: $certPath"
-      Send-Alert 'Nexus: TLS-Zertifikat fehlt' "Zertifikat $certPath wurde nicht gefunden. Bitte cert-renew pruefen."
+      Send-Alert 'Nexus: TLS-Zertifikat fehlt' "Zertifikat $certPath wurde nicht gefunden. Bitte cert-renew pruefen." 'error' 'cert-missing'
     } else {
       $expiry = $null
       if (Test-Path $openssl) {
@@ -115,11 +163,14 @@ function Invoke-OpsChecks {
         Write-Log 'TLS-Pruefung: Ablaufdatum nicht lesbar (openssl/certutil)'
       } else {
         $daysLeft = [math]::Floor(($expiry.ToUniversalTime() - (Get-Date).ToUniversalTime()).TotalDays)
-        if ($daysLeft -lt 20) {
+        if ($daysLeft -lt $CERT_MIN_DAYS) {
           Write-Log "TLS-Zertifikat laeuft bald ab: $daysLeft Tage"
-          Send-Alert 'Nexus: TLS-Zertifikat laeuft ab' "Das TLS-Zertifikat ist noch $daysLeft Tage gueltig (Schwelle: 20 Tage). Bitte Zertifikatserneuerung pruefen."
+          Send-Alert 'Nexus: TLS-Zertifikat laeuft ab' "Das TLS-Zertifikat ist noch $daysLeft Tage gueltig (Schwelle: $CERT_MIN_DAYS Tage). Bitte Zertifikatserneuerung pruefen." 'warn' 'cert-expiry'
+        } else {
+          Resolve-Alert 'Nexus: TLS-Zertifikat laeuft ab' 'cert-expiry' "Zertifikat noch $daysLeft Tage gueltig"
         }
       }
+      Resolve-Alert 'Nexus: TLS-Zertifikat fehlt' 'cert-missing' "Zertifikat $certPath wieder vorhanden"
     }
   } catch {
     Write-Log "TLS-Pruefung fehlgeschlagen: $($_.Exception.Message)"
@@ -144,9 +195,11 @@ function Invoke-OpsChecks {
         } else {
           $failedLogins = 0
           if ([int]::TryParse(($countRaw -join '').Trim(), [ref]$failedLogins)) {
-            if ($failedLogins -gt 20) {
+            if ($failedLogins -gt $LOGIN_MAX_FAILURES) {
               Write-Log "Gehaeufte Login-Fehler: $failedLogins in 15 min"
-              Send-Alert 'Nexus: viele fehlgeschlagene Logins' "$failedLogins fehlgeschlagene Anmeldungen in den letzten 15 Minuten (Schwelle: 20). Bitte audit_log/Quell-IPs pruefen."
+              Send-Alert 'Nexus: viele fehlgeschlagene Logins' "$failedLogins fehlgeschlagene Anmeldungen in den letzten 15 Minuten (Schwelle: $LOGIN_MAX_FAILURES). Bitte audit_log/Quell-IPs pruefen." 'error' 'login-failures'
+            } else {
+              Resolve-Alert 'Nexus: viele fehlgeschlagene Logins' 'login-failures' "$failedLogins fehlgeschlagene Anmeldungen in 15 min"
             }
           } else {
             Write-Log "Login-Fehler-Pruefung: unerwartete Ausgabe '$countRaw'"
@@ -159,21 +212,17 @@ function Invoke-OpsChecks {
   }
 }
 
-function Set-Flag([string]$msg) {
+function Set-Flag([string]$msg, [string]$key = 'readyz', [string]$title = 'Nexus-Server nicht erreichbar') {
   $text = "Nexus-Server: NICHT ERREICHBAR`r`nZeit: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`n$msg`r`n`r`nMassnahme: Tailscale pruefen bzw. 'tailscale up' ausfuehren und anmelden.`r`nLog: $log"
-  Set-Content -Path $flag -Value $text -Encoding UTF8
-  if (Test-Path $alert) {
-    & $alert -Title 'Nexus-Server nicht erreichbar' -Message $msg -Level 'error' -Tag 'watchdog'
-  }
+  if (-not $DryRun) { Set-Content -Path $flag -Value $text -Encoding UTF8 }
+  Send-Alert -title $title -message $msg -level 'error' -key $key
 }
 
-function Clear-Flag {
-  if (Test-Path $flag) {
-    Remove-Item -Path $flag -Force
-    if (Test-Path $alert) {
-      & $alert -Title 'Nexus-Server wieder erreichbar' -Message 'Health-Check ist wieder gruen; das Stoerungs-Flag auf dem Desktop wurde entfernt.' -Level 'info' -Tag 'watchdog'
-    }
-  }
+function Clear-Flag([string]$key = 'readyz', [string]$title = 'Nexus-Server nicht erreichbar', [string]$message = 'Health-Check ist wieder gruen; das Stoerungs-Flag auf dem Desktop wurde entfernt.') {
+  $had = Test-Path $flag
+  if ($had -and -not $DryRun) { Remove-Item -Path $flag -Force }
+  # Auch ohne Desktop-Flag den Eskalations-State aufloesen (Meldung genau einmal).
+  Resolve-Alert $title $key $message
 }
 
 # Betriebspruefungen laufen unabhaengig vom Erreichbarkeits-Check.
@@ -188,13 +237,14 @@ if (Test-Path $tsExe) {
 
 if ($state -ne 'Running') {
   Write-Log "Tailscale state=$state; keine Aktion"
-  Set-Flag "Tailscale-Zustand: $state. Bitte Tailscale verbinden bzw. neu anmelden."
+  Set-Flag "Tailscale-Zustand: $state. Bitte Tailscale verbinden bzw. neu anmelden." 'tailscale' 'Nexus: Tailscale nicht verbunden'
   exit 0
 }
 
 $code = (& curl.exe -sk -o NUL -w '%{http_code}' --max-time 8 $health 2>$null).Trim()
 if ($code -eq '200') {
-  Clear-Flag
+  Clear-Flag 'tailscale' 'Nexus: Tailscale nicht verbunden' 'Tailscale ist verbunden.'
+  Clear-Flag 'readyz' 'Nexus-Server nicht erreichbar' 'Health-Check ist wieder gruen (readyz=200); das Stoerungs-Flag auf dem Desktop wurde entfernt.'
   Write-Log 'readyz=200'
   exit 0
 }
@@ -224,6 +274,11 @@ if (-not (Test-Path $setup)) {
   exit 0
 }
 
+if ($DryRun) {
+  Write-Log 'DRYRUN: Stack wuerde neu gestartet (native-stop + Autostart-Task)'
+  exit 0
+}
+
 Write-Log 'Stack wird neu gestartet (native-stop + Autostart-Task)'
 & $setup --dir $data native-stop | Out-Null
 Set-Content -Path $throttle -Value $now.ToString('o') -Encoding ASCII
@@ -237,7 +292,7 @@ do {
 } while ($code2 -ne '200' -and (Get-Date) -lt $deadline)
 
 if ($code2 -eq '200') {
-  Clear-Flag
+  Clear-Flag 'readyz' 'Nexus-Server nicht erreichbar' 'Health-Check ist wieder gruen (readyz=200); das Stoerungs-Flag auf dem Desktop wurde entfernt.'
   Write-Log 'Neustart erfolgreich (readyz=200)'
 } else {
   Set-Flag "Neustart fehlgeschlagen (readyz=$code2). Log: $log"

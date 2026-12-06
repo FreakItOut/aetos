@@ -30,7 +30,16 @@ export function registerServiceWorker(): void {
   if (!import.meta.env.PROD) return;
   if (isTauriRuntime()) return;
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  void navigator.serviceWorker
+    .register('/sw.js')
+    .then((registration) => {
+      // Aktionen (open/mute/accept/decline) brauchen `registration.showNotification`;
+      // die Registrierung wird im Notification-Modul zwischengespeichert.
+      void import('../notifications/notifications')
+        .then((module) => module.__setServiceWorkerRegistration(registration))
+        .catch(() => undefined);
+    })
+    .catch(() => undefined);
 }
 
 /**

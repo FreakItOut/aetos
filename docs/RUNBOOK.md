@@ -227,7 +227,70 @@ Nach einem Abbruch prüfen, ob eine Temp-DB übrig blieb:
 Eine übrig gebliebene DB kann gefahrlos gelöscht werden:
 `dropdb -h 127.0.0.1 -p 55432 -U nexus --if-exists --force <name>`.
 
-## 12. Neustart-Test (nach Windows-Update oder Stromausfall)
+## 12. Windows-Dienst `AetosServer` (optional)
+
+Der Dienst ist **optional** und nie automatisch aktiv. Ohne Dienst laufen
+Autostart und Watchdog unverändert als Tasks (Fallback). Bei installiertem
+Dienst werden genau diese beiden Tasks deaktiviert, damit es keine doppelten
+Starts gibt.
+
+| Eigenschaft | Wert |
+|---|---|
+| Dienstname | `AetosServer` |
+| Kommandozeile | `nexus-manager.exe --native-service` (Dienstkonto `LocalSystem`, Start `auto`) |
+| Loop | Stack starten → auf Ende warten → bei Fehler mit Backoff (10 s → max. 120 s) neu starten |
+| Stop-Signal | `<dataDir>\native\service.stop` (sauberer Stop; der Loop beendet den Stack) |
+| PID-Datei | `<dataDir>\native\service.pid` |
+| Log | `C:\ProgramData\Nexus\service.log` |
+| Ersetzte Tasks | `Nexus Native Autostart`, `Nexus Native Watchdog` |
+
+Installieren/Entfernen ausschließlich über den Manager (Einstellungen →
+„Windows-Dienst“), nach Bestätigung und **einem** UAC-Dialog. Fehlschläge
+rollen im erhöhten Skript zurück (Dienst löschen, Tasks wieder aktivieren); die
+Tasks bleiben der Fallback. Ein Rollback-Fehler wird im Fehlertext genannt.
+
+```powershell
+# Nur Diagnose (kein UAC)
+sc.exe query AetosServer
+Get-Content C:\ProgramData\Nexus\service.log -Tail 20
+
+# Notfall: Dienst entfernen, ohne den Manager zu starten
+sc.exe stop AetosServer
+sc.exe delete AetosServer
+schtasks.exe /Change /TN "Nexus Native Autostart" /ENABLE
+schtasks.exe /Change /TN "Nexus Native Watchdog" /ENABLE
+```
+
+### Wichtig: ACL und Dienstkonto
+
+Der Datenordner ist bewusst auf den aktuellen Benutzer beschränkt
+(ACL-Härtung). Der Dienst läuft als `LocalSystem` und kann diesen Ordner weder
+lesen noch schreiben. Der Manager **verweigert die Installation** mit genau
+diesem Hinweis, statt einen dauerhaft fehlschlagenden Dienst anzulegen
+(`icacls <dataDir> /findsid "*S-1-5-18"`). Empfohlen bleibt der Task-Betrieb.
+Wer den Dienst wirklich will, muss die Härtung bewusst schwächen
+(`icacls <dataDir> /grant "*S-1-5-18:(OI)(CI)M"`) — vorher Backup und
+Risikoabwägung.
+
+## 13. Einzelne Dienste steuern (nur Reparatur)
+
+Die API bietet keine Einzelsteuerung. Im Manager (Dashboard → Native →
+„Einzelne Dienste“) gibt es deshalb eine eng begrenzte Reparatur-Aktion:
+
+- **Namen (Whitelist):** `postgres`, `garnet`, `seaweedfs`, `livekit`, `api`.
+- **Aktionen:** `start` | `stop` | `restart` — feste IDs, kein freier Befehl.
+- `stop`/`restart` beenden **nur** Prozesse aus `native\state.json`, deren Image
+  unter `<dataDir>\native\bin` liegt (Reuse-Schutz wie beim Stack-Stop).
+- `start`/`restart` sind nur als Reparatur im **laufenden** Stack erlaubt
+  (mindestens ein anderer nativer Dienst läuft); ein komplett gestoppter Stack
+  wird normal gestartet.
+- **API:** nur `stop`. Ein Einzelstart braucht Env/Token-Werte aus dem
+  Stack-Start; dafür den Server neu starten. Fehlermeldung: „nicht unterstützt“.
+
+Bestätigung: `stop`/`restart` fragen nach (Einstellung „vor destruktiven
+Aktionen nachfragen“). Danach aktualisiert die Karte den Gesundheitsstatus.
+
+## 14. Neustart-Test (nach Windows-Update oder Stromausfall)
 
 Der wichtigste ungetestete Pfad ist ein echter Reboot. Ablauf:
 
@@ -245,13 +308,13 @@ Der wichtigste ungetestete Pfad ist ein echter Reboot. Ablauf:
    kein `Nexus-Server-Status.txt` auf dem Desktop.
 6. Wenn nicht: `tailscale up` ausführen, Autostart-Task starten, Log prüfen.
 
-## 13. Alarmierung
+## 15. Alarmierung
 
 `alert.json` ist aktiv mit einem ntfy-Topic. Das Topic ist ein Geheimnis
 (Bearer-Capability) und steht nur lokal in der Config, nicht im Repository.
 Handy: ntfy-App installieren und `https://ntfy.sh/<topic>` abonnieren.
 Test: `powershell -File C:\ProgramData\Nexus\alert.ps1 -Title Test -Message Hallo -Level info`.
-## 14. Öffentliches TURN – bewusst nicht aktiviert (Entscheidung 04.12.2026)
+## 16. Öffentliches TURN – bewusst nicht aktiviert (Entscheidung 04.12.2026)
 
 Geprüft und verworfen, um die Heim-IP nicht zu exponieren:
 
@@ -268,7 +331,7 @@ Fern-Anrufe über den Windows-Client. Bei Bedarf später:
 - Option B: kleiner TURN-VPS (statische IP, kein Heim-Risiko), empfohlen falls
   sich die Anforderung ändert.
 
-## 15. CI, E2E-Smoke und Supply Chain
+## 17. CI, E2E-Smoke und Supply Chain
 
 - **CI** (`.github/workflows/ci.yml`): Lint, Typecheck, Unit, Build,
   Integrationstests und Compose-Validierung bei PR/Push auf `main`.

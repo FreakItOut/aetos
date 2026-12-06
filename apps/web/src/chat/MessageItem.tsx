@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationSummary } from '@nexus/protocol';
 import { Button } from '../components/ui';
-import { MoreHorizontalIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon } from '../components/icons';
+import { MoreHorizontalIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon, ClockIcon } from '../components/icons';
 import { FileAttachment } from './FileAttachment';
 import { ReactionBar } from './ReactionBar';
 import { highlightSegments, messageMatchesQuery } from './messageSearch';
@@ -61,6 +61,7 @@ export function MessageItem({
   const { language, t } = useI18n();
   const failed = message.status === 'failed';
   const sending = message.status === 'sending';
+  const queued = message.status === 'queued';
   const searchQuery = highlightQuery.trim();
   const searchHit =
     searchQuery !== '' &&
@@ -335,6 +336,17 @@ export function MessageItem({
               <span className="text-nx-muted">{readReceipt ?? t('chat.receipt.sent')}</span>
             ) : null}
             {sending ? <span>{t('chat.message.sending')}</span> : null}
+            {queued ? (
+              <span
+                data-testid="message-queued"
+                title={t('chat.message.queued')}
+                aria-label={t('chat.message.queued')}
+                className="inline-flex items-center gap-1 text-nx-muted"
+              >
+                <ClockIcon size={11} />
+                <span className="hidden sm:inline">{t('chat.message.queued')}</span>
+              </span>
+            ) : null}
           </div>
         </div>
 

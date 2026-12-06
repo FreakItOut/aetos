@@ -26,7 +26,7 @@ function Write-Log([string]$msg) {
 
 function Fail([string]$msg) {
   Write-Log "FEHLER: $msg"
-  if (Test-Path $alert) { & $alert -Title 'Nexus Off-site-Backup fehlgeschlagen' -Message $msg -Level 'error' -Tag 'backup' }
+  if (Test-Path $alert) { & $alert -Title 'Nexus Off-site-Backup fehlgeschlagen' -Message $msg -Level 'error' -Tag 'backup' -Key 'offsite-backup' -Data $data }
   exit 1
 }
 
@@ -91,6 +91,11 @@ $hash = (Get-FileHash $encPath -Algorithm SHA256).Hash.ToLower()
 "$hash  $(Split-Path $encPath -Leaf)" | Set-Content -Path "$encPath.sha256" -Encoding ASCII
 $size = [math]::Round((Get-Item $encPath).Length / 1MB, 1)
 Write-Log "OK: $encPath ($size MiB) sha256=$hash"
+
+# Vorherige Fehlschlaege sind damit erledigt (State loeschen + einmal melden).
+if (Test-Path $alert) {
+  & $alert -Title 'Nexus Off-site-Backup fehlgeschlagen' -Message 'erledigt: Off-site-Backup wieder erfolgreich.' -Level 'info' -Tag 'backup' -Key 'offsite-backup' -Data $data
+}
 
 # Alte Off-site-Archive gemaess Aufbewahrung entfernen.
 $old = Get-ChildItem $outDir -File -Filter 'nexus-*.tar.gz.enc' | Sort-Object LastWriteTime -Descending

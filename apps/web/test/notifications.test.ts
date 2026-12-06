@@ -5,6 +5,7 @@ import {
   maybeNotifyMessage,
   resetNotificationThrottle,
   showIncomingCallNotification,
+  __setServiceWorkerRegistration,
   type MessageNotificationInput,
 } from '../src/notifications/notifications';
 
@@ -50,6 +51,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
   resetNotificationThrottle();
+  __setServiceWorkerRegistration(null);
 });
 
 describe('Notification-Unterdrückung', () => {
@@ -119,5 +121,79 @@ describe('Notification-Unterdrückung', () => {
     const notification = showIncomingCallNotification('Team');
     expect(notification).not.toBeNull();
     expect(MockNotification.instances[0]?.title).toBe('Eingehender Anruf von Team');
+  });
+});
+
+describe('Notification-Aktionen (Payloads)', () => {
+  beforeEach(() => {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    });
+  });
+
+  it('Nachrichten-Benachrichtigung trägt open/mute, wenn Actions unterstützt werden', () => {
+    const showNotification = vi.fn(async () => undefined);
+    __setServiceWorkerRegistration({
+      showNotification,
+    } as unknown as ServiceWorkerRegistration);
+    Object.defineProperty(MockNotification, 'maxActions', { value: 2, configurable: true });
+
+    expect(maybeNotifyMessage(input({ now: 5_000 }))).toBe(true);
+
+    expect(showNotification).toHaveBeenCalledWith(
+      'Neue Nachricht in Alice',
+      expect.objectContaining({
+        tag: 'nexus-msg-c1',
+        data: { type: 'message', conversationId: 'c1' },
+        actions: [
+          { action: 'open', title: 'Öffnen' },
+          { action: 'mute', title: '1 Std. stumm' },
+        ],
+      }),
+    );
+    // Kein doppeltes `new Notification` neben dem SW.
+    expect(MockNotification.instances).toHaveLength(0);
+
+    __setServiceWorkerRegistration(null);
+    Object.defineProperty(MockNotification, 'maxActions', { value: undefined, configurable: true });
+  });
+
+  it('Anruf-Benachrichtigung trägt accept/decline samt callId', () => {
+    const showNotification = vi.fn(async () => undefined);
+    __setServiceWorkerRegistration({
+      showNotification,
+    } as unknown as ServiceWorkerRegistration);
+    Object.defineProperty(MockNotification, 'maxActions', { value: 2, configurable: true });
+
+    showIncomingCallNotification('Team', {}, 'de', 'c1', 'call-7');
+
+    expect(showNotification).toHaveBeenCalledWith(
+      'Eingehender Anruf von Team',
+      expect.objectContaining({
+        tag: 'nexus-call',
+        data: { type: 'call', conversationId: 'c1', callId: 'call-7' },
+        actions: [
+          { action: 'accept', title: 'Annehmen' },
+          { action: 'decline', title: 'Ablehnen' },
+        ],
+      }),
+    );
+
+    __setServiceWorkerRegistration(null);
+    Object.defineProperty(MockNotification, 'maxActions', { value: undefined, configurable: true });
+  });
+
+  it('fällt ohne Action-Support auf eine normale Notification zurück', () => {
+    __setServiceWorkerRegistration(null);
+    const showNotification = vi.fn(async () => undefined);
+    __setServiceWorkerRegistration({
+      showNotification,
+    } as unknown as ServiceWorkerRegistration);
+
+    expect(maybeNotifyMessage(input({ now: 6_000 }))).toBe(true);
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(MockNotification.instances).toHaveLength(1);
+    __setServiceWorkerRegistration(null);
   });
 });

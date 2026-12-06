@@ -497,6 +497,13 @@ export const de = {
   'chat.message.deleteAria': 'Nachricht löschen',
   'chat.message.notSent': 'Nicht gesendet',
   'chat.message.resend': 'Erneut senden',
+  'chat.message.queued': 'Wartet auf Verbindung',
+  'chat.outbox.banner': '{count} Nachrichten warten auf Verbindung',
+  'chat.outbox.bannerOne': '1 Nachricht wartet auf Verbindung',
+  'chat.outbox.sendNow': 'Jetzt senden',
+  'chat.outbox.sending': 'Wird gesendet …',
+  'chat.outbox.failedOne': '1 Nachricht konnte nicht gesendet werden — erneut versuchen',
+  'chat.outbox.failed': '{count} Nachrichten konnten nicht gesendet werden — erneut versuchen',
   'chat.reaction.one': '{count} Person',
   'chat.reaction.other': '{count} Personen',
   'chat.reactionAria': '{emoji} Reaktion, {people}',
@@ -724,6 +731,13 @@ export const de = {
   'notifications.test.body': 'Benachrichtigungen funktionieren auf diesem Gerät.',
   'notifications.message.title': 'Neue Nachricht in {title}',
   'notifications.call.title': 'Eingehender Anruf von {title}',
+  'notifications.action.open': 'Öffnen',
+  'notifications.action.mute': '1 Std. stumm',
+  'notifications.action.accept': 'Annehmen',
+  'notifications.action.decline': 'Ablehnen',
+  'notifications.badge.title': 'Ungelesen-Zähler anzeigen',
+  'notifications.badge.body':
+    'Zeigt ungelesene Nachrichten und Erwähnungen in Tab-/Fenstertitel und Favicon.',
 
   'push.title': 'Benachrichtigungen auf dem Handy',
   'push.description':

@@ -620,3 +620,15 @@ Fern-Anrufe ueber PC/Laptop.
   bleiben erhalten (`/me` 200 nach Umstellung).
 - Versionen: Client 1.0.0, Manager 1.0.0, Web 1.0.0; Manager-Bundle enthaelt
   das neue Web-UI.
+### 10.21 Betriebsrunde 1.1.0 (06.12.2026)
+
+- **Vorfall:** Nach der Umbenennung zeigte `Nexus Native Backup` auf den alten
+  FreakItOut-Pfad; 2 Tage kein Backup, Watchdog alarmierte alle 5 Minuten.
+  Task repariert, Backups nachgeholt, Fix in `scripts/ops/fix-backup-task.ps1`.
+- **Selbstheilung:** Manager prueft/heilt alle Task-Pfade bei jedem Start
+  (live verifiziert: absichtlich beschaedigter Task wurde automatisch korrigiert).
+- **Selbsttest, Alarm-Eskalation, Offline-Outbox, Ungelesen-Badge,
+  Notification-Aktionen, Windows-Dienst (optional), Einzel-Dienststeuerung,
+  zweite Offsite-Kopie, Restore inkl. Login-Datenpruefung.**
+- **Verifikation:** Web 552 Tests, Manager 185, Rust 237; Client/Manager 1.1.0
+  installiert; `readyz` 200.

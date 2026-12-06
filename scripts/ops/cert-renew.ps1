@@ -37,7 +37,7 @@ Write-Log "tailscale-cert exit=$certCode"
 
 if ($certCode -ne 0) {
   Set-Content -Path $flag -Value ("Nexus-Server: Zertifikatserneuerung fehlgeschlagen.`r`nZeit: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`nBitte Tailscale pruefen und 'tailscale-cert' erneut ausfuehren.`r`nLog: $log") -Encoding UTF8
-  & $alert -Title 'Nexus-Zertifikat konnte nicht erneuert werden' -Message "tailscale-cert exit=$certCode. Bitte Tailscale pruefen; das alte Zertifikat laeuft am 28.02.2027 ab." -Level 'error' -Tag 'cert'
+  & $alert -Title 'Nexus-Zertifikat konnte nicht erneuert werden' -Message "tailscale-cert exit=$certCode. Bitte Tailscale pruefen; das alte Zertifikat laeuft am 28.02.2027 ab." -Level 'error' -Tag 'cert' -Key 'cert-renew' -Data $data
   Enable-ScheduledTask -TaskName 'Nexus Native Watchdog' -ErrorAction SilentlyContinue | Out-Null
   exit 2
 }
@@ -55,9 +55,11 @@ do {
 Write-Log "readyz=$code"
 if ($code -ne '200') {
   Set-Content -Path $flag -Value ("Nexus-Server: Neustart nach Zertifikatserneuerung fehlgeschlagen (readyz=$code).`r`nZeit: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`nLog: $log") -Encoding UTF8
-  & $alert -Title 'Nexus-Neustart nach Zertifikatserneuerung fehlgeschlagen' -Message "readyz=$code nach native-stop/start. Log: $log" -Level 'error' -Tag 'cert'
+  & $alert -Title 'Nexus-Neustart nach Zertifikatserneuerung fehlgeschlagen' -Message "readyz=$code nach native-stop/start. Log: $log" -Level 'error' -Tag 'cert' -Key 'cert-renew-restart' -Data $data
 } else {
   & $alert -Title 'Nexus-Zertifikat erneuert' -Message "Neues Zertifikat aktiv, readyz=200. Naechste Erneuerung: monatlich." -Level 'info' -Tag 'cert'
+  & $alert -Title 'Nexus-Zertifikat konnte nicht erneuert werden' -Message 'erledigt: Zertifikat erfolgreich erneuert.' -Level 'info' -Tag 'cert' -Key 'cert-renew' -Data $data
+  & $alert -Title 'Nexus-Neustart nach Zertifikatserneuerung fehlgeschlagen' -Message 'erledigt: Neustart nach Zertifikatserneuerung erfolgreich.' -Level 'info' -Tag 'cert' -Key 'cert-renew-restart' -Data $data
 }
 
 Enable-ScheduledTask -TaskName 'Nexus Native Watchdog' -ErrorAction SilentlyContinue | Out-Null

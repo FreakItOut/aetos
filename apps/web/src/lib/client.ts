@@ -163,6 +163,8 @@ async function refreshCallToken(client: ApiClient): Promise<string> {
     token: bundle.accessToken.token,
     expiresAt: Date.parse(bundle.accessToken.expiresAt),
   };
+  // Erfolgreicher Token-Refresh: wartende Outbox-Nachrichten dürfen raus.
+  notifyAuthRefreshed();
   return bundle.accessToken.token;
 }
 
@@ -463,6 +465,18 @@ export function createApiClient(
   ApiClientCtor: typeof ApiClient = ApiClient,
 ): NexusApiClient {
   const client = new ApiClientCtor(apiClientOptions());
+  // Jeder erfolgreiche Token-Refresh (auch aus dem SDK bei 401) weckt die
+  // Offline-Outbox: gescheiterte Sends dürfen danach erneut versucht werden.
+  const refreshable = client as unknown as { refresh?: unknown };
+  if (typeof refreshable.refresh === 'function') {
+    // Gebunden, damit `this`/private Felder des ApiClient erhalten bleiben.
+    const originalRefresh = (refreshable.refresh as () => Promise<unknown>).bind(client);
+    refreshable.refresh = async () => {
+      const bundle = await originalRefresh();
+      notifyAuthRefreshed();
+      return bundle;
+    };
+  }
   return Object.assign(client, callsApiFor(client), keyTransferApiFor(client), profileApiFor(client), chatOrgApiFor(client));
 }
 
@@ -491,3 +505,11 @@ if (typeof window !== 'undefined') {
 }
 
 export const SESSION_EXPIRED_EVENT = 'nexus:session-expired';
+
+/** Erfolgreicher Token-Refresh (Event für die Offline-Outbox). */
+export const AUTH_REFRESHED_EVENT = 'nexus:auth-refreshed';
+
+function notifyAuthRefreshed(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event(AUTH_REFRESHED_EVENT));
+}

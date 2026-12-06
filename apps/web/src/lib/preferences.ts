@@ -18,6 +18,8 @@ export interface NotificationPreferences {
   /** HH:MM, lokale Zeit. */
   quietFrom: string;
   quietTo: string;
+  /** Ungelesen-Zähler in Tab-/Fenstertitel und Favicon anzeigen. */
+  unreadBadge: boolean;
 }
 
 export interface ChatPreferences {
@@ -59,6 +61,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
     quietHoursEnabled: false,
     quietFrom: '22:00',
     quietTo: '07:00',
+    unreadBadge: true,
   },
   chat: {
     readReceipts: true,
@@ -170,6 +173,10 @@ function sanitize(input: unknown): Preferences {
         DEFAULT_PREFERENCES.notifications.quietFrom,
       ),
       quietTo: timeString(notifications.quietTo, DEFAULT_PREFERENCES.notifications.quietTo),
+      unreadBadge: bool(
+        notifications.unreadBadge,
+        DEFAULT_PREFERENCES.notifications.unreadBadge,
+      ),
     },
     chat: {
       readReceipts: bool(chat.readReceipts, DEFAULT_PREFERENCES.chat.readReceipts),

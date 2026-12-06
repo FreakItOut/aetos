@@ -22,7 +22,7 @@ function Write-Log([string]$msg) {
 
 function Fail([string]$msg) {
   Write-Log "FEHLER: $msg"
-  if (Test-Path $alert) { & $alert -Title 'Zweite Off-site-Kopie fehlgeschlagen' -Message $msg -Level 'error' -Tag 'backup' }
+  if (Test-Path $alert) { & $alert -Title 'Zweite Off-site-Kopie fehlgeschlagen' -Message $msg -Level 'error' -Tag 'backup' -Key 'offsite-mirror' -Data $data }
   exit 1
 }
 
@@ -87,5 +87,6 @@ if ($old.Count -gt $keep) {
 $size = [math]::Round($latest.Length / 1MB, 1)
 if (Test-Path $alert) {
   & $alert -Title 'Zweite Off-site-Kopie ok' -Message "$($latest.Name) ($size MiB) nach $target gespiegelt und per SHA256 verifiziert." -Level 'info' -Tag 'backup'
+  & $alert -Title 'Zweite Off-site-Kopie fehlgeschlagen' -Message 'erledigt: Zweite Off-site-Kopie wieder erfolgreich.' -Level 'info' -Tag 'backup' -Key 'offsite-mirror' -Data $data
 }
 exit 0

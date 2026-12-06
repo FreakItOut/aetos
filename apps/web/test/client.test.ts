@@ -57,4 +57,54 @@ describe('apiClient Installations-ID', () => {
     window.dispatchEvent(new Event('nexus:server-changed'));
     expect(apiClient).not.toBe(before);
   });
+
+  it('meldet nach erfolgreichem Token-Refresh nexus:auth-refreshed (Outbox wecken)', async () => {
+    class RefreshApiClient {
+      refreshCalls = 0;
+      async refresh(): Promise<{ ok: true }> {
+        this.refreshCalls += 1;
+        return { ok: true };
+      }
+    }
+    const created = createApiClient(
+      RefreshApiClient as unknown as typeof ApiClient,
+    ) as unknown as { refresh(): Promise<unknown> };
+
+    const seen: string[] = [];
+    const listener = (): void => {
+      seen.push('refreshed');
+    };
+    window.addEventListener('nexus:auth-refreshed', listener);
+    try {
+      await created.refresh();
+    } finally {
+      window.removeEventListener('nexus:auth-refreshed', listener);
+    }
+
+    expect(seen).toEqual(['refreshed']);
+  });
+
+  it('meldet kein auth-refreshed, wenn der Refresh scheitert', async () => {
+    class FailingApiClient {
+      async refresh(): Promise<never> {
+        throw new Error('keine Session');
+      }
+    }
+    const created = createApiClient(
+      FailingApiClient as unknown as typeof ApiClient,
+    ) as unknown as { refresh(): Promise<unknown> };
+
+    const seen: string[] = [];
+    const listener = (): void => {
+      seen.push('refreshed');
+    };
+    window.addEventListener('nexus:auth-refreshed', listener);
+    try {
+      await expect(created.refresh()).rejects.toThrow('keine Session');
+    } finally {
+      window.removeEventListener('nexus:auth-refreshed', listener);
+    }
+
+    expect(seen).toEqual([]);
+  });
 });

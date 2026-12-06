@@ -38,7 +38,7 @@ function Write-Log([string]$msg) {
 
 function Fail([string]$msg) {
   Write-Log "FEHLER: $msg"
-  if (Test-Path $alert) { & $alert -Title 'Restore-Drill fehlgeschlagen' -Message $msg -Level 'error' -Tag 'restore' }
+  if (Test-Path $alert) { & $alert -Title 'Restore-Drill fehlgeschlagen' -Message $msg -Level 'error' -Tag 'restore' -Key 'restore-drill' -Data $data }
   exit 1
 }
 
@@ -166,6 +166,7 @@ try {
     & $alert -Title 'Restore-Drill erfolgreich' `
       -Message "Off-site-Backup $($latest.Name) ($size MiB) wurde in $tempDb restauriert: users=$userCount, conversations=$conversationCount, messages=$messageCount, audit_log vorhanden, passwortfaehige Benutzer=$usersWithPassword." `
       -Level 'info' -Tag 'restore'
+    & $alert -Title 'Restore-Drill fehlgeschlagen' -Message 'erledigt: Restore-Drill wieder erfolgreich.' -Level 'info' -Tag 'restore' -Key 'restore-drill' -Data $data
   }
 } catch {
   $failure = "$($_.Exception.Message)"
