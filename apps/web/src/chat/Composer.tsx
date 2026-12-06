@@ -759,6 +759,7 @@ export function Composer({
             onClick={() => void submit()}
             disabled={disabled === true || text.trim() === ''}
             pending={sending}
+            aria-label={editing !== null ? t('composer.save') : t('composer.send')}
             className="shrink-0"
           >
             <SendIcon size={16} />

@@ -30,6 +30,8 @@ const ipc = vi.hoisted(() => ({
   repairTasks: vi.fn(),
   repairAndSelfTest: vi.fn(),
   runOpsAction: vi.fn(),
+  maintenanceReport: vi.fn(),
+  storageReportText: vi.fn(),
   subscribeEvent: vi.fn(() => () => undefined),
 }));
 
@@ -82,6 +84,48 @@ beforeEach(() => {
     warnings: 0,
     items: [],
   });
+  ipc.maintenanceReport.mockResolvedValue({
+    checkedAt: '2026-12-06T00:00:00Z',
+    retention: {
+      id: 'retention',
+      logPath: 'retention.log',
+      present: false,
+      lastRunAt: null,
+      lastFinishedAt: null,
+      outcome: null,
+      summary: null,
+      error: null,
+    },
+    dbMaintenance: {
+      id: 'dbMaintenance',
+      logPath: 'db-maintenance.log',
+      present: false,
+      lastRunAt: null,
+      lastFinishedAt: null,
+      outcome: null,
+      summary: null,
+      error: null,
+    },
+    storageReport: {
+      id: 'storageReport',
+      logPath: 'storage-report.log',
+      present: false,
+      lastRunAt: null,
+      lastFinishedAt: null,
+      outcome: null,
+      summary: null,
+      error: null,
+    },
+    restoreDrill: {
+      logPath: 'restore-drill.log',
+      present: false,
+      lastSuccessAt: null,
+      durationSeconds: null,
+      archive: null,
+      error: null,
+    },
+  });
+  ipc.storageReportText.mockResolvedValue(null);
 });
 
 describe('Dashboard', () => {

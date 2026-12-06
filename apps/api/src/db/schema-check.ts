@@ -18,6 +18,7 @@ export const REQUIRED_SCHEMA_TABLES = [
   'conversation_members',
   'conversation_pins',
   'conversation_favorites',
+  'conversation_invites',
   'messages',
   'message_envelopes',
   'attachments',

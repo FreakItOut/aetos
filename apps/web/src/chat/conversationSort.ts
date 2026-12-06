@@ -1,5 +1,6 @@
 import type { ConversationSummary } from '@nexus/protocol';
 import { messagesFor, type Language } from '../i18n/I18nProvider';
+import { displayNameFor, type Contact } from '../lib/contacts';
 
 /** Zeitpunkt der letzten Aktivität (letzte Nachricht, sonst Erstellung). */
 export function conversationLastActivity(conversation: ConversationSummary): number {
@@ -18,16 +19,26 @@ export function sortConversations(list: ConversationSummary[]): ConversationSumm
   });
 }
 
-/** Anzeigename: Titel, sonst andere Mitglieder, sonst „Konversation". */
+/**
+ * Anzeigename: Titel, sonst andere Mitglieder, sonst „Konversation".
+ *
+ * Lokale Kontakt-Spitznamen haben Vorrang vor dem Server-Anzeigenamen
+ * (`contacts`). Ohne Kontakte bleibt das Verhalten exakt wie vorher.
+ */
 export function conversationTitle(
   conversation: ConversationSummary,
   myUserId: string | null,
   language: Language = 'de',
+  contacts: readonly Contact[] = [],
 ): string {
   const title = conversation.title?.trim();
   if (title) return title;
   const others = conversation.members.filter((member) => member.userId !== myUserId);
-  if (others.length > 0) return others.map((member) => member.displayName).join(', ');
+  if (others.length > 0) {
+    return others
+      .map((member) => displayNameFor(member.handle, member.displayName, contacts))
+      .join(', ');
+  }
   const messages = messagesFor(language);
   return conversation.kind === 'group' ? messages['chat.group'] : messages['chat.conversation'];
 }

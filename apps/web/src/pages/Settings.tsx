@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { Device, MyProfile, PasskeySummary, SessionInfo } from '@nexus/protocol';
+import type { Device, MyProfile, PasskeySummary, SessionInfo, ConversationSummary } from '@nexus/protocol';
 import { useAuth } from '../auth/AuthProvider';
 import { useE2EE } from '../e2ee/E2EEProvider';
 import { KeyBackupActions } from '../e2ee/KeyBackupActions';
 import { ResetE2EEAction } from '../e2ee/ResetE2EEAction';
 import { apiClient } from '../lib/client';
+import { SecurityDashboard } from '../components/SecurityDashboard';
 import { Alert, Badge, Button, Card, Input } from '../components/ui';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { BrandLockup } from '../components/Brand';
 import { DesktopSettings } from '../components/DesktopSettings';
 import { ServerSettings } from '../components/ServerSettings';
 import { NotificationSettings } from '../components/NotificationSettings';
+import { ContactsSettingsCard } from '../components/ContactsSettingsCard';
 import { isDesktopClient } from '../lib/desktopSettings';
 import {
   CallSettingsCard,
@@ -106,6 +108,7 @@ export function SettingsPage(): ReactNode {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -125,6 +128,13 @@ export function SettingsPage(): ReactNode {
       setSessions(nextSessions);
       setDevices(nextDevices);
       setPasskeys(nextPasskeys);
+      // Nur 1:1-Chats für die Safety-Number-Übersicht; Fehler blockieren
+      // die übrigen Sicherheits-Karten nicht.
+      try {
+        setConversations(await apiClient.listConversations());
+      } catch {
+        setConversations([]);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('settings.loadError'));
     }
@@ -294,6 +304,18 @@ export function SettingsPage(): ReactNode {
               hidden={section !== 'security'}
               className="space-y-5"
             >
+              {/* Erst bei aktiver Sektion laden: kein Geräte-/Safety-Abruf im Hintergrund. */}
+              {section === 'security' ? (
+                <SecurityDashboard
+                  conversations={conversations}
+                  onOpenDevices={() => {
+                    document
+                      .getElementById('settings-devices-anchor')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                />
+              ) : null}
+
               <Card
                 title={t('settings.sessions.title')}
                 description={t('settings.sessions.description')}
@@ -374,6 +396,7 @@ export function SettingsPage(): ReactNode {
                 title={t('settings.devices.title')}
                 description={t('settings.devices.description')}
               >
+                <div id="settings-devices-anchor" />
                 <ul className="divide-y divide-nx-border">
                   {devices.map((device) => (
                     <li key={device.id} className="flex items-center justify-between gap-4 py-3">
@@ -591,6 +614,9 @@ export function SettingsPage(): ReactNode {
               className="space-y-5"
             >
               <DataSettingsCard onOpenSecurity={() => setSection('security')} />
+              <Card title={t('settings.data.contacts.title')} description={t('settings.data.contacts.description')}>
+                <ContactsSettingsCard />
+              </Card>
             </section>
 
             {desktopClient ? (

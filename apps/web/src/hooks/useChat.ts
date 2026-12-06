@@ -35,6 +35,12 @@ export function keyEpochNotice(): string {
 
 export type ChatEventListener = (message: WsServerMessage) => void;
 
+/**
+ * Nach einem Beitritt per Einladungslink (`/join/:code`) gesetzte Ziel-ID.
+ * Der ChatProvider konsumiert den Schlüssel einmalig und öffnet den Chat.
+ */
+export const OPEN_CONVERSATION_STORAGE_KEY = 'nexus.openConversation';
+
 export interface ChatContextValue {
   // Socket
   socketStatus: SocketStatus;
@@ -60,6 +66,11 @@ export interface ChatContextValue {
   updateConversationTitle(conversationId: string, title: string): Promise<ConversationSummary>;
   addConversationMember(conversationId: string, handle: string): Promise<ConversationSummary>;
   removeConversationMember(conversationId: string, userId: string): Promise<ConversationSummary>;
+  setConversationMemberRole(
+    conversationId: string,
+    userId: string,
+    role: 'admin' | 'member',
+  ): Promise<ConversationSummary>;
   setConversationFavorite(conversationId: string, favorite: boolean): Promise<void>;
   setConversationArchived(conversationId: string, archived: boolean): Promise<void>;
   // Auswahl
@@ -87,7 +98,6 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
   const { profile } = useAuth();
   const myProfile = profile;
   const myUserId = profile?.user.id ?? null;
-
   const [socketStatus, setSocketStatus] = useState<SocketStatus>('idle');
   const [myPresence, setMyPresenceState] = useState<SettablePresence>('online');
   const myPresenceRef = useRef<SettablePresence>('online');
@@ -302,6 +312,24 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
     void reloadConversations();
   }, [myUserId, reloadConversations]);
 
+  /**
+   * Nach `/join/:code` gesetzte Zielkonversation öffnen, sobald die Liste da
+   * ist. Der Schlüssel wird sofort konsumiert (kein Wiederöffnen bei Reload).
+   */
+  useEffect(() => {
+    if (myUserId === null || conversations.length === 0) return;
+    let target: string | null = null;
+    try {
+      target = sessionStorage.getItem(OPEN_CONVERSATION_STORAGE_KEY);
+      if (target !== null) sessionStorage.removeItem(OPEN_CONVERSATION_STORAGE_KEY);
+    } catch {
+      return;
+    }
+    if (target !== null && conversations.some((conversation) => conversation.id === target)) {
+      setSelectedConversationId(target);
+    }
+  }, [myUserId, conversations]);
+
   // ── Präsenz-Toggle ─────────────────────────────────────────────────────
 
   const setMyPresence = useCallback((status: SettablePresence): void => {
@@ -348,6 +376,23 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
   const removeConversationMember = useCallback(
     async (conversationId: string, userId: string): Promise<ConversationSummary> => {
       const conversation = await apiClient.removeConversationMember(conversationId, userId);
+      upsertConversation(conversation);
+      return conversation;
+    },
+    [upsertConversation],
+  );
+
+  const setConversationMemberRole = useCallback(
+    async (
+      conversationId: string,
+      userId: string,
+      role: 'admin' | 'member',
+    ): Promise<ConversationSummary> => {
+      const conversation = await apiClient.setConversationMemberRole(
+        conversationId,
+        userId,
+        role,
+      );
       upsertConversation(conversation);
       return conversation;
     },
@@ -450,6 +495,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       updateConversationTitle,
       addConversationMember,
       removeConversationMember,
+      setConversationMemberRole,
       setConversationFavorite,
       setConversationArchived,
       selectedConversationId,
@@ -477,6 +523,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       updateConversationTitle,
       addConversationMember,
       removeConversationMember,
+      setConversationMemberRole,
       setConversationFavorite,
       setConversationArchived,
       selectedConversationId,

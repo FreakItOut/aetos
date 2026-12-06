@@ -14,8 +14,22 @@ import { messageKindSchema } from './messages';
 export const conversationKindSchema = z.enum(['dm', 'group']);
 export type ConversationKind = z.infer<typeof conversationKindSchema>;
 
+/**
+ * Rolle eines Mitglieds. `owner` bleibt als Alt-Wert lesbar (Bestandsdaten
+ * vor der Admin-Umstellung); neue Schreibvorgänge nutzen ausschließlich
+ * `admin`/`member`. `owner` wird überall wie `admin` behandelt.
+ */
 export const conversationRoleSchema = z.enum(['owner', 'admin', 'member']);
 export type ConversationRole = z.infer<typeof conversationRoleSchema>;
+
+/** Rollen, die ein Admin setzen darf (kein `owner` mehr). */
+export const assignableConversationRoleSchema = z.enum(['admin', 'member']);
+export type AssignableConversationRole = z.infer<typeof assignableConversationRoleSchema>;
+
+/** Admin-Rechte: `owner` (Alt) zählt wie `admin`. */
+export function isConversationAdminRole(role: ConversationRole | null | undefined): boolean {
+  return role === 'admin' || role === 'owner';
+}
 
 export const e2eeModeSchema = z.enum(['ratchet', 'sender_key']);
 export type E2eeMode = z.infer<typeof e2eeModeSchema>;
@@ -108,6 +122,82 @@ export const addMemberRequestSchema = z.object({ handle: handleSchema });
 export const updateConversationRequestSchema = z.object({
   title: z.string().trim().min(1).max(80),
 });
+
+// ── Gruppenrollen ──────────────────────────────────────────────────────────
+
+export const setMemberRoleRequestSchema = z.object({ role: assignableConversationRoleSchema });
+export type SetMemberRoleRequest = z.infer<typeof setMemberRoleRequestSchema>;
+
+// ── Einladungslinks ────────────────────────────────────────────────────────
+
+/** TTL eines Einladungslinks (7 Tage). */
+export const CONVERSATION_INVITE_TTL_DAYS = 7;
+/** Höchstzahl gleichzeitig offener Einladungen pro Gruppenchat. */
+export const CONVERSATION_INVITE_MAX_OPEN = 5;
+/** Länge des Einladungscodes (ohne Verwechslungszeichen, siehe Server). */
+export const CONVERSATION_INVITE_CODE_LENGTH = 10;
+
+/**
+ * Einladungscode: url-sicher, Groß-/Kleinschreibung wird serverseitig
+ * normalisiert (Crockford-Base32 ohne O/0/I/1/L/U).
+ */
+export const conversationInviteCodeSchema = z
+  .string()
+  .trim()
+  .min(6)
+  .max(32)
+  .regex(/^[a-zA-Z0-9_-]+$/, 'Einladungscode enthält ungültige Zeichen.');
+
+export const conversationInviteSchema = z.object({
+  /**
+   * Klartext-Code. Nur in der Erstellungs-Antwort enthalten — Listen liefern
+   * `null`, weil der Server nur den Hash speichert.
+   */
+  code: conversationInviteCodeSchema.nullable(),
+  expiresAt: isoTimestampSchema,
+  createdAt: isoTimestampSchema,
+  /** Wie oft der Link genutzt wurde (für Admins sichtbar). */
+  usedCount: z.number().int().min(0).default(0),
+});
+export type ConversationInvite = z.infer<typeof conversationInviteSchema>;
+
+export const createdConversationInviteSchema = conversationInviteSchema.extend({
+  code: conversationInviteCodeSchema,
+});
+export type CreatedConversationInvite = z.infer<typeof createdConversationInviteSchema>;
+
+export const createConversationInviteResponseSchema = z.object({
+  invite: createdConversationInviteSchema,
+});
+export type CreateConversationInviteResponse = z.infer<
+  typeof createConversationInviteResponseSchema
+>;
+
+export const conversationInvitesResponseSchema = z.object({
+  invites: z.array(conversationInviteSchema),
+});
+export type ConversationInvitesResponse = z.infer<typeof conversationInvitesResponseSchema>;
+
+export const acceptConversationInviteResponseSchema = z.object({
+  conversation: conversationSummarySchema,
+  /** true, wenn der Nutzer neu hinzugekommen ist; false bei erneutem Beitritt. */
+  joined: z.boolean(),
+});
+export type AcceptConversationInviteResponse = z.infer<
+  typeof acceptConversationInviteResponseSchema
+>;
+
+/** Öffentliche Vorschau eines Einladungslinks (vor dem Beitritt). */
+export const conversationInvitePreviewSchema = z.object({
+  conversationId: uuidSchema,
+  kind: conversationKindSchema,
+  title: z.string().nullable(),
+  memberCount: z.number().int().min(0),
+  expiresAt: isoTimestampSchema,
+  /** Schon Mitglied? Dann ist kein weiterer Beitritt nötig. */
+  alreadyMember: z.boolean(),
+});
+export type ConversationInvitePreview = z.infer<typeof conversationInvitePreviewSchema>;
 
 /** Zielgeräte einer Konversation (für die Verschlüsselungsplanung). */
 export const conversationDeviceSchema = z.object({

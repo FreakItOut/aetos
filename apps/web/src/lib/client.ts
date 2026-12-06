@@ -1,20 +1,28 @@
 import { ApiClient, ApiError } from '@nexus/sdk';
 import type {
   CallSummary,
+  ConversationInvite,
+  ConversationInvitePreview,
   ConversationPin,
   ConversationSummary,
   CreateKeyTransferResponse,
+  CreatedConversationInvite,
   DevicePlatform,
   KeyTransferPayload,
   PublicUser,
   RevokeOtherSessionsResponse,
 } from '@nexus/protocol';
 import {
+  acceptConversationInviteResponseSchema,
   archiveConversationResponseSchema,
   callResponseSchema,
   callsResponseSchema,
+  conversationInvitePreviewSchema,
+  conversationInvitesResponseSchema,
   conversationPinsResponseSchema,
+  conversationSummarySchema,
   conversationsResponseSchema,
+  createConversationInviteResponseSchema,
   createKeyTransferResponseSchema,
   favoriteConversationResponseSchema,
   keyTransferPayloadSchema,
@@ -385,6 +393,81 @@ export interface ChatOrgApi {
   ): Promise<{ archived: boolean }>;
 }
 
+/**
+ * Gruppenverwaltung: Rollen und Einladungslinks.
+ *
+ * Bewusst im Web-Client (nicht im SDK), weil die Endpunkte neu sind und der
+ * SDK-Client seinen Access-Token nicht herausgibt; `requestCallApi` nutzt den
+ * bestehenden Refresh-Flow.
+ */
+export interface GroupAdminApi {
+  setConversationMemberRole(
+    conversationId: string,
+    userId: string,
+    role: 'admin' | 'member',
+  ): Promise<ConversationSummary>;
+  createConversationInvite(conversationId: string): Promise<CreatedConversationInvite>;
+  listConversationInvites(conversationId: string): Promise<ConversationInvite[]>;
+  revokeConversationInvite(conversationId: string, code: string): Promise<void>;
+  previewConversationInvite(code: string): Promise<ConversationInvitePreview>;
+  acceptConversationInvite(
+    code: string,
+  ): Promise<{ conversation: ConversationSummary; joined: boolean }>;
+}
+
+function groupAdminApiFor(client: ApiClient): GroupAdminApi {
+  const conversationPath = (id: string): string => `/conversations/${encodeURIComponent(id)}`;
+  const inviteCodePath = (code: string): string =>
+    `/conversations/invites/${encodeURIComponent(code)}`;
+
+  return {
+    async setConversationMemberRole(conversationId, userId, role) {
+      return requestCallApi(
+        client,
+        conversationSummarySchema,
+        `${conversationPath(conversationId)}/members/${encodeURIComponent(userId)}/role`,
+        { method: 'PUT', body: { role } },
+      );
+    },
+    async createConversationInvite(conversationId) {
+      const response = await requestCallApi(
+        client,
+        createConversationInviteResponseSchema,
+        `${conversationPath(conversationId)}/invites`,
+        { method: 'POST' },
+      );
+      return response.invite;
+    },
+    async listConversationInvites(conversationId) {
+      const response = await requestCallApi(
+        client,
+        conversationInvitesResponseSchema,
+        `${conversationPath(conversationId)}/invites`,
+      );
+      return response.invites;
+    },
+    async revokeConversationInvite(conversationId, code) {
+      await requestCallApi(
+        client,
+        okResponseSchema,
+        `${conversationPath(conversationId)}/invites/${encodeURIComponent(code)}`,
+        { method: 'DELETE' },
+      );
+    },
+    async previewConversationInvite(code) {
+      return requestCallApi(client, conversationInvitePreviewSchema, inviteCodePath(code));
+    },
+    async acceptConversationInvite(code) {
+      return requestCallApi(
+        client,
+        acceptConversationInviteResponseSchema,
+        `${inviteCodePath(code)}/accept`,
+        { method: 'POST' },
+      );
+    },
+  };
+}
+
 function chatOrgApiFor(client: ApiClient): ChatOrgApi {
   const conversationPath = (id: string): string => `/conversations/${encodeURIComponent(id)}`;
   return {
@@ -455,8 +538,13 @@ function profileApiFor(client: ApiClient): ProfileApi {
   };
 }
 
-/** Gemeinsamer Client inklusive Anruf-/Push-, Profil-, Chat-Organisation- und Geräte-Umzug-Methoden. */
-export type NexusApiClient = ApiClient & CallsApi & KeyTransferApi & ProfileApi & ChatOrgApi;
+/** Gemeinsamer Client inklusive Anruf-/Push-, Profil-, Chat-Organisation-, Gruppen- und Geräte-Umzug-Methoden. */
+export type NexusApiClient = ApiClient &
+  CallsApi &
+  KeyTransferApi &
+  ProfileApi &
+  ChatOrgApi &
+  GroupAdminApi;
 
 /**
  * Erzeugt den gemeinsamen Client. Injizierbarer Konstruktor für Tests.
@@ -477,7 +565,7 @@ export function createApiClient(
       return bundle;
     };
   }
-  return Object.assign(client, callsApiFor(client), keyTransferApiFor(client), profileApiFor(client), chatOrgApiFor(client));
+  return Object.assign(client, callsApiFor(client), keyTransferApiFor(client), profileApiFor(client), chatOrgApiFor(client), groupAdminApiFor(client));
 }
 
 /**

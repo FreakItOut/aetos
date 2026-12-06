@@ -12,6 +12,9 @@ $tasks = [ordered]@{
   'Nexus Native Offsite Backup'= 'offsite-backup.ps1'
   'Nexus Native Restore Drill' = 'restore-drill.ps1'
   'Nexus Native Autostart'     = 'autostart-wrapper.ps1'
+  'Nexus Native Retention'     = 'retention.ps1'
+  'Nexus Native DB Maintenance'= 'db-maintenance.ps1'
+  'Nexus Native Storage Report'= 'storage-report.ps1'
 }
 
 function Write-Log([string]$msg) {

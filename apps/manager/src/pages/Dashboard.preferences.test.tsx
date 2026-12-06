@@ -15,6 +15,8 @@ const ipc = vi.hoisted(() => ({
   systemHealth: vi.fn(),
   opsActionsStatus: vi.fn(),
   runOpsAction: vi.fn(),
+  maintenanceReport: vi.fn(),
+  storageReportText: vi.fn(),
 }));
 
 vi.mock('../lib/ipc', () => ipc);
@@ -43,6 +45,8 @@ beforeEach(() => {
   });
   ipc.systemHealth.mockResolvedValue(null);
   ipc.opsActionsStatus.mockResolvedValue([]);
+  ipc.maintenanceReport.mockResolvedValue(null);
+  ipc.storageReportText.mockResolvedValue(null);
 });
 
 describe('Dashboard – gespeicherte Einstellungen', () => {

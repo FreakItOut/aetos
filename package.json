@@ -37,6 +37,7 @@
     "manager:tauri": "pnpm --filter @nexus/manager tauri"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.10",
     "eslint": "^10.15.0",

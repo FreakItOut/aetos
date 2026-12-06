@@ -18,6 +18,7 @@ mod history;
 mod http;
 mod install;
 mod livekit_config;
+mod maintenance;
 pub mod native;
 mod native_actions;
 mod pairing;
@@ -508,6 +509,40 @@ async fn task_status(app: AppHandle) -> Result<tasks::EnsureReport, String> {
     })
     .await
     .map_err(|error| format!("taskStatus: {error}"))?
+}
+
+/// Legt die fehlenden Wartungs-Tasks an (Retention/DB/Bericht). Vorhandene
+/// Tasks bleiben unverändert.
+#[tauri::command(rename = "ensureOpsTasks", rename_all = "camelCase")]
+async fn ensure_ops_tasks(app: AppHandle) -> Result<tasks::OpsTaskCreateReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        Ok(tasks::ensure_ops_tasks(&state.data_dir()))
+    })
+    .await
+    .map_err(|error| format!("ensureOpsTasks: {error}"))?
+}
+
+/// Wartungszustand (Retention/DB/Bericht/DR-Dauer) – rein lesend.
+#[tauri::command(rename = "maintenanceReport", rename_all = "camelCase")]
+async fn maintenance_report(app: AppHandle) -> Result<maintenance::MaintenanceReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        Ok(maintenance::report(&state.data_dir()))
+    })
+    .await
+    .map_err(|error| format!("maintenanceReport: {error}"))?
+}
+
+/// Text des zuletzt geschriebenen Speicher-Berichts (oder `null`).
+#[tauri::command(rename = "storageReportText", rename_all = "camelCase")]
+async fn storage_report_text(app: AppHandle) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        Ok(maintenance::storage_report_text(&state.data_dir()))
+    })
+    .await
+    .map_err(|error| format!("storageReportText: {error}"))?
 }
 
 /// Führt den Selbsttest aus und cached das Ergebnis. `refresh = false` liefert
@@ -1031,6 +1066,9 @@ pub fn run() {
             task_status,
             self_test,
             repair_and_self_test,
+            maintenance_report,
+            storage_report_text,
+            ensure_ops_tasks,
             check_update,
             apply_update,
             rollback_update,

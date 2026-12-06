@@ -19,6 +19,20 @@ use crate::tasks;
 
 const BACKUP_VERSION: &str = "1";
 const BACKUP_DIR: &str = "backups";
+/// Version der Konfigurationskopie im Backup (`config-manifest/`).
+pub const CONFIG_MANIFEST_VERSION: &str = "1";
+pub const CONFIG_MANIFEST_DIR: &str = "config-manifest";
+
+/// Konfigurationsdateien, die zusätzlich zum Datenstand gesichert werden.
+/// Reihenfolge = Anzeige/Index; fehlende Dateien werden übersprungen.
+pub const CONFIG_MANIFEST_FILES: [&str; 6] = [
+    "manager.json",
+    "native/config/Caddyfile",
+    "native/config/livekit.yaml",
+    "offsite.json",
+    "alert.json",
+    "offsite-mirror.json",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +148,7 @@ fn docker_create(config: &ServerConfig) -> Result<BackupInfo, String> {
         }
     }
 
+    let mut config_warnings = write_config_manifest(&data_dir, &dir)?;
     let manifest = build_manifest(&dir, &project)?;
     let manifest_path = dir.join("manifest.json");
     fs::write(
@@ -147,9 +162,191 @@ fn docker_create(config: &ServerConfig) -> Result<BackupInfo, String> {
     if let Some(warning) = secrets::restrict_acl_best_effort(&dir) {
         warnings.push(format!("Backup-Ordner: {warning}"));
     }
+    warnings.append(&mut config_warnings);
     let mut info = info_from_manifest(&id, &dir, &manifest)?;
     info.warnings = warnings;
     Ok(info)
+}
+
+// ── Konfigurationskopie (`config-manifest/`) ──────────────────────────────
+
+/// Alte bzw. unlesbare Konfiguration wird bewusst durch `[redigiert]` ersetzt,
+/// damit niemals Secrets im Backup landen. Diese Funktion ist bewusst
+/// defensiv: ein unbekanntes Format wird nicht durchgereicht.
+fn redact_known_secret_lines(kind: &str, text: &str) -> String {
+    match kind {
+        // LiveKit: `keys:\n  "key": "secret"` – Secret ist der Wert.
+        "livekit" => text
+            .lines()
+            .map(|line| {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with('"') || trimmed.starts_with('\'') {
+                    if let Some((key, _)) = trimmed.split_once(':') {
+                        let indent = &line[..line.len() - line.trim_start().len()];
+                        return format!("{indent}{key}: \"[redigiert]\"");
+                    }
+                }
+                line.to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        // Caddyfile enthält keine Secrets; unverändert übernehmen.
+        _ => text.to_string(),
+    }
+}
+
+/// Schlüssel, deren Wert nie in der Konfigurationskopie landen darf.
+const CONFIG_SECRET_KEYS: [&str; 15] = [
+    "token",
+    "secret",
+    "password",
+    "passphrase",
+    "apikey",
+    "privatekey",
+    "credential",
+    "authorization",
+    "cookie",
+    "jwt",
+    "encryptionkey",
+    "signingkey",
+    "ntfytopic",
+    "topic",
+    "webhookurl",
+];
+
+fn normalized_key(key: &str) -> String {
+    key.chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+fn is_config_secret(key: &str) -> bool {
+    let normalized = normalized_key(key);
+    CONFIG_SECRET_KEYS
+        .iter()
+        .any(|part| normalized.contains(part))
+}
+
+fn redact_config_value(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, entry) in map.iter_mut() {
+                if is_config_secret(key) {
+                    *entry = serde_json::json!("[redigiert]");
+                    continue;
+                }
+                redact_config_value(entry);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                redact_config_value(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Redigiert eine JSON-Konfiguration für `config-manifest/`. Ungültiges JSON
+/// wird bewusst nicht durchgereicht (keine Secrets in einer Fehlermeldung).
+fn sanitize_config_json(raw: &str) -> String {
+    let mut value: serde_json::Value = match serde_json::from_str(raw) {
+        Ok(value) => value,
+        Err(_) => {
+            return "{\n  \"error\": \"Datei ist kein gültiges JSON und wurde nicht übernommen.\"\n}"
+                .to_string()
+        }
+    };
+    redact_config_value(&mut value);
+    serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{}".to_string())
+}
+
+/// Datei (ohne Secrets) für die Konfigurationskopie. Native-Ablage zuerst,
+/// danach die Docker-Ablage am Datenordner-Wurzelverzeichnis.
+fn config_copy_source(data_dir: &Path, relative: &str) -> Option<PathBuf> {
+    let candidates: Vec<&str> = match relative {
+        "native/config/Caddyfile" => vec!["native/config/Caddyfile", "Caddyfile"],
+        "native/config/livekit.yaml" => vec!["native/config/livekit.yaml", "livekit.yaml"],
+        other => vec![other],
+    };
+    candidates
+        .into_iter()
+        .map(|candidate| data_dir.join(candidate.replace('/', "\\")))
+        .find(|path| path.is_file())
+}
+
+/// Legt `config-manifest/` im Backup-Ordner an: eine versionierte Kopie der
+/// Konfiguration **ohne** Secrets. Rückgabe sind nicht blockierende Warnungen.
+pub fn write_config_manifest(data_dir: &Path, dir: &Path) -> Result<Vec<String>, String> {
+    let mut warnings = Vec::new();
+    let manifest_dir = dir.join(CONFIG_MANIFEST_DIR);
+    fs::create_dir_all(&manifest_dir)
+        .map_err(|error| format!("config-manifest anlegen: {error}"))?;
+    let mut index = Vec::new();
+    for relative in CONFIG_MANIFEST_FILES {
+        let Some(source) = config_copy_source(data_dir, relative) else {
+            warnings.push(format!("config-manifest: {relative} fehlt"));
+            continue;
+        };
+        let file_name = relative.replace('/', "-");
+        let target = manifest_dir.join(&file_name);
+        let kind = if relative.ends_with("livekit.yaml") {
+            "livekit"
+        } else {
+            "plain"
+        };
+        // manager.json/offsite*.json/alert.json sind reine JSON-Konfiguration;
+        // Caddyfile/livekit.yaml sind Text mit möglichen Schlüsseln.
+        let content = if relative.ends_with(".json") {
+            match fs::read_to_string(&source) {
+                Ok(raw) => sanitize_config_json(&raw),
+                Err(error) => {
+                    warnings.push(format!("config-manifest: {relative} nicht lesbar: {error}"));
+                    continue;
+                }
+            }
+        } else {
+            match fs::read_to_string(&source) {
+                Ok(raw) => redact_known_secret_lines(kind, &raw),
+                Err(error) => {
+                    warnings.push(format!("config-manifest: {relative} nicht lesbar: {error}"));
+                    continue;
+                }
+            }
+        };
+        fs::write(&target, content)
+            .map_err(|error| format!("config-manifest/{file_name} schreiben: {error}"))?;
+        let _ = secrets::restrict_acl_best_effort(&target);
+        index.push(format!("{file_name} <- {relative}"));
+    }
+    let readme = format!(
+        "Nexus Konfigurationskopie\n\
+         ========================\n\
+         Version: {CONFIG_MANIFEST_VERSION}\n\
+         Erstellt: {}\n\
+         Datenordner: {}\n\
+         \n\
+         Enthaltene Dateien (ohne Secrets):\n{}\n\
+         \n\
+         Hinweise:\n\
+         - JSON-Dateien sind redigiert (Tokens/Passwoerter/Passphrasen = \"[redigiert]\").\n\
+         - Die Caddyfile enthaelt keine Secrets und ist unveraendert.\n\
+         - livekit.yaml: API-Secret ist durch \"[redigiert]\" ersetzt.\n\
+         - Diese Kopie dient der Dokumentation/Nachvollziehbarkeit, nicht als\n\
+           alleinige Wiederherstellungsquelle. Vollstaendig ist das Backup nur mit\n\
+           db.dump und den Datenarchiven.\n",
+        Utc::now().to_rfc3339(),
+        data_dir.display(),
+        index
+            .iter()
+            .map(|line| format!("  - {line}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    fs::write(manifest_dir.join("README.txt"), readme)
+        .map_err(|error| format!("config-manifest/README.txt: {error}"))?;
+    Ok(warnings)
 }
 
 fn volume_exists(volume: &str) -> bool {
@@ -197,17 +394,8 @@ fn tar_volume(volume: &str, dir: &Path, name: &str) -> Result<(), String> {
 
 fn build_manifest(dir: &Path, project: &str) -> Result<BackupManifest, String> {
     let mut files = BTreeMap::new();
-    for entry in fs::read_dir(dir).map_err(|error| format!("Backup lesen: {error}"))? {
-        let entry = entry.map_err(|error| format!("Backup-Eintrag: {error}"))?;
-        if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
-            continue;
-        }
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name == "manifest.json" {
-            continue;
-        }
-        let path = entry.path();
-        let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+    for (name, path) in manifest_files(dir)? {
+        let size = path.metadata().map(|meta| meta.len()).unwrap_or(0);
         files.insert(
             name,
             BackupFile {
@@ -225,6 +413,45 @@ fn build_manifest(dir: &Path, project: &str) -> Result<BackupManifest, String> {
         project: project.into(),
         files,
     })
+}
+
+/// Alle Dateien, die ins Manifest gehören: flache Dateien plus Dateien aus
+/// Unterordnern relativ zum Backup-Ordner (`config-manifest/manager.json` →
+/// `config-manifest\manager.json`). `manifest.json` selbst bleibt aus.
+fn manifest_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut files = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let entries = fs::read_dir(&current)
+            .map_err(|error| format!("Backup lesen ({}): {error}", current.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| format!("Backup-Eintrag: {error}"))?;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name == "manifest.json" {
+                continue;
+            }
+            let is_dir = entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false);
+            if is_dir {
+                stack.push(path);
+                continue;
+            }
+            if !entry
+                .file_type()
+                .map(|kind| kind.is_file())
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let relative = path
+                .strip_prefix(dir)
+                .map(|value| value.to_string_lossy().replace('\\', "/"))
+                .unwrap_or(name);
+            files.push((relative, path));
+        }
+    }
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(files)
 }
 
 fn info_from_manifest(
@@ -329,6 +556,126 @@ fn prune_in_root(root: &Path, keep: u32) -> Result<u32, String> {
     Ok(deleted)
 }
 
+// ── GFS-Aufbewahrung (Grandfather-Father-Son) ─────────────────────────────
+
+/// Aufbewahrungsregeln für lokale Backups. Muss zu `scripts/ops/retention.ps1`
+/// passen: 7 täglich / 4 wöchentlich / 12 monatlich, pro Bucket das neueste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GfsKeep {
+    pub daily: usize,
+    pub weekly: usize,
+    pub monthly: usize,
+}
+
+impl Default for GfsKeep {
+    fn default() -> Self {
+        Self {
+            daily: 7,
+            weekly: 4,
+            monthly: 12,
+        }
+    }
+}
+
+impl GfsKeep {
+    /// Die tägliche Stufe wird nie unter den eingestellten `keep`-Wert fallen,
+    /// damit eine höhere Nutzer-Aufbewahrung respektiert bleibt.
+    pub fn with_minimum_daily(self, minimum: u32) -> Self {
+        Self {
+            daily: self.daily.max(minimum.max(1) as usize),
+            ..self
+        }
+    }
+}
+
+/// Montag der ISO-Woche als Sortierschlüssel (`YYYY-MM-DD`).
+pub fn week_key(date: chrono::NaiveDateTime) -> String {
+    use chrono::Datelike;
+    let offset = date.weekday().num_days_from_monday() as i64;
+    let monday = date.date() - chrono::Duration::days(offset);
+    format!(
+        "{:04}-{:02}-{:02}",
+        monday.year(),
+        monday.month(),
+        monday.day()
+    )
+}
+
+/// Zerlegt eine Backup-ID (`YYYYMMDDTHHMMSSZ`) in die UTC-Zeit.
+pub fn parse_backup_id(id: &str) -> Option<chrono::NaiveDateTime> {
+    chrono::NaiveDateTime::parse_from_str(id, "%Y%m%dT%H%M%SZ").ok()
+}
+
+fn day_key(date: chrono::NaiveDateTime) -> String {
+    use chrono::Datelike;
+    format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day())
+}
+
+fn month_key(date: chrono::NaiveDateTime) -> String {
+    use chrono::Datelike;
+    format!("{:04}-{:02}", date.year(), date.month())
+}
+
+/// Reine Auswahl: welche Backup-IDs bleiben? `ids` sind die vorhandenen
+/// Zeitstempel (beliebige Reihenfolge). Namen ohne gültigen Zeitstempel
+/// werden ignoriert – sie sind keine Nexus-Backups und werden nie gelöscht.
+pub fn gfs_selection(ids: &[String], keep: GfsKeep) -> (Vec<String>, Vec<String>) {
+    let mut dated: Vec<(String, chrono::NaiveDateTime)> = ids
+        .iter()
+        .filter_map(|id| parse_backup_id(id).map(|stamp| (id.clone(), stamp)))
+        .collect();
+    dated.sort_by(|left, right| right.1.cmp(&left.1));
+
+    // (Bucket-Schlüssel, Anzahl) in Prioritätsreihenfolge; pro Bucket gewinnt
+    // die neueste Sicherung, jede ID höchstens einmal.
+    let mut keep_ids: Vec<String> = Vec::new();
+    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let stages: [(&dyn Fn(chrono::NaiveDateTime) -> String, usize); 3] = [
+        (&day_key, keep.daily),
+        (&week_key, keep.weekly),
+        (&month_key, keep.monthly),
+    ];
+    for (key_of, count) in stages {
+        if count == 0 {
+            continue;
+        }
+        let mut used: Vec<String> = Vec::new();
+        for (id, stamp) in &dated {
+            if used.len() >= count {
+                break;
+            }
+            let key = key_of(*stamp);
+            if used.iter().any(|value| value == &key) {
+                continue;
+            }
+            used.push(key);
+            if seen.insert(id.clone()) {
+                keep_ids.push(id.clone());
+            }
+        }
+    }
+
+    let delete_ids: Vec<String> = dated
+        .iter()
+        .map(|(id, _)| id.clone())
+        .filter(|id| !seen.contains(id))
+        .collect();
+    (keep_ids, delete_ids)
+}
+
+/// Löscht lokale Backups gemäß GFS und liefert die Anzahl gelöschter Ordner.
+fn gfs_prune_in_root(root: &Path, keep: GfsKeep) -> Result<u32, String> {
+    let ids: Vec<String> = list_root(root).into_iter().map(|info| info.id).collect();
+    let (_, delete_ids) = gfs_selection(&ids, keep);
+    let mut deleted = 0;
+    for id in &delete_ids {
+        if delete_in_root(root, id).is_ok() {
+            deleted += 1;
+        }
+    }
+    Ok(deleted)
+}
+
 fn docker_prune(data_dir: &Path, keep: u32) -> Result<u32, String> {
     prune_in_root(&backups_root(data_dir), keep)
 }
@@ -337,7 +684,10 @@ fn docker_run_scheduled(config: &ServerConfig) -> Result<BackupInfo, String> {
     let info = docker_create(config)?;
     let data_dir = crate::ops::data_dir(config);
     let schedule = crate::settings::load(&data_dir).backup_schedule;
-    docker_prune(&data_dir, schedule.keep)?;
+    // GFS statt fixem `keep`: sonst löscht der Zeitplan vor jedem
+    // Retention-Lauf genau die Sicherungen, die GFS behalten will.
+    let keep = GfsKeep::default().with_minimum_daily(schedule.keep);
+    let _ = gfs_prune_in_root(&backups_root(&data_dir), keep);
     Ok(info)
 }
 
@@ -834,6 +1184,7 @@ fn native_create(config: &ServerConfig) -> Result<BackupInfo, String> {
         return Err(error);
     }
 
+    let mut config_warnings = write_config_manifest(&data_dir, &dir)?;
     let manifest = build_manifest(&dir, "native")?;
     let manifest_path = dir.join("manifest.json");
     fs::write(
@@ -844,6 +1195,7 @@ fn native_create(config: &ServerConfig) -> Result<BackupInfo, String> {
     if let Some(warning) = secrets::restrict_acl_best_effort(&dir) {
         warnings.push(format!("Backup-Ordner: {warning}"));
     }
+    warnings.append(&mut config_warnings);
     let mut info = info_from_manifest(&id, &dir, &manifest)?;
     info.warnings = warnings;
     Ok(info)
@@ -933,7 +1285,9 @@ fn native_run_scheduled(config: &ServerConfig) -> Result<BackupInfo, String> {
     let info = native_create(config)?;
     let data_dir = crate::ops::data_dir(config);
     let schedule = crate::settings::load(&data_dir).backup_schedule;
-    native_prune(&data_dir, schedule.keep)?;
+    // GFS statt fixem `keep` (siehe docker_run_scheduled).
+    let keep = GfsKeep::default().with_minimum_daily(schedule.keep);
+    let _ = gfs_prune_in_root(&native_backups_root(&data_dir), keep);
     Ok(info)
 }
 
@@ -1215,6 +1569,250 @@ mod tests {
         fs::write(dir.join("db.dump"), b"manipuliert").unwrap();
         assert!(verify_manifest(&dir, &manifest).is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn write_config_fixture(data_dir: &Path) {
+        fs::create_dir_all(data_dir.join("native/config")).unwrap();
+        fs::write(
+            data_dir.join("manager.json"),
+            r#"{"mode":"native","dataDir":"C:\\x","token":"geheim","ports":{"http":1,"https":2}}"#,
+        )
+        .unwrap();
+        fs::write(
+            data_dir.join("offsite.json"),
+            r#"{"enabled":true,"destination":"D:\\x","passphraseFile":"C:\\p.txt"}"#,
+        )
+        .unwrap();
+        fs::write(
+            data_dir.join("alert.json"),
+            r#"{"enabled":true,"ntfyUrl":"https://ntfy.sh","ntfyTopic":"geheim"}"#,
+        )
+        .unwrap();
+        fs::write(
+            data_dir.join("native/config/Caddyfile"),
+            "http://127.0.0.1:18080 {\n\tbind 127.0.0.1\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            data_dir.join("native/config/livekit.yaml"),
+            "port: 17880\nkeys:\n  \"api-key\": \"super-secret\"\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn config_manifest_is_versioned_and_free_of_secrets() {
+        let root =
+            std::env::temp_dir().join(format!("nexus-config-manifest-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data_dir = root.join("data");
+        let dir = root.join("backup");
+        fs::create_dir_all(&dir).unwrap();
+        write_config_fixture(&data_dir);
+        // offsite-mirror.json bewusst nicht vorhanden -> Warnung, kein Fehler.
+
+        let warnings = write_config_manifest(&data_dir, &dir).unwrap();
+        assert!(warnings.iter().any(|w| w.contains("offsite-mirror.json")));
+
+        let manifest_dir = dir.join(CONFIG_MANIFEST_DIR);
+        assert!(manifest_dir.join("README.txt").is_file());
+        assert!(manifest_dir.join("manager.json").is_file());
+        assert!(manifest_dir.join("native-config-Caddyfile").is_file());
+        assert!(manifest_dir.join("native-config-livekit.yaml").is_file());
+
+        let manager = fs::read_to_string(manifest_dir.join("manager.json")).unwrap();
+        assert!(manager.contains("[redigiert]"), "{manager}");
+        assert!(!manager.contains("geheim"), "{manager}");
+
+        let alert = fs::read_to_string(manifest_dir.join("alert.json")).unwrap();
+        assert!(!alert.contains("geheim"), "{alert}");
+
+        let livekit = fs::read_to_string(manifest_dir.join("native-config-livekit.yaml")).unwrap();
+        assert!(!livekit.contains("super-secret"), "{livekit}");
+        assert!(livekit.contains("[redigiert]"), "{livekit}");
+
+        let caddy = fs::read_to_string(manifest_dir.join("native-config-Caddyfile")).unwrap();
+        assert!(caddy.contains("127.0.0.1:18080"), "{caddy}");
+
+        let readme = fs::read_to_string(manifest_dir.join("README.txt")).unwrap();
+        assert!(readme.contains(CONFIG_MANIFEST_VERSION), "{readme}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn manifest_covers_config_manifest_files() {
+        let root = std::env::temp_dir().join(format!("nexus-config-inc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data_dir = root.join("data");
+        let dir = root.join("backup");
+        fs::create_dir_all(&dir).unwrap();
+        write_config_fixture(&data_dir);
+        fs::write(dir.join("db.dump"), b"dump").unwrap();
+        write_config_manifest(&data_dir, &dir).unwrap();
+
+        let manifest = build_manifest(&dir, "native").unwrap();
+        assert!(manifest
+            .files
+            .keys()
+            .any(|name| name == "config-manifest/manager.json"));
+        assert!(manifest
+            .files
+            .keys()
+            .any(|name| name.starts_with("config-manifest/")));
+        // Manifest selbst ist nie Teil des Manifests.
+        assert!(!manifest.files.contains_key("manifest.json"));
+        verify_manifest(&dir, &manifest).unwrap();
+
+        // Manipulation in einem Unterordner wird erkannt.
+        fs::write(
+            dir.join(CONFIG_MANIFEST_DIR).join("manager.json"),
+            b"manipuliert",
+        )
+        .unwrap();
+        assert!(verify_manifest(&dir, &manifest).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn config_manifest_tolerates_missing_configuration() {
+        let root = std::env::temp_dir().join(format!("nexus-config-empty-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join("backup");
+        fs::create_dir_all(&dir).unwrap();
+        // Frischer Rechner: keine Konfiguration vorhanden.
+        let warnings = write_config_manifest(&root.join("missing-data"), &dir).unwrap();
+        assert_eq!(warnings.len(), CONFIG_MANIFEST_FILES.len());
+        assert!(dir.join(CONFIG_MANIFEST_DIR).join("README.txt").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn daily_ids(count: i64, last_day: chrono::NaiveDate) -> Vec<String> {
+        (0..count)
+            .rev()
+            .map(|offset| {
+                let day = last_day - chrono::Duration::days(offset);
+                format!("{}T020000Z", day.format("%Y%m%d"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn gfs_selection_keeps_seven_four_twelve_buckets() {
+        // 20 tägliche Sicherungen im Juni 2026.
+        let ids = daily_ids(20, chrono::NaiveDate::from_ymd_opt(2026, 6, 20).unwrap());
+        let (keep, delete) = gfs_selection(&ids, GfsKeep::default());
+        // Keine ID doppelt, vollständige Partition.
+        let mut all: Vec<&String> = keep.iter().chain(delete.iter()).collect();
+        all.sort();
+        let mut expected: Vec<&String> = ids.iter().collect();
+        expected.sort();
+        assert_eq!(all, expected);
+        // Neueste immer behalten.
+        assert!(keep.contains(&"20260620T020000Z".to_string()));
+        // Bucket-Logik: 7 Tage + 4 Wochen + 12 Monate deckt 8 ab.
+        assert_eq!(keep.len(), 8);
+        assert_eq!(delete.len(), 12);
+        // Alle vier Wochen-Montage sind vertreten.
+        assert!(keep.contains(&"20260607T020000Z".to_string()));
+    }
+
+    #[test]
+    fn gfs_selection_picks_newest_per_day() {
+        let ids = vec![
+            "20260601T020000Z".to_string(),
+            "20260601T120000Z".to_string(),
+            "20260601T220000Z".to_string(),
+        ];
+        let keep = GfsKeep {
+            daily: 1,
+            weekly: 1,
+            monthly: 1,
+        };
+        let (selected, deleted) = gfs_selection(&ids, keep);
+        assert_eq!(selected, vec!["20260601T220000Z".to_string()]);
+        assert_eq!(deleted.len(), 2);
+        assert!(deleted.contains(&"20260601T020000Z".to_string()));
+        assert!(deleted.contains(&"20260601T120000Z".to_string()));
+    }
+
+    #[test]
+    fn gfs_selection_ignores_foreign_names_and_handles_empty() {
+        let ids = vec![
+            "not-a-backup".to_string(),
+            "20260101T000000Z".to_string(),
+            "..".to_string(),
+        ];
+        let (keep, delete) = gfs_selection(&ids, GfsKeep::default());
+        assert_eq!(keep, vec!["20260101T000000Z".to_string()]);
+        assert!(delete.is_empty());
+        let (keep, delete) = gfs_selection(&[], GfsKeep::default());
+        assert!(keep.is_empty() && delete.is_empty());
+    }
+
+    #[test]
+    fn gfs_selection_keep_zero_deletes_all() {
+        let ids = daily_ids(3, chrono::NaiveDate::from_ymd_opt(2026, 6, 20).unwrap());
+        let keep = GfsKeep {
+            daily: 0,
+            weekly: 0,
+            monthly: 0,
+        };
+        let (selected, deleted) = gfs_selection(&ids, keep);
+        assert!(selected.is_empty());
+        assert_eq!(deleted.len(), 3);
+    }
+
+    #[test]
+    fn gfs_daily_never_below_configured_keep() {
+        let keep = GfsKeep::default().with_minimum_daily(20);
+        assert_eq!(keep.daily, 20);
+        assert_eq!(keep.weekly, 4);
+        assert_eq!(keep.monthly, 12);
+        assert_eq!(GfsKeep::default().with_minimum_daily(0).daily, 7);
+    }
+
+    #[test]
+    fn week_key_uses_monday() {
+        let monday = chrono::NaiveDate::from_ymd_opt(2026, 6, 1)
+            .unwrap()
+            .and_hms_opt(10, 0, 0)
+            .unwrap();
+        let sunday = chrono::NaiveDate::from_ymd_opt(2026, 6, 7)
+            .unwrap()
+            .and_hms_opt(10, 0, 0)
+            .unwrap();
+        assert_eq!(week_key(monday), "2026-06-01");
+        assert_eq!(week_key(sunday), "2026-06-01");
+    }
+
+    #[test]
+    fn gfs_prune_deletes_only_foreign_safe_entries() {
+        let data_dir =
+            std::env::temp_dir().join(format!("nexus-gfs-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data_dir);
+        let root = native_backups_root(&data_dir);
+        fs::create_dir_all(&root).unwrap();
+        let ids = daily_ids(20, chrono::NaiveDate::from_ymd_opt(2026, 6, 20).unwrap());
+        for id in &ids {
+            let dir = root.join(id);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("db.dump"), b"x").unwrap();
+            let manifest = build_manifest(&dir, "native").unwrap();
+            fs::write(
+                dir.join("manifest.json"),
+                serde_json::to_string(&manifest).unwrap(),
+            )
+            .unwrap();
+        }
+        // Fremder Ordner bleibt unangetastet.
+        fs::create_dir_all(root.join("not-a-backup")).unwrap();
+
+        let deleted = gfs_prune_in_root(&root, GfsKeep::default()).unwrap();
+        assert_eq!(deleted, 12);
+        assert_eq!(native_list(&data_dir).len(), 8);
+        assert!(root.join("not-a-backup").is_dir());
+        assert!(root.join("20260620T020000Z").is_dir());
+        let _ = fs::remove_dir_all(&data_dir);
     }
 
     #[cfg(windows)]

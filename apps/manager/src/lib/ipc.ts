@@ -673,7 +673,10 @@ export type OpsActionId =
   | 'restoreDrill'
   | 'testAlert'
   | 'watchdog'
-  | 'certRenew';
+  | 'certRenew'
+  | 'retention'
+  | 'dbMaintenance'
+  | 'storageReport';
 
 export interface OpsActionStatus {
   action: string;
@@ -688,6 +691,8 @@ export interface OpsActionResult {
   output: string;
   timedOut: boolean;
   durationMs: number;
+  /** `true`, wenn nur berichtet wurde (kein Löschen/Schreiben). */
+  dryRun?: boolean;
 }
 
 /** Prüft, welche Skripte/Voraussetzungen vorhanden sind (ohne Ausführung). */
@@ -696,8 +701,67 @@ export function opsActionsStatus(): Promise<OpsActionStatus[]> {
 }
 
 /** Führt genau eine freigegebene Aktion aus. */
-export function runOpsAction(action: OpsActionId): Promise<OpsActionResult> {
-  return call<OpsActionResult>('runOpsAction', { action });
+export function runOpsAction(
+  action: OpsActionId,
+  options: { dryRun?: boolean } = {},
+): Promise<OpsActionResult> {
+  return call<OpsActionResult>('runOpsAction', {
+    action,
+    dryRun: options.dryRun === true,
+  });
+}
+
+// ── Wartungszustand (Dashboard-Karte) ─────────────────────────────────────
+
+export interface MaintenanceEntry {
+  id: string;
+  logPath: string;
+  present: boolean;
+  lastRunAt: string | null;
+  lastFinishedAt: string | null;
+  outcome: string | null;
+  summary: string | null;
+  error: string | null;
+}
+
+export interface RestoreDrillEntry {
+  logPath: string;
+  present: boolean;
+  lastSuccessAt: string | null;
+  durationSeconds: number | null;
+  /** Dieselbe Dauer menschenlesbar (vom Backend formatiert). */
+  durationLabel?: string | null;
+  archive: string | null;
+  error: string | null;
+}
+
+export interface MaintenanceReport {
+  checkedAt: string;
+  retention: MaintenanceEntry;
+  dbMaintenance: MaintenanceEntry;
+  storageReport: MaintenanceEntry;
+  restoreDrill: RestoreDrillEntry;
+}
+
+/** Letzte Läufe von Retention, DB-Wartung und Speicher-Bericht (nur lesend). */
+export function maintenanceReport(): Promise<MaintenanceReport> {
+  return call<MaintenanceReport>('maintenanceReport');
+}
+
+/** Text des zuletzt geschriebenen Speicher-Berichts (oder null). */
+export function storageReportText(): Promise<string | null> {
+  return call<string | null>('storageReportText');
+}
+
+export interface OpsTaskCreateReport {
+  created: string[];
+  skipped: string[];
+  failed: Array<[string, string]>;
+}
+
+/** Legt fehlende Wartungs-Tasks an (Retention/DB/Bericht); ändert keine. */
+export function ensureOpsTasks(): Promise<OpsTaskCreateReport> {
+  return call<OpsTaskCreateReport>('ensureOpsTasks');
 }
 
 // ── Native (ohne Docker) ──────────────────────────────────────────────────

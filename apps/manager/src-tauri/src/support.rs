@@ -21,13 +21,16 @@ pub const LOG_TAIL_BYTES: u64 = 2 * 1024 * 1024;
 pub const SUPPORT_DIR: &str = "manager/support";
 
 /// Nexus-Aufgaben der Windows-Aufgabenplanung (nur Status, kein Start).
-pub const NEXUS_TASKS: [&str; 6] = [
+pub const NEXUS_TASKS: [&str; 9] = [
     "Nexus Native Autostart",
     "Nexus Native Backup",
     "Nexus Native Watchdog",
     "Nexus Native Cert Renew",
     "Nexus Native Offsite Backup",
     "Nexus Native Restore Drill",
+    "Nexus Native Retention",
+    "Nexus Native DB Maintenance",
+    "Nexus Native Storage Report",
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

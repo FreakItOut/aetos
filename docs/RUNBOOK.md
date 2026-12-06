@@ -64,7 +64,11 @@ abgebrochen – kein halb gestarteter Server.
 ```
 
 Ablage: `native\backups\<UTC-Zeitstempel>\` mit `db.dump`, `config.tar.gz`,
-`seaweed.tar.gz`, `manifest.json`.
+`seaweed.tar.gz`, `manifest.json`, `config-manifest/`.
+
+Der **geplante** Lauf hält nicht nur die neuesten `keep` Sicherungen, sondern
+wendet die GFS-Regel (7 täglich / 4 wöchentlich / 12 monatlich) an; Details in
+Abschnitt 19. `backup-prune` bleibt der manuelle Notausgang mit fester Anzahl.
 
 ### Off-site (täglich 03:30, verschlüsselt)
 
@@ -413,9 +417,82 @@ Schritt-Anleitungen für:
 - Zertifikat erneuern,
 - Alarm testen.
 
-Das Kit enthält **keine** Passphrasen, Tokens, Schlüssel oder Passwörter – nur
-Pfade, Versionen und Befehle. Es ersetzt nicht das Off-site-Passwort
-(`offsite-passphrase.txt`), das weiterhin offline verwahrt werden muss. Über
-„Kit-Ordner öffnen“ landet man direkt im Ablageordner. Nach jeder größeren
-Änderung (neuer PC, neuer Modus, neue Pfade) ein frisches Kit erzeugen und
-zusammen mit dem Off-site-Backup offline ablegen.
+## 19. Langzeitbetrieb: Retention, DB-Wartung, Speicher-Bericht
+
+Vier Aufgaben halten den Betrieb über Jahre wartbar. Alle laufen über
+`run-hidden.vbs` (kein Fenster) und schreiben ein eigenes Log; Fehler lösen
+über `alert.ps1` einen Alarm aus (`-Key` `retention`, `db-maintenance`,
+`storage-report`).
+
+| Aufgabe | Task | Zeitplan | Log |
+|---|---|---|---|
+| Aufbewahrung | `Nexus Native Retention` | täglich 04:15 | `retention.log` |
+| DB-Wartung | `Nexus Native DB Maintenance` | monatlich am 1., 04:30 | `db-maintenance.log` |
+| Speicher-Bericht | `Nexus Native Storage Report` | wöchentlich (Mo), 06:00 | `storage-report.log` |
+| Restore-Drill | `Nexus Native Restore Drill` | monatlich am 1., 05:00 (nur Quartalsmonate) | `restore-drill.log` |
+
+### Retention (GFS)
+
+`retention.ps1` behält lokale Backups nach **Grandfather-Father-Son**:
+
+- **7 täglich**, **4 wöchentlich** (Montag als Wochenanfang), **12 monatlich**;
+  pro Bucket bleibt immer die **neueste** Sicherung.
+- Ist in `manager-settings.json` ein höherer `backupSchedule.keep` gesetzt, gilt
+  dieser als Untergrenze für die tägliche Stufe.
+- Derselbe GFS-Satz wird bereits beim täglichen Backup-Lauf
+  (`--native-backup`) angewandt, damit der Zeitplan nicht vorher die
+  Sicherungen löscht, die Retention behalten will. Beide Implementierungen
+  (Rust `backup::gfs_selection`, PowerShell `Get-GfsPlan`) sind durch einen
+  Paritätstest aneinander gebunden.
+- Off-site-Archive: die bestehende `keep`-Logik (`offsite.json`) bleibt,
+  **zusätzlich** bleibt je Monat das neueste Archiv (letzte 12 Monate).
+- Datenbank: `audit_log` und abgeschlossene `calls` **älter als 12 Monate**
+  werden gelöscht (offene Anrufe `ringing`/`active` nie). Die Zeilenanzahl steht
+  im Log.
+- `-DryRun` berichtet nur; **nichts wird ohne Logeintrag gelöscht**.
+- Ein gestoppter Stack ist kein Fehler: die DB-Stufe wird übersprungen.
+
+### DB-Wartung
+
+`db-maintenance.ps1` führt `VACUUM (ANALYZE)` **online** aus (kein Restart,
+kein erzwungenes Locking), danach Größe/Zeilen je Kerntabelle
+(`users`, `conversations`, `messages`, `attachments`, `calls`, `audit_log`) und
+einen Bloat-Hinweis aus `pg_stat_user_tables` (tote Tupel > 20 % und > 1000).
+`VACUUM FULL` bleibt bewusst manuell. `-DryRun` überspringt das VACUUM.
+
+### Speicher-Bericht
+
+`storage-report.ps1` zählt Dateien/Größe unter `native\data\seaweed` (bzw. S3),
+listet die Top-10 und Anhänge **ohne zugehörige Nachricht** (nur Bericht, löscht
+nichts). Ergebnis als Text in `storage-report.txt` und in der Manager-Karte
+„Wartung“.
+
+### Manager-Karte „Wartung“
+
+Dashboard → „Wartung“ zeigt letzte Läufe (Zeit + Kurzresultat), den
+Speicher-Bericht, die **DR-Zeit** („letzter Restore-Drill dauerte X“, gemessen
+aus `restore-drill.log`) sowie die Buttons „Jetzt ausführen“ für Retention,
+DB-Wartung und Speicher-Bericht mit **Dry-Run-Schalter**.
+
+Fehlen die Task-Skripte (`Skript nicht gefunden: …`), bietet die Karte
+„Wartungs-Aufgaben anlegen“ an. Der Manager legt Tasks **niemals** von selbst
+an – nur auf diesen Klick, und nur die drei Wartungs-Tasks; vorhandene Tasks
+bleiben unverändert.
+
+Manuell (jeweils ohne Löschen zum Prüfen):
+
+```powershell
+powershell -File C:\ProgramData\Nexus\retention.ps1 -DryRun
+powershell -File C:\ProgramData\Nexus\db-maintenance.ps1 -DryRun
+powershell -File C:\ProgramData\Nexus\storage-report.ps1 -DryRun
+```
+
+### Konfigurationskopie im Backup
+
+`backup-create` legt zusätzlich `config-manifest/` im Backup-Ordner an: eine
+versionierte Kopie von `manager.json`, `native/config/Caddyfile`,
+`native/config/livekit.yaml`, `offsite.json`, `alert.json` und
+`offsite-mirror.json` – **ohne Secrets** (Tokens, Passwörter, Passphrasen,
+ntfy-Topic und Webhook-URLs sind `[redigiert]`). Fehlende Dateien erzeugen nur
+eine Warnung, keinen Abbruch.
+

@@ -34,7 +34,11 @@ import { formatMessageTime } from '../chat/timeFormat';
 import { BackupReminder } from '../chat/BackupReminder';
 import { Composer } from '../chat/Composer';
 import { OutboxNotice } from '../chat/OutboxNotice';
+import { EditHistoryDialog } from '../chat/EditHistoryDialog';
+import { ExportDialog } from '../chat/ExportDialog';
+import { revisionsFor, useEditHistory } from '../lib/editHistory';
 import { MembersSidebar } from '../chat/MembersSidebar';
+import { QuickContactDialog } from '../chat/QuickContactDialog';
 import { CreateConversationDialog } from '../chat/CreateConversationDialog';
 import { SafetyNumberDialog } from '../chat/SafetyNumberDialog';
 import { TypingIndicator } from '../chat/TypingIndicator';
@@ -125,6 +129,14 @@ function ChatShell(): ReactNode {
     conversationId: string;
     messageId: string;
   } | null>(null);
+  /** „Aus Chat hinzufügen": Handle des Gesprächspartners. */
+  const [contactFor, setContactFor] = useState<{ handle: string; displayName: string } | null>(
+    null,
+  );
+  /** Bearbeitungsverlauf (lokal) einer eigenen Nachricht. */
+  const [historyFor, setHistoryFor] = useState<ChatMessageView | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const editHistory = useEditHistory(conversationId);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -625,6 +637,22 @@ function ChatShell(): ReactNode {
                 mutedUntil={mutedUntil}
                 onSetMute={setMuteDuration}
                 mentionCount={conversationMentionCount}
+                onAddContact={
+                  conversation.kind === 'dm'
+                    ? () => {
+                        const other = conversation.members.find(
+                          (member) => member.userId !== myUserId,
+                        );
+                        if (other !== undefined) {
+                          setContactFor({
+                            handle: other.handle,
+                            displayName: other.displayName,
+                          });
+                        }
+                      }
+                    : undefined
+                }
+                onExport={() => setExportOpen(true)}
               />
 
               {pinsOpen ? (
@@ -817,6 +845,7 @@ function ChatShell(): ReactNode {
                 }}
                 onDelete={(message) => void conv.sendDelete(message.id)}
                 onRetry={(clientId) => void conv.retryMessage(clientId)}
+                onShowEditHistory={(message) => setHistoryFor(message)}
                 pinnedIds={pinnedIds}
                 onTogglePin={(message, pinned) => void togglePin(message.id, pinned)}
               />
@@ -991,6 +1020,32 @@ function ChatShell(): ReactNode {
             setHistoryOpen(false);
             void call.startOutgoingCall(id);
           }}
+        />
+      ) : null}
+
+      {contactFor !== null ? (
+        <QuickContactDialog
+          handle={contactFor.handle}
+          displayName={contactFor.displayName}
+          onClose={() => setContactFor(null)}
+        />
+      ) : null}
+
+      {historyFor !== null && conversationId !== null ? (
+        <EditHistoryDialog
+          revisions={revisionsFor(conversationId, historyFor.id, editHistory)}
+          currentBody={historyFor.body}
+          onClose={() => setHistoryFor(null)}
+        />
+      ) : null}
+
+      {exportOpen && conversation !== null ? (
+        <ExportDialog
+          title={conversationTitle(conversation, myUserId, language)}
+          conversationId={conversation.id}
+          messages={conv.visibleMessages}
+          members={conversation.members}
+          onClose={() => setExportOpen(false)}
         />
       ) : null}
     </div>

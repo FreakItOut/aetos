@@ -315,10 +315,48 @@ export const conversationFavorites = pgTable(
   ],
 );
 
-export const messages = pgTable(
-  'messages',
+/**
+ * Einladungslinks für Gruppen. Der Code ist der einzige Zugangsschlüssel;
+ * der Server speichert nur den SHA-256-Hash, nie den Klartext-Code.
+ *
+ * Lebenszyklus: `expiresAt` (TTL 7 Tage), `revokedAt` (manuell) und
+ * `maxUses`/`usedCount`. Mehrfachnutzung bis Ablauf ist erlaubt (bewusste
+ * Entscheidung: ein Link = „darf der Gruppe beitreten", nicht „genau eine
+ * Person"); ein erschöpfter oder widerrufener Link wird abgelehnt.
+ */
+export const conversationInvites = pgTable(
+  'conversation_invites',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    createdByUserId: uuid('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** SHA-256 (hex) des normalisierten Codes — Klartext verlässt den Server nie. */
+    codeHash: text('code_hash').notNull(),
+    /** Menschenlesbares Präfix (nur für Anzeige/Audit, kein Geheimnis). */
+    codeHint: text('code_hint').notNull(),
+    maxUses: integer('max_uses'),
+    usedCount: integer('used_count').notNull().default(0),
+    expiresAt: tstz('expires_at').notNull(),
+    revokedAt: tstz('revoked_at'),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('conversation_invites_code_hash_key').on(table.codeHash),
+    index('conversation_invites_conversation_idx').on(
+      table.conversationId,
+      table.createdAt,
+    ),
+    index('conversation_invites_expires_idx').on(table.expiresAt),
+  ],
+);
+
+export const messages = pgTable(
+  'messages',
+  {    id: uuid('id').primaryKey().defaultRandom(),
     /** Server-Kurser (monoton) — Grundlage für Sync-Cursor und Pagination. */
     seq: bigserial('seq', { mode: 'number' }).notNull(),
     conversationId: uuid('conversation_id')
@@ -510,6 +548,7 @@ export type WebauthnCredentialRow = typeof webauthnCredentials.$inferSelect;
 export type DeviceKeyRow = typeof deviceKeys.$inferSelect;
 export type ConversationRow = typeof conversations.$inferSelect;
 export type ConversationMemberRow = typeof conversationMembers.$inferSelect;
+export type ConversationInviteRow = typeof conversationInvites.$inferSelect;
 export type ConversationPinRow = typeof conversationPins.$inferSelect;
 export type ConversationFavoriteRow = typeof conversationFavorites.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;

@@ -133,6 +133,7 @@ export function PresenceDot({ status }: { status: string }): ReactNode {
   const label = labelKey === undefined ? status : t(labelKey);
   return (
     <span
+      role="img"
       title={label}
       aria-label={label}
       className={`inline-block size-2.5 shrink-0 rounded-full ring-2 ring-[var(--nx-surface)] ${PRESENCE_COLORS[status] ?? 'bg-[var(--nx-faint)]'}`}

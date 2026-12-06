@@ -9,6 +9,65 @@ Nexus hat drei Testebenen plus einen vollständigen Browser-E2E-Lauf:
 | E2E         | `corepack pnpm test:e2e`         | Zwei echte Nutzer in Chromium: Registrierung, E2EE, Chat, Datei-Anhang, Reload/Unlock, Sprachcall, Mute, Screen-Share |
 | Alles       | `corepack pnpm verify:all`       | lint → typecheck → test → test:integration → build → test:e2e                                                         |
 
+## Qualitäts-Gates (CI)
+
+Drei Gates laufen zusätzlich zur Testsuite und sind **hart** (kein „weich"):
+Eine Überschreitung beendet den Job mit Exit-Code 1 und klarer Meldung.
+
+### Performance-Budget (`.github/scripts/bundle-budget.mjs`)
+
+Der Job `performance-budget` in `.github/workflows/ci.yml` baut das Web-Paket,
+misst die Dauer der Web-Suite und prüft danach:
+
+| Budget        | Grenze  | Was zählt                                                           |
+| ------------- | ------- | ------------------------------------------------------------------- |
+| Einstieg      | 700 kB  | JS aus `index.html` (`<script src>` + `<link rel="modulepreload">`) |
+| Einzelchunk   | 900 kB  | jede emittierte `.js`/`.mjs`-Datei (LiveKit/SFrame bewusst groß)    |
+| Web-Testdauer | < 120 s | `pnpm --filter @nexus/web test` (Wanduhr, inkl. Vitest-Start)       |
+
+Größen werden dezimal gerechnet (1 kB = 1000 B), also strenger als KiB. Der
+Job gibt zusätzlich eine Tabelle (Chunk, kB, gzip-kB) im Log aus. Lokal:
+
+```powershell
+corepack pnpm --filter @nexus/web build
+node .github/scripts/bundle-budget.mjs --web-test-seconds 90
+```
+
+Ein Budget wird **nicht** stillschweigend angehoben: erst Chunk splitten/lazy
+laden oder die Abhängigkeit ersetzen; nur mit Begründung (ADR 0006) ändern.
+
+### Zugänglichkeit (`e2e/a11y.spec.ts`)
+
+`@axe-core/playwright` prüft Login, Chat, Einstellungen (Konto, Sicherheit,
+Darstellung) und das Call-Panel auf `serious`/`critical`-Violations — Desktop
+und Mobil. Bekannte Befunde stehen begründet in `e2e/a11y-baseline.ts`; der
+Test schlägt bei jeder **neuen** Regel-ID fehl (Ziel: keine neuen Befunde).
+`moderate`/`minor` sind bewusst nicht Teil des Gates.
+
+```powershell
+corepack pnpm exec playwright test e2e/a11y.spec.ts --list   # nur auflisten
+corepack pnpm exec playwright test e2e/a11y.spec.ts          # braucht laufende API+Web
+```
+
+### i18n-Vollständigkeit (`apps/web/test/i18n.completeness.test.ts`)
+
+Prüft DE/EN-Schlüsselgleichheit, leere Werte, gleiche Platzhalter je Schlüssel,
+deutsche Zeichenfolgen in EN-Werten (Heuristik + begründete Allowlist) und dass
+die Bereiche Sicherheit/Desktop (und ein etwaiger Wartungsbereich) Schlüssel
+haben. Läuft in der normalen Web-Suite mit.
+
+## Lokales Fehlerprotokoll (Support-Bundle)
+
+`apps/web/src/lib/errorBuffer.ts` stellt einen **lokalen** Ringpuffer (max. 100
+Einträge) für `window.onerror`/`unhandledrejection` bereit. Es gibt **keinen
+Versand** und kein Analytics-SDK; der Export ist ein JSON-Bundle
+(`format: "nexus-errorlog"`) mit gekürzten Meldungen und sanierten URLs (ohne
+Query/Fragment, damit keine Tokens mitgehen). Die Aufzeichnung ist lokal per
+`nexus.errorlog.enabled` schaltbar und standardmäßig **an**; ein Opt-out löscht
+den Puffer. Das Modul ist bewusst **nicht** in `main.tsx`/Settings verdrahtet
+(kein Produktverhalten geändert) — die UI-Einstellung „Fehlerprotokoll
+aufzeichnen" ist ein separater Produkt-Schritt. Siehe ADR 0006 (Teststrategie).
+
 ## Voraussetzungen
 
 - Windows mit PowerShell, Node ≥ 22.12, `corepack`/pnpm.
@@ -419,6 +478,36 @@ Vor einem Release zusätzlich einmal von Hand prüfen:
 - **Argon2id ist langsam**: Das ist erwartet (64 MiB, Time-Cost 3 pro Hash,
   zusätzlich im Browser für die E2EE-Passphrase). Die Timeouts sind großzügig;
   nicht auf Retries ausweichen, sondern die Ursache beheben.
+
+## Wartung & Retention (Ops-Skripte)
+
+Die Langzeit-Aufgaben sind über vier Ebenen abgesichert:
+
+| Test | Datei | Was geprüft wird |
+| --- | --- | --- |
+| GFS-Auswahl (PowerShell) | `apps/manager/test/retention.test.ts` | Lädt `retention.ps1 -FunctionsOnly`: 7/4/12-Buckets, „neueste pro Tag", Wochenanfang Montag, Off-site `keep` + Monatsarchiv, leere Eingaben und **Parität zur Rust-Implementierung** |
+| GFS-Auswahl (Rust) | `src-tauri/src/backup.rs` (`gfs_selection`) | Dieselben Regeln nativ, inkl. Fremdordner-Schutz und `keep=0` |
+| Dry-Run real | `apps/manager/test/ops-dryrun.test.ts` | Startet `retention.ps1`, `db-maintenance.ps1`, `storage-report.ps1` mit `-DryRun` im Temp-Ordner: Exit 0, Log-Einträge, **keine Löschung**, kein Bericht geschrieben |
+| Wartungskarte (UI) | `src/components/MaintenancePanel.test.tsx`, `src/lib/maintenance.test.ts` | Zustände (ok/warn/kritisch/idle), DR-Dauer, Dry-Run-Weitergabe, Fehler, Task-Nachziehen |
+| Log-Parsing (DR-Zeit) | `src-tauri/src/maintenance.rs` | Dauer aus `restore-drill.log`, Fehler-/Dry-Run-Ergebnisse, echte Logform bei der Ignore-Suite (`--ignored`) |
+
+Manuell (ohne Löschen) prüfen:
+
+```powershell
+powershell -File scripts/ops/retention.ps1 -DryRun
+powershell -File scripts/ops/db-maintenance.ps1 -DryRun
+powershell -File scripts/ops/storage-report.ps1 -DryRun
+```
+
+PowerShell-Syntaxcheck (vor dem Kopieren nach `C:\ProgramData\Nexus`):
+
+```powershell
+$errs = $null
+[System.Management.Automation.Language.Parser]::ParseFile(
+  'scripts/ops/retention.ps1', [ref]$null, [ref]$errs
+) | Out-Null
+$errs.Count   # muss 0 sein
+```
 
 ## Selektor-Konventionen
 

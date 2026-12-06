@@ -9,6 +9,7 @@ import { formatMessageTime } from './timeFormat';
 import type { ChatMessageView, ReactionSummary } from './messageModel';
 import { useI18n } from '../i18n/I18nProvider';
 import { useCoarsePointer } from '../hooks/useCoarsePointer';
+import { displayNameFor, useContacts } from '../lib/contacts';
 import { MarkdownFallbackBoundary } from './MarkdownFallbackBoundary';
 
 /** Markdown/Syntax-Highlighting erst bei der ersten Nachricht laden (kleinerer Entry). */
@@ -35,6 +36,7 @@ export function MessageItem({
   onRetry,
   pinned = false,
   onTogglePin,
+  onShowEditHistory,
 }: {
   message: ChatMessageView;
   own: boolean;
@@ -58,8 +60,11 @@ export function MessageItem({
   onEdit: (message: ChatMessageView) => void;
   onDelete: (message: ChatMessageView) => void;
   onRetry: (clientId: string) => void;
+  /** „bearbeitet" ist klickbar → Bearbeitungsverlauf öffnen. */
+  onShowEditHistory?: ((message: ChatMessageView) => void) | undefined;
 }): ReactNode {
   const { language, t } = useI18n();
+  const contacts = useContacts();
   const failed = message.status === 'failed';
   const sending = message.status === 'sending';
   const queued = message.status === 'queued';
@@ -67,8 +72,11 @@ export function MessageItem({
   const searchHit =
     searchQuery !== '' &&
     messageMatchesQuery(message, searchQuery, conversation?.members ?? []);
-  const memberName = (userId: string): string =>
-    conversation?.members.find((m) => m.userId === userId)?.displayName ?? senderName;
+  const memberName = (userId: string): string => {
+    const member = conversation?.members.find((m) => m.userId === userId);
+    if (member === undefined) return senderName;
+    return displayNameFor(member.handle, member.displayName, contacts);
+  };
   const mentionNames = useMemo(
     () =>
       conversation?.members.flatMap((member) => [
@@ -329,6 +337,7 @@ export function MessageItem({
             {pinned ? (
               <span
                 data-testid="message-pinned-indicator"
+                role="img"
                 title={t('chat.message.pinned')}
                 aria-label={t('chat.message.pinned')}
                 className="text-nx-accent"
@@ -340,7 +349,20 @@ export function MessageItem({
               {formatMessageTime(message.createdAt, language)}
             </span>
             {message.editedAt !== null && message.deleted !== true ? (
-              <span>{t('chat.message.edited')}</span>
+              onShowEditHistory !== undefined ? (
+                <button
+                  type="button"
+                  data-testid="message-edited"
+                  onClick={() => onShowEditHistory(message)}
+                  title={t('editHistory.openTitle')}
+                  aria-label={t('editHistory.openAria')}
+                  className="focus-ring rounded px-0.5 underline decoration-dotted underline-offset-2 transition hover:text-nx-text"
+                >
+                  {t('chat.message.edited')}
+                </button>
+              ) : (
+                <span data-testid="message-edited">{t('chat.message.edited')}</span>
+              )
             ) : null}
             {own && !message.local ? (
               <span className="text-nx-muted">{readReceipt ?? t('chat.receipt.sent')}</span>
@@ -349,6 +371,7 @@ export function MessageItem({
             {queued ? (
               <span
                 data-testid="message-queued"
+                role="img"
                 title={t('chat.message.queued')}
                 aria-label={t('chat.message.queued')}
                 className="inline-flex items-center gap-1 text-nx-muted"

@@ -4,6 +4,7 @@ import { conversationTitle } from './conversationSort';
 import { conversationPreview, filterConversations } from './conversationSearch';
 import { formatConversationTime } from './timeFormat';
 import { useI18n } from '../i18n/I18nProvider';
+import { useContacts } from '../lib/contacts';
 import { isConversationMuted, conversationMuteUntil, usePreferences } from '../lib/preferences';
 import { muteRemaining } from './muteLabel';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../components/icons';
 import { Avatar } from '../components/Avatar';
 import { unreadMentionCountFor, useMentionSeqMap } from './mentionStore';
+import { unreadMarkerFor, useUnreadMarkers } from '../lib/unreadMarkers';
 
 const SEARCH_DEBOUNCE_MS = 180;
 
@@ -46,7 +48,9 @@ export function ConversationList({
 }): ReactNode {
   const { language, t } = useI18n();
   const preferences = usePreferences();
+  const contacts = useContacts();
   const mentionMap = useMentionSeqMap();
+  const unreadMarkers = useUnreadMarkers();
   const [filter, setFilter] = useState<'all' | 'favorites' | 'mentions' | 'archived'>('all');
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -57,8 +61,8 @@ export function ConversationList({
   }, [query]);
 
   const filtered = useMemo(
-    () => filterConversations(conversations, myUserId, debouncedQuery, language),
-    [conversations, myUserId, debouncedQuery, language],
+    () => filterConversations(conversations, myUserId, debouncedQuery, language, contacts),
+    [conversations, myUserId, debouncedQuery, language, contacts],
   );
 
   const visible = useMemo(
@@ -223,8 +227,23 @@ export function ConversationList({
                 : remaining !== null
                   ? `${t('chat.muted')} · ${t(MUTE_UNIT_KEYS[remaining.unit], { count: remaining.count })}`
                   : t('chat.muted');
-            const title = conversationTitle(conversation, myUserId, language);
+            const title = conversationTitle(conversation, myUserId, language, contacts);
             const preview = conversationPreview(conversation, language);
+            const unreadMarker = unreadMarkerFor(conversation.id, unreadMarkers);
+            // „Neu seit": letzte Nachricht liegt nach dem beim Öffnen gesetzten
+            // Marker. Im gerade geöffneten Chat nicht anzeigen — dort sieht man
+            // die Nachrichten live, und der Trenner steht ohnehin im Verlauf.
+            const newSinceMarker =
+              !active &&
+              unreadMarker !== undefined &&
+              last !== null &&
+              last.seq > unreadMarker.seq;
+            const newSinceLabel =
+              newSinceMarker && last !== null
+                ? t('chat.newSince', {
+                    when: formatConversationTime(unreadMarker!.markedAt, new Date(), language),
+                  })
+                : null;
             const avatarMember =
               conversation.members.find((member) => member.userId !== myUserId) ??
               conversation.members[0];
@@ -262,6 +281,7 @@ export function ConversationList({
                             {muted ? (
                               <span
                                 data-testid="conversation-muted-indicator"
+                                role="img"
                                 title={muteText}
                                 aria-label={muteText}
                               >
@@ -273,6 +293,7 @@ export function ConversationList({
                         ) : muted ? (
                           <span
                             data-testid="conversation-muted-indicator"
+                            role="img"
                             className="shrink-0 text-nx-faint"
                             title={muteText}
                             aria-label={muteText}
@@ -288,6 +309,16 @@ export function ConversationList({
                           }`}
                         >
                           {preview}
+                          {newSinceLabel !== null ? (
+                            <span
+                              data-testid="conversation-new-since"
+                              title={newSinceLabel}
+                              className="text-nx-accent"
+                            >
+                              {' '}
+                              · {newSinceLabel}
+                            </span>
+                          ) : null}
                           {last !== null && conversation.kind === 'group' ? (
                             <span className="text-nx-faint">
                               {' '}
@@ -299,6 +330,7 @@ export function ConversationList({
                           {mentionCount > 0 ? (
                             <span
                               data-testid="conversation-mention-badge"
+                              role="img"
                               aria-label={t('chat.mentions', { count: mentionCount })}
                               title={t('chat.mentions', { count: mentionCount })}
                               className="grid h-5 min-w-5 place-items-center rounded-full border border-nx-accent-border bg-nx-accent-soft px-1.5 text-[10px] font-semibold text-nx-accent"
@@ -308,6 +340,7 @@ export function ConversationList({
                           ) : null}
                           {unread ? (
                             <span
+                              role="img"
                               aria-label={t('chat.unread', { count: conversation.unreadCount })}
                               className="grid h-5 min-w-5 place-items-center rounded-full bg-[var(--nx-accent-solid)] px-1.5 text-[10px] font-semibold text-[var(--nx-accent-contrast)]"
                             >

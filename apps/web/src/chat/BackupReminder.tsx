@@ -66,7 +66,6 @@ export function BackupReminder(): ReactNode {
         <Link
           data-testid="backup-reminder-action"
           to="/settings"
-          aria-label={t('backupReminder.link')}
           className="focus-ring inline-flex min-h-9 items-center gap-1 rounded-lg border border-nx-accent-border bg-nx-accent-soft px-2 py-1 font-medium text-nx-text transition hover:brightness-110 sm:min-h-0 sm:px-2.5"
         >
           <DownloadIcon size={14} />

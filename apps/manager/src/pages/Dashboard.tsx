@@ -27,6 +27,7 @@ import { Icon } from '../components/icons';
 import { PairingPanel } from '../components/PairingPanel';
 import { NativePanel } from '../components/NativePanel';
 import { SystemHealthPanel } from '../components/SystemHealthPanel';
+import { MaintenancePanel } from '../components/MaintenancePanel';
 import { SelfTestPanel } from '../components/SelfTestPanel';
 import { ConfigPanel } from '../components/ConfigPanel';
 import {
@@ -281,6 +282,8 @@ export function Dashboard({
       <SelfTestPanel onRestartStack={() => void runAction('restart')} />
 
       <SystemHealthPanel />
+
+      <MaintenancePanel />
 
       <ConfigPanel />
 

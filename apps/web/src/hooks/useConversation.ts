@@ -15,6 +15,8 @@ import { readStoredLanguage, translate } from '../i18n/I18nProvider';
 import { currentPreferences, usePreferences } from '../lib/preferences';
 import { mentionSeqNumbers } from '../chat/mentions';
 import { recordMentionSeqs } from '../chat/mentionStore';
+import { recordRevision } from '../lib/editHistory';
+import { baselineSeqFor, setUnreadMarker } from '../lib/unreadMarkers';
 import {
   addTyping,
   activeTypingKeys,
@@ -938,6 +940,27 @@ export function useConversation(conversationId: string | null): UseConversationR
     markRead();
   }, [messages, markRead]);
 
+  /**
+   * Dauerhafter „ab hier neu"-Marker: einmal pro Öffnen (Chat-Wechsel) auf
+   * die höchste zu diesem Zeitpunkt sichtbare Sequenz setzen. Während der
+   * Sitzung eintreffende Nachrichten verschieben ihn nicht — genau das macht
+   * „neu seit" aussagekräftig. Beim Verlassen bleibt er bestehen.
+   */
+  const markerSetForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (conversationId === null || !readyRef.current || loading) return;
+    if (markerSetForRef.current === conversationId) return;
+    const baseline = baselineSeqFor(messagesRef.current);
+    if (baseline === null) return;
+    markerSetForRef.current = conversationId;
+    setUnreadMarker(conversationId, baseline);
+  }, [conversationId, loading, messages]);
+
+  useEffect(() => {
+    // Chat-Wechsel zurücksetzen, damit der nächste Chat seinen Marker setzt.
+    markerSetForRef.current = null;
+  }, [conversationId]);
+
   useEffect(() => {
     const onVisibility = (): void => markRead();
     document.addEventListener('visibilitychange', onVisibility);
@@ -1334,6 +1357,24 @@ export function useConversation(conversationId: string | null): UseConversationR
 
   const sendEdit = useCallback(
     async (targetMessageId: string, body: string): Promise<void> => {
+      // Lokale Historie VOR dem Senden festhalten: der Server speichert keine
+      // früheren Fassungen, und nach dem Senden ist der alte Text weg.
+      const previous = messagesRef.current.find((message) => message.id === targetMessageId);
+      const activeConversationId = conversationIdRef.current;
+      if (
+        previous !== undefined &&
+        myUserIdRef.current !== null &&
+        activeConversationId !== null &&
+        previous.senderUserId === myUserIdRef.current &&
+        typeof previous.body === 'string'
+      ) {
+        recordRevision({
+          conversationId: activeConversationId,
+          messageId: targetMessageId,
+          previousBody: previous.body,
+          newBody: body,
+        });
+      }
       try {
         await sendPayload({ type: 'edit', targetMessageId, body });
       } catch {

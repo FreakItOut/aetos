@@ -10,6 +10,7 @@ import {
   validatePassphrase,
   type KeyBackupRestoreResult,
 } from '../lib/e2ee';
+import { markKeyBackupCreated } from '../lib/securityDashboard';
 import { useT } from '../i18n/I18nProvider';
 
 /** Lokaler Download via Blob-URL (kein Server-Upload). */
@@ -43,13 +44,18 @@ function messageOf(cause: unknown, fallback: string): string {
 export interface KeyBackupActionsProps {
   /** Testbarer Reload (Default: `window.location.reload()`). */
   onReload?: (() => void) | undefined;
+  /** Nach erfolgreichem Download der Sicherungsdatei (z. B. Zeitstempel merken). */
+  onBackupCreated?: ((fileName: string) => void) | undefined;
 }
 
 /**
  * „Sicherung & Geräte-Umzug": lokale, passphrase-verschlüsselte Key-Backups.
  * Kein automatischer Upload; Restore füllt nur Lücken.
  */
-export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): ReactNode {
+export function KeyBackupActions({
+  onReload,
+  onBackupCreated,
+}: KeyBackupActionsProps = {}): ReactNode {
   const t = useT();
   const { status } = useE2EE();
   const ready = status === 'ready';
@@ -87,6 +93,9 @@ export function KeyBackupActions({ onReload }: KeyBackupActionsProps = {}): Reac
       setCreateNotice(t('keyBackup.notice.created'));
       setPassphrase('');
       setConfirm('');
+      // Dashboard-Metadatum: ehrlicher Zeitstempel einer tatsächlich erstellten Sicherung.
+      markKeyBackupCreated();
+      onBackupCreated?.(fileName);
     } catch (cause) {
       setCreateError(messageOf(cause, t('keyBackup.error.create')));
     } finally {

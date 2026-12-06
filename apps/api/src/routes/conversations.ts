@@ -1,11 +1,16 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
+  acceptConversationInviteResponseSchema,
   addMemberRequestSchema,
   archiveConversationResponseSchema,
   conversationDevicesResponseSchema,
+  conversationInviteCodeSchema,
+  conversationInvitePreviewSchema,
+  conversationInvitesResponseSchema,
   conversationPinsResponseSchema,
   conversationSummarySchema,
   conversationsResponseSchema,
+  createConversationInviteResponseSchema,
   createConversationRequestSchema,
   favoriteConversationResponseSchema,
   listConversationsQuerySchema,
@@ -15,6 +20,7 @@ import {
   okResponseSchema,
   pinMessageResponseSchema,
   sendMessageRequestSchema,
+  setMemberRoleRequestSchema,
   updateConversationRequestSchema,
   uuidSchema,
 } from '@nexus/protocol';
@@ -98,6 +104,140 @@ export function conversationsRoutes(services: AppServices): FastifyPluginAsyncZo
       async (request) => {
         const auth = requireAuth(request);
         return services.conversations.getSummary(auth.userId, request.params.conversationId);
+      },
+    );
+
+    // ── Gruppenrollen ────────────────────────────────────────────────────
+
+    app.put(
+      '/:conversationId/members/:userId/role',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema, userId: uuidSchema }),
+          body: setMemberRoleRequestSchema,
+          response: { 200: conversationSummarySchema },
+        },
+        config: { rateLimit: { max: 60, timeWindow: '10 minutes', groupId: 'conv-roles' } },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        const conversation = await services.conversations.setMemberRole(
+          auth.userId,
+          request.params.conversationId,
+          request.params.userId,
+          request.body.role,
+        );
+        await publishConversationUpdate(services, conversation);
+        return conversation;
+      },
+    );
+
+    // ── Einladungslinks ──────────────────────────────────────────────────
+
+    app.post(
+      '/:conversationId/invites',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema }),
+          response: { 201: createConversationInviteResponseSchema },
+        },
+        config: { rateLimit: { max: 20, timeWindow: '10 minutes', groupId: 'conv-invites' } },
+      },
+      async (request, reply) => {
+        const auth = requireAuth(request);
+        const invite = await services.conversations.createInvite(
+          auth.userId,
+          request.params.conversationId,
+        );
+        return reply.status(201).send({ invite });
+      },
+    );
+
+    app.get(
+      '/:conversationId/invites',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema }),
+          response: { 200: conversationInvitesResponseSchema },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        return {
+          invites: await services.conversations.listInvites(
+            auth.userId,
+            request.params.conversationId,
+          ),
+        };
+      },
+    );
+
+    app.delete(
+      '/:conversationId/invites/:code',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ conversationId: uuidSchema, code: conversationInviteCodeSchema }),
+          response: { 200: okResponseSchema },
+        },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        await services.conversations.revokeInvite(
+          auth.userId,
+          request.params.conversationId,
+          request.params.code,
+        );
+        return { ok: true as const };
+      },
+    );
+
+    /**
+     * Beitritt per Link. Authentifiziert, aber bewusst NICHT mit
+     * Mitgliedsprüfung (der Nutzer ist ja noch kein Mitglied).
+     */
+    app.get(
+      '/invites/:code',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ code: conversationInviteCodeSchema }),
+          response: { 200: conversationInvitePreviewSchema },
+        },
+        config: { rateLimit: { max: 60, timeWindow: '10 minutes', groupId: 'invite-preview' } },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        return services.conversations.previewInvite(auth.userId, request.params.code);
+      },
+    );
+
+    app.post(
+      '/invites/:code/accept',
+      {
+        preHandler: authenticate,
+        schema: {
+          params: z.object({ code: conversationInviteCodeSchema }),
+          response: { 200: acceptConversationInviteResponseSchema },
+        },
+        config: { rateLimit: { max: 20, timeWindow: '10 minutes', groupId: 'invite-accept' } },
+      },
+      async (request) => {
+        const auth = requireAuth(request);
+        const result = await services.conversations.acceptInvite(
+          auth.userId,
+          request.params.code,
+        );
+        await services.eventBus.publishGatewayEvent({
+          type: 'conversation',
+          variant: result.joined ? 'new' : 'updated',
+          conversation: result.conversation,
+          userIds: result.conversation.members.map((member) => member.userId),
+        });
+        return result;
       },
     );
 

@@ -55,6 +55,56 @@ jobs:
       - name: Build
         run: pnpm build
 
+  # Harte Performance-Budgets (ADR 0006): JS-Chunk-Größen und Web-Testdauer.
+  # Bewusst ein eigener Job, damit ein Budget-Verstoß als eigener roter Check
+  # sichtbar ist und nicht im Sammel-Job "Quality" untergeht.
+  performance-budget:
+    name: Performance-Budget (Bundle · Web-Testdauer)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: pnpm bereitstellen (Version aus packageManager)
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Node.js 22 bereitstellen
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Corepack aktivieren
+        run: corepack enable
+
+      - name: Abhängigkeiten installieren
+        run: pnpm install --frozen-lockfile
+
+      # Nur das Web-Paket bauen: die Chunk-Aufteilung ist Web-spezifisch.
+      - name: Web bauen
+        run: pnpm --filter @nexus/web build
+
+      # Die Dauer wird gemessen und an das Budget-Skript übergeben; die Suite
+      # selbst läuft unverändert (`vitest run`, siehe apps/web/vitest.config.ts).
+      - name: Web-Unit-Tests mit Zeitmessung
+        run: |
+          set -euo pipefail
+          start=$(date +%s%3N)
+          pnpm --filter @nexus/web test
+          end=$(date +%s%3N)
+          seconds=$(node -e "process.stdout.write(((${end} - ${start}) / 1000).toFixed(3))")
+          echo "WEB_TEST_SECONDS=${seconds}" >> "$GITHUB_ENV"
+          echo "Web-Suite: ${seconds} s (Budget 120 s)"
+
+      # Prüft Einstieg ≤ 700 kB, Einzelchunk ≤ 900 kB, Web-Suite < 120 s und
+      # gibt die Chunk-Tabelle (kB, gzip) im Job-Output aus. Jede Überschreitung
+      # beendet den Schritt mit Exit-Code 1 — kein weiches Budget.
+      - name: Bundle- und Testdauer-Budget prüfen
+        run: node .github/scripts/bundle-budget.mjs --dist apps/web/dist --web-test-seconds "${WEB_TEST_SECONDS}"
+
   integration:
     name: Integration (Postgres 17 + Redis 7)
     runs-on: ubuntu-latest

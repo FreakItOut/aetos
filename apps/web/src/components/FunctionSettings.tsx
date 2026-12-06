@@ -23,6 +23,8 @@ import {
 } from '../lib/preferences';
 import { listAudioDevices, type AudioDevices } from '../lib/mediaDevices';
 import { clearAppCaches, formatMB, readStorageEstimateMB, type StorageEstimateMB } from '../lib/storageTools';
+import { clearAllEditHistory } from '../lib/editHistory';
+import { clearAllUnreadMarkers } from '../lib/unreadMarkers';
 import { ringtone } from '../call/ringtone';
 
 const EMPTY_DEVICES: AudioDevices = { inputs: [], outputs: [], outputsSupported: true };
@@ -448,6 +450,45 @@ export function PrivacySettingsCard(): ReactNode {
   );
 }
 
+/** Lokale Chatdaten aufräumen: Edit-Historien und „neu seit"-Marker. */
+function LocalChatDataActions({ onNotice }: { onNotice: (text: string) => void }): ReactNode {
+  const t = useT();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nx-radius-control)] border border-nx-border bg-nx-surface-2 p-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-nx-text">{t('settings.data.localChat.title')}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-nx-muted">
+          {t('settings.data.localChat.body')}
+        </p>
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <Button
+          variant="ghost"
+          data-testid="settings-clear-edit-history"
+          className="px-2.5 py-1.5 text-xs"
+          onClick={() => {
+            const count = clearAllEditHistory();
+            onNotice(t('settings.data.localChat.historyCleared', { count }));
+          }}
+        >
+          {t('settings.data.localChat.clearHistory')}
+        </Button>
+        <Button
+          variant="ghost"
+          data-testid="settings-clear-unread-markers"
+          className="px-2.5 py-1.5 text-xs"
+          onClick={() => {
+            const count = clearAllUnreadMarkers();
+            onNotice(t('settings.data.localChat.markersCleared', { count }));
+          }}
+        >
+          {t('settings.data.localChat.clearMarkers')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function DataSettingsCard({
   onOpenSecurity,
   reload = () => window.location.reload(),
@@ -588,6 +629,8 @@ export function DataSettingsCard({
             {notice}
           </p>
         ) : null}
+
+        <LocalChatDataActions onNotice={setNotice} />
 
         <Alert tone="info">{t('settings.data.local.body')}</Alert>
       </div>

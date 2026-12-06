@@ -19,6 +19,7 @@ const RegisterPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/Settings').then((module) => ({ default: module.SettingsPage })),
 );
+const JoinPage = lazy(() => import('./pages/Join').then((module) => ({ default: module.JoinPage })));
 const E2EEProvider = lazy(() =>
   import('./e2ee/E2EEProvider').then((module) => ({ default: module.E2EEProvider })),
 );
@@ -106,6 +107,14 @@ export function App(): ReactNode {
         element={
           <Guard>
             <SettingsPage />
+          </Guard>
+        }
+      />
+      <Route
+        path="/join/:code"
+        element={
+          <Guard>
+            <JoinPage />
           </Guard>
         }
       />

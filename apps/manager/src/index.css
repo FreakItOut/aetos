@@ -1387,6 +1387,74 @@ input[type='time'].input {
   overflow-wrap: anywhere;
 }
 
+/* Wartungskarte (Retention, DB-Wartung, Speicher-Bericht, DR-Zeit) */
+.maintenance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 10px;
+}
+
+.maintenance-item,
+.maintenance-dr {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.maintenance-item.maintenance-ok,
+.maintenance-dr.maintenance-ok {
+  border-left-color: rgba(52, 211, 153, 0.75);
+}
+
+.maintenance-item.maintenance-warn,
+.maintenance-dr.maintenance-warn {
+  border-left-color: rgba(251, 191, 36, 0.75);
+}
+
+.maintenance-item.maintenance-bad,
+.maintenance-dr.maintenance-bad,
+.maintenance-dr.maintenance-bad {
+  border-left-color: rgba(251, 113, 133, 0.8);
+}
+
+.maintenance-item.maintenance-idle,
+.maintenance-dr.maintenance-idle {
+  border-left-color: rgba(82, 82, 91, 0.9);
+}
+
+.maintenance-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 2px 0;
+}
+
+.maintenance-storage {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.maintenance-install {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.maintenance-report-text {
+  max-height: 260px;
+  overflow: auto;
+}
+
 /* Wartungsaktionen im Systemzustand */
 .ops-section {
   display: grid;

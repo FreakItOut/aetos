@@ -642,3 +642,13 @@ Fern-Anrufe ueber PC/Laptop.
 - **Release-Workflow** fuer Tag-Builds mit SHA256SUMS.
 - **Verifikation:** Web 590 Tests, Manager 190, API 158; Client/Manager 1.2.0
   installiert, `readyz` 200.
+### 10.23 Qualitaets- und Betriebspaket 1.3.0 (06.12.2026)
+
+- Sicherheits-Dashboard, QR-Safety-Number, Schluesselrotation (indirekt),
+  Gruppenrollen + Einladungslinks, Kontakte, Edit-Historie, Export,
+  dauerhafter Ungelesen-Marker.
+- Retention/DB-Wartung/Speicherbericht/Konfig-Backup/DR-Zeit; drei neue
+  unsichtbare Tasks angelegt und Dry-Run verifiziert.
+- ADRs, Performance-Budget (634/700 kB), axe-Baseline leer, i18n-Test.
+- Verifikation: Web 727, Manager 221, API 170 (+94 Integration), Rust 271;
+  Client/Manager 1.3.0 installiert, `readyz` 200.

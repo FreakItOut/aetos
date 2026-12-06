@@ -6,6 +6,8 @@ import { MessageItem } from './MessageItem';
 import { formatDayLabel, shouldShowDaySeparator } from './timeFormat';
 import type { ChatMessageView, ReactionSummary } from './messageModel';
 import { useI18n } from '../i18n/I18nProvider';
+import { displayNameFor, useContacts } from '../lib/contacts';
+import { unreadMarkerFor, useUnreadMarkers } from '../lib/unreadMarkers';
 
 /** Wie lange eine angesprungene Nachricht hervorgehoben bleibt. */
 const HIGHLIGHT_DURATION_MS = 1800;
@@ -49,6 +51,7 @@ export function MessageList({
   onRetry,
   pinnedIds = [],
   onTogglePin,
+  onShowEditHistory,
 }: {
   messages: ChatMessageView[];
   conversation: ConversationSummary | null;
@@ -71,8 +74,11 @@ export function MessageList({
   onEdit: (message: ChatMessageView) => void;
   onDelete: (message: ChatMessageView) => void;
   onRetry: (clientId: string) => void;
+  onShowEditHistory?: ((message: ChatMessageView) => void) | undefined;
 }): ReactNode {
   const { language, t } = useI18n();
+  const contacts = useContacts();
+  const unreadMarkers = useUnreadMarkers();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const lastCountRef = useRef(0);
@@ -125,6 +131,22 @@ export function MessageList({
 
   /** Gibt es vor dem Öffnen einen echten Lesestand? (0 = nie gelesen) */
   const hasReadMarker = unreadBaseline !== null && unreadBaseline.seq > 0;
+
+  /**
+   * Dauerhafter Marker („ab hier neu"): erste Nachricht mit `seq` größer als
+   * der beim Öffnen gespeicherte Stand. Anders als `unreadAnchor` überlebt er
+   * den Chat-Wechsel und wird nur beim erneuten Öffnen weitergeschoben.
+   */
+  const persistedMarker = conversationId !== null ? unreadMarkerFor(conversationId, unreadMarkers) : undefined;
+  const persistedAnchor = useMemo(() => {
+    if (persistedMarker === undefined || conversationId === null) return null;
+    if (persistedMarker.seq <= 0) return null;
+    return (
+      messages.find(
+        (message) => message.local !== true && message.seq > persistedMarker.seq,
+      ) ?? null
+    );
+  }, [messages, persistedMarker, conversationId]);
 
   function findMessageElement(messageId: string): HTMLElement | null {
     const container = scrollRef.current;
@@ -334,10 +356,16 @@ export function MessageList({
     lastAnnouncedIdRef.current = latest.id;
     if (myUserId !== null && latest.senderUserId === myUserId) return;
     const sender =
-      conversation?.members.find((member) => member.userId === latest.senderUserId)?.displayName ??
-      t('common.unknown');
+      conversation?.members.find((member) => member.userId === latest.senderUserId) !== undefined
+        ? displayNameFor(
+            conversation.members.find((member) => member.userId === latest.senderUserId)!.handle,
+            conversation.members.find((member) => member.userId === latest.senderUserId)!
+              .displayName,
+            contacts,
+          )
+        : t('common.unknown');
     setAnnouncement(t('chat.announcement.newFrom', { name: sender }));
-  }, [messages, conversationId, conversation, myUserId]);
+  }, [messages, conversationId, conversation, myUserId, contacts]);
 
   // Trenner-/Button-Zustand beim Konversationswechsel zurücksetzen.
   useEffect(() => {
@@ -354,8 +382,11 @@ export function MessageList({
   );
 
   const byId = new Map(messages.map((m) => [m.id, m]));
-  const memberName = (userId: string): string =>
-    conversation?.members.find((m) => m.userId === userId)?.displayName ?? t('common.unknown');
+  const memberName = (userId: string): string => {
+    const member = conversation?.members.find((m) => m.userId === userId);
+    if (member === undefined) return t('common.unknown');
+    return displayNameFor(member.handle, member.displayName, contacts);
+  };
 
   const readReceiptFor = (message: ChatMessageView): string | undefined => {
     if (myUserId === null || message.senderUserId !== myUserId) return undefined;
@@ -428,6 +459,10 @@ export function MessageList({
                 message.createdAt,
               );
               const showUnread = unreadAnchor?.id === message.id;
+              // Dauerhafter Marker nur zeigen, wenn kein flüchtiger Trenner an
+              // derselben Stelle steht (sonst zwei Linien übereinander).
+              const showPersisted =
+                !showUnread && persistedAnchor?.id === message.id;
               const quoted =
                 message.replyToMessageId !== undefined && message.replyToMessageId !== null
                   ? (byId.get(message.replyToMessageId) ?? null)
@@ -461,6 +496,20 @@ export function MessageList({
                       <span aria-hidden className="h-px flex-1 bg-[var(--nx-accent-border)]" />
                     </div>
                   ) : null}
+                  {showPersisted ? (
+                    <div
+                      data-testid="new-since-separator"
+                      role="separator"
+                      aria-label={t('chat.newSinceShort')}
+                      className="flex items-center gap-2 py-1"
+                    >
+                      <span aria-hidden className="h-px flex-1 bg-[var(--nx-accent-border)]" />
+                      <span className="rounded-full border border-nx-accent-border bg-nx-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-nx-muted">
+                        {t('chat.newSinceShort')}
+                      </span>
+                      <span aria-hidden className="h-px flex-1 bg-[var(--nx-accent-border)]" />
+                    </div>
+                  ) : null}
                   <MessageItem
                     message={message}
                     own={myUserId !== null && message.senderUserId === myUserId}
@@ -480,6 +529,7 @@ export function MessageList({
                     onEdit={onEdit}
                     onDelete={onDelete}
                     onRetry={onRetry}
+                    onShowEditHistory={onShowEditHistory}
                   />
                 </li>
               );

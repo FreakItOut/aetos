@@ -42,16 +42,22 @@ pub enum OpsAction {
     TestAlert,
     Watchdog,
     CertRenew,
+    Retention,
+    DbMaintenance,
+    StorageReport,
 }
 
 impl OpsAction {
-    pub const ALL: [OpsAction; 6] = [
+    pub const ALL: [OpsAction; 9] = [
         OpsAction::BackupNow,
         OpsAction::OffsiteBackup,
         OpsAction::RestoreDrill,
         OpsAction::TestAlert,
         OpsAction::Watchdog,
         OpsAction::CertRenew,
+        OpsAction::Retention,
+        OpsAction::DbMaintenance,
+        OpsAction::StorageReport,
     ];
 
     /// Einzige erlaubte Eingabe aus dem Frontend: feste IDs, exakter Vergleich.
@@ -63,6 +69,9 @@ impl OpsAction {
             "testAlert" => Ok(Self::TestAlert),
             "watchdog" => Ok(Self::Watchdog),
             "certRenew" => Ok(Self::CertRenew),
+            "retention" => Ok(Self::Retention),
+            "dbMaintenance" => Ok(Self::DbMaintenance),
+            "storageReport" => Ok(Self::StorageReport),
             _ => Err(format!("Unbekannte Wartungsaktion: {value}")),
         }
     }
@@ -75,6 +84,9 @@ impl OpsAction {
             Self::TestAlert => "testAlert",
             Self::Watchdog => "watchdog",
             Self::CertRenew => "certRenew",
+            Self::Retention => "retention",
+            Self::DbMaintenance => "dbMaintenance",
+            Self::StorageReport => "storageReport",
         }
     }
 
@@ -87,16 +99,33 @@ impl OpsAction {
             Self::TestAlert => Some("alert.ps1"),
             Self::Watchdog => Some("watchdog.ps1"),
             Self::CertRenew => Some("cert-renew.ps1"),
+            Self::Retention => Some("retention.ps1"),
+            Self::DbMaintenance => Some("db-maintenance.ps1"),
+            Self::StorageReport => Some("storage-report.ps1"),
         }
     }
 
+    /// Darf die Aktion im Dry-Run-Modus laufen? Nur die Ops-Skripte, die
+    /// eigengeschriebene Daten ändern (Retention) bzw. nur Berichte erzeugen.
+    pub fn supports_dry_run(self) -> bool {
+        matches!(
+            self,
+            Self::Retention | Self::DbMaintenance | Self::StorageReport
+        )
+    }
+
     /// Feste Argumente; niemals aus der UI übernommen.
-    fn extra_args(self) -> &'static [&'static str] {
-        match self {
-            Self::OffsiteBackup | Self::RestoreDrill | Self::CertRenew => FORCE,
-            Self::TestAlert => ALERT_ARGS,
-            Self::BackupNow | Self::Watchdog => &[],
+    fn extra_args(self, dry_run: bool) -> Vec<&'static str> {
+        let mut args: Vec<&'static str> = match self {
+            Self::OffsiteBackup | Self::RestoreDrill | Self::CertRenew => FORCE.to_vec(),
+            Self::TestAlert => ALERT_ARGS.to_vec(),
+            Self::BackupNow | Self::Watchdog => Vec::new(),
+            Self::Retention | Self::DbMaintenance | Self::StorageReport => Vec::new(),
+        };
+        if dry_run && self.supports_dry_run() {
+            args.push("-DryRun");
         }
+        args
     }
 }
 
@@ -109,6 +138,9 @@ pub struct OpsActionResult {
     pub output: String,
     pub timed_out: bool,
     pub duration_ms: u64,
+    /// `true`, wenn der Lauf nur berichtet hat (kein Löschen/Schreiben).
+    #[serde(default)]
+    pub dry_run: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -154,14 +186,19 @@ pub fn status(bases: &[PathBuf]) -> Vec<OpsActionStatus> {
 }
 
 /// Führt eine Aktion aus. Unbekannte IDs werden vor jedem Datei- oder
-/// Prozesszugriff abgelehnt.
+/// Prozesszugriff abgelehnt. `dry_run` wird nur an Skripte weitergereicht, die
+/// ihn unterstützen (`supports_dry_run`); alles andere ignoriert das Flag.
 pub fn run(
     config: &ServerConfig,
     action: &str,
     bases: &[PathBuf],
+    dry_run: bool,
 ) -> Result<OpsActionResult, String> {
     let action = OpsAction::parse(action)?;
     if action == OpsAction::BackupNow {
+        if dry_run {
+            return Err("Backup jetzt kennt keinen Dry-Run (erzeugt immer eine Sicherung).".into());
+        }
         return run_backup(config);
     }
 
@@ -172,7 +209,7 @@ pub fn run(
     if let Some(reason) = missing_prerequisite(action, &script) {
         return Err(reason);
     }
-    run_script(action, &script)
+    run_script(action, &script, dry_run && action.supports_dry_run())
 }
 
 fn resolve_script(script: &str, bases: &[PathBuf]) -> Result<PathBuf, String> {
@@ -224,6 +261,7 @@ fn run_backup(config: &ServerConfig) -> Result<OpsActionResult, String> {
         ),
         timed_out: false,
         duration_ms: elapsed_ms(started),
+        dry_run: false,
     })
 }
 
@@ -242,16 +280,16 @@ fn powershell_exe() -> PathBuf {
     PathBuf::from("powershell.exe")
 }
 
-fn run_script(action: OpsAction, script: &Path) -> Result<OpsActionResult, String> {
+fn run_script(action: OpsAction, script: &Path, dry_run: bool) -> Result<OpsActionResult, String> {
     let started = Instant::now();
     let mut command = Command::new(powershell_exe());
     command
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(script)
-        .args(action.extra_args());
+        .args(action.extra_args(dry_run));
 
     match crate::winproc::output_timeout(command, ACTION_TIMEOUT) {
-        Some(output) => Ok(result_from_output(action, output, started)),
+        Some(output) => Ok(result_from_output(action, output, started, dry_run)),
         None => Ok(OpsActionResult {
             action: action.id().into(),
             ok: false,
@@ -261,11 +299,17 @@ fn run_script(action: OpsAction, script: &Path) -> Result<OpsActionResult, Strin
                 .into(),
             timed_out: true,
             duration_ms: elapsed_ms(started),
+            dry_run,
         }),
     }
 }
 
-fn result_from_output(action: OpsAction, output: Output, started: Instant) -> OpsActionResult {
+fn result_from_output(
+    action: OpsAction,
+    output: Output,
+    started: Instant,
+    dry_run: bool,
+) -> OpsActionResult {
     let (text, _truncated) = truncate_output(&combined_output(&output));
     OpsActionResult {
         action: action.id().into(),
@@ -274,6 +318,7 @@ fn result_from_output(action: OpsAction, output: Output, started: Instant) -> Op
         output: text,
         timed_out: false,
         duration_ms: elapsed_ms(started),
+        dry_run,
     }
 }
 
@@ -338,12 +383,18 @@ pub fn ops_actions_status(app: AppHandle) -> Vec<OpsActionStatus> {
 pub async fn run_ops_action(
     app: AppHandle,
     action: String,
+    dry_run: Option<bool>,
 ) -> Result<OpsActionResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<crate::ManagerState>();
         let data_dir = state.data_dir();
         let config = crate::ops::load_config(&data_dir)?;
-        run(&config, &action, &script_bases(&data_dir))
+        run(
+            &config,
+            &action,
+            &script_bases(&data_dir),
+            dry_run.unwrap_or(false),
+        )
     })
     .await
     .map_err(|error| format!("runOpsAction: {error}"))?
@@ -369,7 +420,10 @@ mod tests {
             registration_open: true,
             livekit: LivekitConfig { enabled: false },
             data_dir: std::env::temp_dir()
-                .join(format!("nexus-health-actions-config-{}", std::process::id()))
+                .join(format!(
+                    "nexus-health-actions-config-{}",
+                    std::process::id()
+                ))
                 .to_string_lossy()
                 .to_string(),
         }
@@ -378,16 +432,14 @@ mod tests {
     #[test]
     fn run_rejects_unknown_action_before_any_execution() {
         let config = test_config();
-        let dir = std::env::temp_dir().join(format!(
-            "nexus-health-actions-run-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("nexus-health-actions-run-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Ein vorhandenes Skript darf für unbekannte IDs niemals erreicht werden.
         std::fs::write(dir.join("evil.ps1"), "Write-Output 'darf nicht laufen'").unwrap();
 
-        let error = run(&config, "cmd /c whoami", std::slice::from_ref(&dir)).unwrap_err();
+        let error = run(&config, "cmd /c whoami", std::slice::from_ref(&dir), false).unwrap_err();
         // `run` parst zuerst; ein unbekannter String erreicht weder Skriptsuche
         // noch Prozessstart. Der Test dokumentiert diese Reihenfolge.
         assert!(error.contains("Unbekannte Wartungsaktion"), "{error}");
@@ -406,6 +458,8 @@ mod tests {
             "BackupNow",
             "backupnow",
             "backupNow ",
+            "retention.ps1",
+            "dryRun",
         ] {
             assert!(OpsAction::parse(bad).is_err(), "akzeptiert: {bad:?}");
         }
@@ -422,11 +476,39 @@ mod tests {
                 "restoreDrill",
                 "testAlert",
                 "watchdog",
-                "certRenew"
+                "certRenew",
+                "retention",
+                "dbMaintenance",
+                "storageReport"
             ]
         );
         for action in OpsAction::ALL {
             assert_eq!(OpsAction::parse(action.id()).unwrap(), action);
+        }
+    }
+
+    #[test]
+    fn dry_run_only_reaches_scripts_that_support_it() {
+        for action in OpsAction::ALL {
+            let supports = matches!(
+                action,
+                OpsAction::Retention | OpsAction::DbMaintenance | OpsAction::StorageReport
+            );
+            assert_eq!(action.supports_dry_run(), supports, "{}", action.id());
+            let args = action.extra_args(true);
+            if supports {
+                assert!(
+                    args.contains(&"-DryRun"),
+                    "{} muss -DryRun übergeben",
+                    action.id()
+                );
+            } else {
+                assert!(
+                    !args.contains(&"-DryRun"),
+                    "{} darf kein -DryRun bekommen",
+                    action.id()
+                );
+            }
         }
     }
 
@@ -437,25 +519,31 @@ mod tests {
             OpsAction::OffsiteBackup.script(),
             Some("offsite-backup.ps1")
         );
-        assert_eq!(
-            OpsAction::RestoreDrill.script(),
-            Some("restore-drill.ps1")
-        );
+        assert_eq!(OpsAction::RestoreDrill.script(), Some("restore-drill.ps1"));
         assert_eq!(OpsAction::TestAlert.script(), Some("alert.ps1"));
         assert_eq!(OpsAction::Watchdog.script(), Some("watchdog.ps1"));
         assert_eq!(OpsAction::CertRenew.script(), Some("cert-renew.ps1"));
+        assert_eq!(OpsAction::Retention.script(), Some("retention.ps1"));
+        assert_eq!(
+            OpsAction::DbMaintenance.script(),
+            Some("db-maintenance.ps1")
+        );
+        assert_eq!(
+            OpsAction::StorageReport.script(),
+            Some("storage-report.ps1")
+        );
     }
 
     #[test]
     fn status_marks_missing_scripts_unavailable() {
-        let dir = std::env::temp_dir().join(format!(
-            "nexus-health-actions-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("nexus-health-actions-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("offsite-backup.ps1"), "").unwrap();
         std::fs::write(dir.join("watchdog.ps1"), "").unwrap();
+        std::fs::write(dir.join("retention.ps1"), "").unwrap();
+        std::fs::write(dir.join("db-maintenance.ps1"), "").unwrap();
+        std::fs::write(dir.join("storage-report.ps1"), "").unwrap();
 
         let status = status(std::slice::from_ref(&dir));
         let by_id = |id: &str| status.iter().find(|entry| entry.action == id).unwrap();
@@ -474,6 +562,9 @@ mod tests {
             .unwrap_or("")
             .contains("offsite.json"));
         assert!(by_id("watchdog").available);
+        assert!(by_id("retention").available);
+        assert!(by_id("dbMaintenance").available);
+        assert!(by_id("storageReport").available);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

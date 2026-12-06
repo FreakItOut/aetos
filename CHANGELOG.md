@@ -1,3 +1,29 @@
+## [1.3.0] – 2026-12-06
+
+### Hinzugefügt
+
+- **Sicherheits-Dashboard** (Einstellungen → Sicherheit): E2EE-Status,
+  Fingerprint, Geräte, Safety-Number-Status, Sicherungsalter, Rotation,
+  Outbox, Auto-Lock – mit ehrlichem „Unbekannt", wo der Server nichts liefert.
+- **Safety-Number per QR** vergleichen (anzeigen/scannen/einfügen), Bestätigung
+  pro Kontakt+Fingerprint, automatischer Reset bei geändertem Fingerprint.
+- **Schlüsselrotation** über „alle anderen Sitzungen abmelden" (Epoche +1) mit
+  Erinnerung ab 60 Tagen; kein vorgetäuschter Rotations-Endpunkt.
+- **Gruppenrollen** (Admin/Member, letzter Admin geschützt) und
+  **Einladungslinks** (7 Tage, max. 5 offen, Code nur als Hash gespeichert).
+- **Kontakte mit Spitznamen** (lokal), **Bearbeitungshistorie** (lokal),
+  **Chat-Export** (Markdown/TXT, unverschlüsselt mit Warnung),
+  **dauerhafter Ungelesen-Marker**.
+- **Betrieb:** Retention (7/4/12 GFS, Audit/Anrufe 12 Monate), DB-Wartung
+  (`VACUUM ANALYZE` + Bloat-Hinweis), Speicher-Bericht, Konfig-Backup ohne
+  Secrets, gemessene Restore-Dauer im Manager.
+- **Qualität:** ADRs (6), Performance-Budget in CI (Einstieg ≤ 700 kB),
+  axe-A11y-Gate (Baseline leer), i18n-Vollständigkeitstest, lokales
+  Fehlerprotokoll.
+
+### Behoben
+
+- Vier A11y-Befunde (aria-prohibited-attr, button-name, label-in-name).
 ## [1.2.1] – 2026-12-06
 
 ### Behoben

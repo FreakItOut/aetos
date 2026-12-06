@@ -8,6 +8,7 @@ import {
   BellIcon,
   BellOffIcon,
   CheckIcon,
+  DownloadIcon,
   MenuIcon,
   MoreHorizontalIcon,
   PanelIcon,
@@ -17,11 +18,13 @@ import {
   SearchIcon,
   ShieldIcon,
   StarIcon,
+  UsersIcon,
 } from '../components/icons';
 import { Avatar } from '../components/Avatar';
 import { conversationTitle } from './conversationSort';
 import { muteRemaining } from './muteLabel';
 import { useI18n } from '../i18n/I18nProvider';
+import { useContacts } from '../lib/contacts';
 import type { TranslationKey } from '../i18n/messages.de';
 
 export type MuteDuration = 'off' | '1h' | '8h' | '1w' | 'forever';
@@ -64,6 +67,8 @@ export function ConversationHeader({
   mutedUntil,
   onSetMute,
   mentionCount = 0,
+  onAddContact,
+  onExport,
 }: {
   conversation: ConversationSummary;
   myUserId: string | null;
@@ -91,19 +96,30 @@ export function ConversationHeader({
   mutedUntil?: number | null | undefined;
   onSetMute?: ((duration: MuteDuration) => void) | undefined;
   mentionCount?: number | undefined;
+  /** „Aus Chat hinzufügen": Kontakt für den Gesprächspartner anlegen. */
+  onAddContact?: (() => void) | undefined;
+  /** Chat lokal exportieren (Markdown/TXT). */
+  onExport?: (() => void) | undefined;
 }): ReactNode {
   const { language, t } = useI18n();
+  const contacts = useContacts();
   const [openMenu, setOpenMenu] = useState<'mute' | 'more' | null>(null);
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const muteAnchorRef = useRef<HTMLSpanElement | null>(null);
   const moreAnchorRef = useRef<HTMLSpanElement | null>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 192 });
-  const title = conversationTitle(conversation, myUserId, language);
+  const title = conversationTitle(conversation, myUserId, language, contacts);
   const avatarMember =
     conversation.members.find((member) => member.userId !== myUserId) ?? conversation.members[0];
   const avatarSeed =
     conversation.kind === 'group' ? conversation.id : (avatarMember?.userId ?? conversation.id);
+  const titleTooltip =
+    avatarMember !== undefined && conversation.title?.trim() === ''
+      ? `@${avatarMember.handle}`
+      : avatarMember !== undefined
+        ? `${title} · @${avatarMember.handle}`
+        : title;
   const muted = mutedUntil === null || typeof mutedUntil === 'number';
   const remaining = typeof mutedUntil === 'number' ? muteRemaining(mutedUntil) : null;
   const muteLabel = muted
@@ -204,12 +220,13 @@ export function ConversationHeader({
         />
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-sm font-semibold text-nx-text" title={title}>
+            <h2 className="truncate text-sm font-semibold text-nx-text" title={titleTooltip}>
               {title}
             </h2>
             {mentionCount > 0 ? (
               <span
                 data-testid="header-mention-badge"
+                role="img"
                 aria-label={t('chat.mentions', { count: mentionCount })}
                 title={t('chat.mentions', { count: mentionCount })}
                 className="shrink-0 rounded-full border border-nx-accent-border bg-nx-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-nx-accent"
@@ -435,6 +452,36 @@ export function ConversationHeader({
                 >
                   <PencilIcon size={15} />
                   {t('chat.header.rename')}
+                </button>
+              ) : null}
+              {onAddContact !== undefined ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="conversation-menu-add-contact"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onAddContact();
+                  }}
+                  className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+                >
+                  <UsersIcon size={15} />
+                  {t('contacts.addFromChat')}
+                </button>
+              ) : null}
+              {onExport !== undefined ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="conversation-menu-export"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onExport();
+                  }}
+                  className="focus-ring flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-nx-text transition hover:bg-nx-surface-2"
+                >
+                  <DownloadIcon size={15} />
+                  {t('export.menu')}
                 </button>
               ) : null}
               {onToggleArchive !== undefined ? (

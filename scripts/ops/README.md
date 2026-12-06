@@ -13,6 +13,9 @@ Diese Dateien sind die **versionierte Kopie** der Skripte, die unter
 | `offsite-backup.ps1` | verschlüsseltes Off-site-Backup + Verifikation | `Nexus Native Offsite Backup` (täglich) |
 | `offsite-mirror.ps1` | zweite Kopie des Off-site-Archivs | `Nexus Native Offsite Mirror` (täglich, optional) |
 | `restore-drill.ps1` | prüft/restauriert das neueste Off-site-Backup in eine temporäre DB | `Nexus Native Restore Drill` (monatlich, aktiv nur Jan/Apr/Jul/Okt) |
+| `retention.ps1` | GFS-Aufbewahrung (7 täglich / 4 wöchentlich / 12 monatlich), Off-site-Monatsarchiv, DB-Retention (audit_log + calls > 12 Monate); `-DryRun` | `Nexus Native Retention` (täglich 04:15) |
+| `db-maintenance.ps1` | `VACUUM (ANALYZE)`, Größe/Zeilen je Kerntabelle, Bloat-Hinweis; kein Restart; `-DryRun` | `Nexus Native DB Maintenance` (monatlich 04:30) |
+| `storage-report.ps1` | Dateispeicher-Bericht: Objekte/Größe, Top-10, Anhänge ohne Nachricht – nur Bericht; `-DryRun` | `Nexus Native Storage Report` (wöchentlich 06:00) |
 | `run-hidden.vbs` | startet PowerShell-Skripte ohne sichtbares Fenster | von allen Tasks genutzt |
 | `hide-tasks.ps1` | stellt alle Nexus-Tasks auf den unsichtbaren Wrapper um (elevated) | einmalig/nach Installer-Updates |
 | `fix-backup-task.ps1` | zeigt den Backup-Task auf den aktuellen Manager-Pfad und holt das Backup sofort nach (elevated) | nach Umbenennung/Installationswechsel |

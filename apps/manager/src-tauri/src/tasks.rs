@@ -28,15 +28,21 @@ pub const CERT_RENEW_TASK: &str = "Nexus Native Cert Renew";
 pub const OFFSITE_BACKUP_TASK: &str = "Nexus Native Offsite Backup";
 pub const RESTORE_DRILL_TASK: &str = "Nexus Native Restore Drill";
 pub const WATCHDOG_TASK: &str = "Nexus Native Watchdog";
+pub const RETENTION_TASK: &str = "Nexus Native Retention";
+pub const DB_MAINTENANCE_TASK: &str = "Nexus Native DB Maintenance";
+pub const STORAGE_REPORT_TASK: &str = "Nexus Native Storage Report";
 
 /// Alle Nexus-Tasks, die der Manager kennt (Reihenfolge = Anzeige).
-pub const TASK_NAMES: [&str; 6] = [
+pub const TASK_NAMES: [&str; 9] = [
     AUTOSTART_TASK,
     BACKUP_TASK,
     CERT_RENEW_TASK,
     OFFSITE_BACKUP_TASK,
     RESTORE_DRILL_TASK,
     WATCHDOG_TASK,
+    RETENTION_TASK,
+    DB_MAINTENANCE_TASK,
+    STORAGE_REPORT_TASK,
 ];
 
 const SCHTASKS_TIMEOUT: Duration = Duration::from_secs(20);
@@ -74,46 +80,159 @@ pub struct TaskSpec {
     /// Flag (Manager) oder Skriptname (HiddenScript).
     pub target: &'static str,
     pub description: &'static str,
+    /// Soll-Trigger (Anzeige/Prüfung); `None` = Trigger bleibt unangetastet.
+    pub schedule: Option<TaskSchedule>,
+}
+
+/// Soll-Zeitplan für wiederkehrende Tasks. Wird bei der Reparatur **nicht**
+/// erzwungen (Trigger bleiben erhalten); er dient der Anzeige und der
+/// Installationshilfe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskSchedule {
+    Daily { time: &'static str },
+    Weekly { day: Weekday, time: &'static str },
+    Monthly { day: u32, time: &'static str },
+    Interval { minutes: u32 },
+}
+
+impl TaskSchedule {
+    /// `schtasks`-Argumente (`/SC …`), die den Soll-Zeitplan erzeugen.
+    pub fn schtasks_args(&self) -> Vec<String> {
+        match *self {
+            Self::Daily { time } => vec!["/SC".into(), "DAILY".into(), "/ST".into(), time.into()],
+            Self::Weekly { day, time } => vec![
+                "/SC".into(),
+                "WEEKLY".into(),
+                "/D".into(),
+                day.schtasks_name().into(),
+                "/ST".into(),
+                time.into(),
+            ],
+            Self::Monthly { day, time } => vec![
+                "/SC".into(),
+                "MONTHLY".into(),
+                "/D".into(),
+                day.to_string(),
+                "/ST".into(),
+                time.into(),
+            ],
+            Self::Interval { minutes } => vec![
+                "/SC".into(),
+                "MINUTE".into(),
+                "/MO".into(),
+                minutes.to_string(),
+            ],
+        }
+    }
+
+    /// Kurztext für Anzeige/Logs (z. B. "täglich 04:15").
+    pub fn label(&self) -> String {
+        match *self {
+            Self::Daily { time } => format!("täglich {time}"),
+            Self::Weekly { day, time } => format!("wöchentlich ({}) {time}", day.label()),
+            Self::Monthly { day, time } => format!("monatlich am {day}. {time}"),
+            Self::Interval { minutes } => format!("alle {minutes} Minuten"),
+        }
+    }
+}
+
+/// Wochentag laut `schtasks /D` (deutsche und englische Schreibweise).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Weekday {
+    Monday,
+}
+
+impl Weekday {
+    pub fn schtasks_name(self) -> &'static str {
+        match self {
+            Self::Monday => "MON",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Monday => "Montag",
+        }
+    }
 }
 
 /// Erwartete Aktionen aller Nexus-Tasks. Eine Änderung hier ist die einzige
 /// Stelle, an der die Soll-Aktion gepflegt wird.
-pub const TASK_SPECS: [TaskSpec; 6] = [
+pub const TASK_SPECS: [TaskSpec; 9] = [
     TaskSpec {
         name: AUTOSTART_TASK,
         kind: TaskKind::HiddenScript,
         target: "autostart-wrapper.ps1",
         description: "Nexus Native-Stack beim Anmelden starten (ohne Fenster).",
+        schedule: None,
     },
     TaskSpec {
         name: BACKUP_TASK,
         kind: TaskKind::Manager,
         target: BACKUP_FLAG,
         description: "Nexus Native-Backup (taeglich, Aufbewahrung laut manager-settings.json).",
+        schedule: None,
     },
     TaskSpec {
         name: CERT_RENEW_TASK,
         kind: TaskKind::HiddenScript,
         target: "cert-renew.ps1",
         description: "TLS-Zertifikat erneuern, wenn die Restlaufzeit knapp wird.",
+        schedule: Some(TaskSchedule::Weekly {
+            day: Weekday::Monday,
+            time: "04:10",
+        }),
     },
     TaskSpec {
         name: OFFSITE_BACKUP_TASK,
         kind: TaskKind::HiddenScript,
         target: "offsite-backup.ps1",
         description: "Verschluesseltes Off-site-Backup.",
+        schedule: Some(TaskSchedule::Daily { time: "03:30" }),
     },
     TaskSpec {
         name: RESTORE_DRILL_TASK,
         kind: TaskKind::HiddenScript,
         target: "restore-drill.ps1",
         description: "Restore-Drill des neuesten Off-site-Backups.",
+        schedule: Some(TaskSchedule::Monthly {
+            day: 1,
+            time: "05:00",
+        }),
     },
     TaskSpec {
         name: WATCHDOG_TASK,
         kind: TaskKind::HiddenScript,
         target: "watchdog.ps1",
         description: "Betriebspruefungen und Neustart bei Stoerung.",
+        schedule: Some(TaskSchedule::Interval { minutes: 5 }),
+    },
+    TaskSpec {
+        name: RETENTION_TASK,
+        kind: TaskKind::HiddenScript,
+        target: "retention.ps1",
+        description: "Aufbewahrung: lokale GFS-Backups, Off-site-Monatsarchiv, DB-Retention.",
+        schedule: Some(TaskSchedule::Daily { time: "04:15" }),
+    },
+    TaskSpec {
+        name: DB_MAINTENANCE_TASK,
+        kind: TaskKind::HiddenScript,
+        target: "db-maintenance.ps1",
+        description: "Monatliche DB-Wartung: VACUUM (ANALYZE) und Groesse/Bloat-Bericht.",
+        schedule: Some(TaskSchedule::Monthly {
+            day: 1,
+            time: "04:30",
+        }),
+    },
+    TaskSpec {
+        name: STORAGE_REPORT_TASK,
+        kind: TaskKind::HiddenScript,
+        target: "storage-report.ps1",
+        description: "Woechentlicher Dateispeicher-Bericht (nur Bericht, loescht nichts).",
+        schedule: Some(TaskSchedule::Weekly {
+            day: Weekday::Monday,
+            time: "06:00",
+        }),
     },
 ];
 
@@ -946,6 +1065,90 @@ pub fn create_autostart(exe: &Path) -> Result<(), String> {
     )
 }
 
+/// Legt einen Ops-Task (verstecktes PowerShell-Skript) mit Soll-Zeitplan an.
+/// Fehlende Tasks werden nur auf ausdrückliche Anfrage erzeugt (nicht durch
+/// `ensure_tasks`), damit der Manager keine Tasks erfindet.
+pub fn create_ops_task(data_dir: &Path, spec: &TaskSpec) -> Result<(), String> {
+    let schedule = spec
+        .schedule
+        .ok_or_else(|| format!("Task {} hat keinen Zeitplan.", spec.name))?;
+    if spec.kind != TaskKind::HiddenScript {
+        return Err(format!("Task {} ist kein Skript-Task.", spec.name));
+    }
+    // Ehrlich bleiben: ohne Wrapper/Skript keine Task anlegen (sie würde nur
+    // scheitern). Die Datei-Prüfung ist reines Lesen.
+    let problems = expected_path_problems(spec, data_dir, &manager_exe());
+    if let Some(problem) = problems.first() {
+        return Err(format!(
+            "Task {} nicht angelegt: {} (Skripte nach C:\\ProgramData\\Nexus kopieren)",
+            spec.name, problem
+        ));
+    }
+    let expected = expected_action(spec, data_dir, &manager_exe());
+    let action_display = expected.display();
+    let schedule_args = schedule.schtasks_args();
+    let mut full: Vec<&str> = vec!["/Create", "/F", "/TN", spec.name, "/TR", &action_display];
+    let mut owned_refs: Vec<&str> = schedule_args.iter().map(String::as_str).collect();
+    full.append(&mut owned_refs);
+    let output = schtasks(&full)?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Task {} konnte nicht angelegt werden: {}",
+            spec.name,
+            stderr_of(&output)
+        ))
+    }
+}
+
+/// Zeitplan eines Tasks als Anzeigetext (`None` = kein fester Zeitplan).
+pub fn schedule_label(name: &str) -> Option<String> {
+    TASK_SPECS
+        .iter()
+        .find(|spec| spec.name == name)
+        .and_then(|spec| spec.schedule)
+        .map(|schedule| schedule.label())
+}
+
+/// Ergebnis des Anlegens fehlender Wartungs-Tasks.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpsTaskCreateReport {
+    pub created: Vec<String>,
+    pub skipped: Vec<String>,
+    pub failed: Vec<(String, String)>,
+}
+
+/// Legt **nur die Wartungs-Tasks** (Retention, DB-Wartung, Speicher-Bericht)
+/// an, wenn sie fehlen. Vorhandene Tasks werden nie verändert (kein Löschen,
+/// kein Umbiegen). Damit lassen sich die Langzeit-Aufgaben nach einem Update
+/// nachziehen, ohne dass der Manager Tasks „erfindet“.
+pub fn ensure_ops_tasks(data_dir: &Path) -> OpsTaskCreateReport {
+    let mut report = OpsTaskCreateReport {
+        created: Vec::new(),
+        skipped: Vec::new(),
+        failed: Vec::new(),
+    };
+    for spec in TASK_SPECS.iter().filter(|spec| {
+        matches!(
+            spec.name,
+            RETENTION_TASK | DB_MAINTENANCE_TASK | STORAGE_REPORT_TASK
+        )
+    }) {
+        if exists(spec.name) {
+            report.skipped.push(spec.name.to_string());
+            continue;
+        }
+        match create_ops_task(data_dir, spec) {
+            Ok(()) => report.created.push(spec.name.to_string()),
+            Err(error) => report.failed.push((spec.name.to_string(), error)),
+        }
+    }
+    report
+}
+
+
 /// Legt den täglichen Backup-Task an (`HH:MM`, lokale Zeit).
 pub fn create_daily_backup(exe: &Path, time: &str) -> Result<(), String> {
     create_task(
@@ -1059,8 +1262,95 @@ mod tests {
     fn task_names_are_stable() {
         assert_eq!(AUTOSTART_TASK, "Nexus Native Autostart");
         assert_eq!(BACKUP_TASK, "Nexus Native Backup");
-        assert_eq!(TASK_NAMES.len(), 6);
+        assert_eq!(TASK_NAMES.len(), 9);
         assert!(TASK_NAMES.contains(&WATCHDOG_TASK));
+        assert!(TASK_NAMES.contains(&RETENTION_TASK));
+        assert!(TASK_NAMES.contains(&DB_MAINTENANCE_TASK));
+        assert!(TASK_NAMES.contains(&STORAGE_REPORT_TASK));
+    }
+
+    #[test]
+    fn ops_task_schedules_match_the_runbook() {
+        let retention = spec(RETENTION_TASK).schedule.expect("Retention-Zeitplan");
+        assert_eq!(
+            retention.schtasks_args(),
+            vec!["/SC", "DAILY", "/ST", "04:15"]
+        );
+        assert_eq!(retention.label(), "täglich 04:15");
+
+        let db = spec(DB_MAINTENANCE_TASK).schedule.expect("DB-Zeitplan");
+        assert_eq!(
+            db.schtasks_args(),
+            vec!["/SC", "MONTHLY", "/D", "1", "/ST", "04:30"]
+        );
+        assert_eq!(db.label(), "monatlich am 1. 04:30");
+
+        let storage = spec(STORAGE_REPORT_TASK)
+            .schedule
+            .expect("Storage-Zeitplan");
+        assert_eq!(
+            storage.schtasks_args(),
+            vec!["/SC", "WEEKLY", "/D", "MON", "/ST", "06:00"]
+        );
+        assert_eq!(storage.label(), "wöchentlich (Montag) 06:00");
+
+        let watchdog = spec(WATCHDOG_TASK).schedule.expect("Watchdog-Zeitplan");
+        assert_eq!(watchdog.schtasks_args(), vec!["/SC", "MINUTE", "/MO", "5"]);
+    }
+
+    #[test]
+    fn new_ops_tasks_point_at_their_scripts() {
+        for (name, script) in [
+            (RETENTION_TASK, "retention.ps1"),
+            (DB_MAINTENANCE_TASK, "db-maintenance.ps1"),
+            (STORAGE_REPORT_TASK, "storage-report.ps1"),
+        ] {
+            assert_eq!(spec(name).kind, TaskKind::HiddenScript);
+            assert_eq!(spec(name).target, script);
+        }
+    }
+
+    #[test]
+    fn ops_task_creation_refuses_specs_without_schedule() {
+        let data = std::env::temp_dir().join(format!("nexus-ops-spec-{}", std::process::id()));
+        // Autostart hat keinen festen Zeitplan -> klare Fehlermeldung, kein
+        // `schtasks`-Aufruf.
+        let error = create_ops_task(&data, spec(AUTOSTART_TASK)).unwrap_err();
+        assert!(error.contains("keinen Zeitplan"), "{error}");
+        // Backup ist ein Manager-Task, kein Skript -> ebenfalls abgelehnt.
+        let error = create_ops_task(&data, spec(BACKUP_TASK)).unwrap_err();
+        assert!(error.contains("keinen Zeitplan"), "{error}");
+    }
+
+    #[test]
+    fn ops_task_creation_requires_scripts_on_disk() {
+        let data = std::env::temp_dir().join(format!("nexus-ops-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        // Kein Wrapper, kein Skript: klare Meldung statt `schtasks`-Fehlschlag.
+        let error = create_ops_task(&data, spec(RETENTION_TASK)).unwrap_err();
+        assert!(error.contains("nicht angelegt"), "{error}");
+        assert!(error.contains("Retention"), "{error}");
+        assert!(
+            error.contains("Wrapper fehlt") || error.contains("Skript fehlt"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn schedule_labels_are_stable() {
+        assert_eq!(
+            schedule_label(RETENTION_TASK).as_deref(),
+            Some("täglich 04:15")
+        );
+        assert_eq!(
+            schedule_label(DB_MAINTENANCE_TASK).as_deref(),
+            Some("monatlich am 1. 04:30")
+        );
+        assert_eq!(
+            schedule_label(STORAGE_REPORT_TASK).as_deref(),
+            Some("wöchentlich (Montag) 06:00")
+        );
+        assert_eq!(schedule_label(AUTOSTART_TASK), None);
     }
 
     #[test]

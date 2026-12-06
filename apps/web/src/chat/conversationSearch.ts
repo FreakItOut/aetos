@@ -1,5 +1,6 @@
 import type { ConversationSummary } from '@nexus/protocol';
 import { messagesFor, translate, type Language } from '../i18n/I18nProvider';
+import type { Contact } from '../lib/contacts';
 import { conversationTitle } from './conversationSort';
 
 /** Vorschau der letzten Nachricht (ohne Entschlüsselung — nur Metadaten). */
@@ -24,8 +25,9 @@ export function conversationSearchText(
   conversation: ConversationSummary,
   myUserId: string | null,
   language: Language = 'de',
+  contacts: readonly Contact[] = [],
 ): string {
-  return `${conversationTitle(conversation, myUserId, language)}\n${conversationPreview(conversation, language)}`.toLowerCase();
+  return `${conversationTitle(conversation, myUserId, language, contacts)}\n${conversationPreview(conversation, language)}`.toLowerCase();
 }
 
 /** Clientseitiger Filter (Titel + letzte Nachricht), case-insensitiv. */
@@ -34,10 +36,11 @@ export function filterConversations(
   myUserId: string | null,
   query: string,
   language: Language = 'de',
+  contacts: readonly Contact[] = [],
 ): ConversationSummary[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') return [...conversations];
   return conversations.filter((conversation) =>
-    conversationSearchText(conversation, myUserId, language).includes(needle),
+    conversationSearchText(conversation, myUserId, language, contacts).includes(needle),
   );
 }
