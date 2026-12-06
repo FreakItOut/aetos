@@ -95,6 +95,8 @@ jobs:
           Copy-Item "$m/bundle/nsis/*.sig" $out -ErrorAction SilentlyContinue
           Copy-Item "$m/nexus-manager.exe" "$out/Aetos-Control-portable.exe" -ErrorAction SilentlyContinue
           Copy-Item "$m/nexus-setup.exe" "$out/aetos-setup.exe" -ErrorAction SilentlyContinue
+          Move-Item "$out/Aetos_*_x64-setup.exe" "$out/Aetos-Client-Setup.exe" -ErrorAction SilentlyContinue
+          Move-Item "$out/Aetos_*_x64_en-US.msi" "$out/Aetos-Client.msi" -ErrorAction SilentlyContinue
           Move-Item "$out/Aetos Control Center_*.exe" "$out/Aetos-Control-Setup.exe" -ErrorAction SilentlyContinue
           Move-Item "$out/Aetos Control Center_*.sig" "$out/Aetos-Control-Setup.exe.sig" -ErrorAction SilentlyContinue
           Get-ChildItem $out -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
