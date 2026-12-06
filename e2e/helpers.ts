@@ -489,3 +489,4 @@ export function assertNoPlaintextEnvelope(token: string): void {
 export async function closeUsers(...users: TestUser[]): Promise<void> {
   await Promise.all(users.map((user) => user.context.close().catch(() => undefined)));
 }
+// hook smoke 100209
