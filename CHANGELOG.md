@@ -1,3 +1,11 @@
+## [1.1.2] – 2026-12-06
+
+### Behoben
+
+- **WS-Nachricht im falschen Thread:** Beim Wechsel der Konversation konnte die
+  Serverkopie einer Nachricht aus der alten Konversation dauerhaft im neuen
+  Thread erscheinen. Listener routet jetzt strikt nach aktiver Konversation,
+  puffert fremde Events und dedupliziert; Regressionstest ergänzt.
 ## [1.1.1] – 2026-12-06
 
 ### Behoben

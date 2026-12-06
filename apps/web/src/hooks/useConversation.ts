@@ -163,6 +163,8 @@ export function useConversation(conversationId: string | null): UseConversationR
    * werden nie unter der neuen ID gerendert oder versendet.
    */
   const [stateConversationId, setStateConversationId] = useState<string | null>(null);
+  const stateConversationIdRef = useRef<string | null>(null);
+  stateConversationIdRef.current = stateConversationId;
 
   const [typing, setTyping] = useState<TypingState>(EMPTY_TYPING);
 
@@ -598,6 +600,18 @@ export function useConversation(conversationId: string | null): UseConversationR
     [],
   );
 
+  const loadGenRef = useRef(0);
+  /** Für welche Konversation gilt der aktuelle `messages`-State? */
+  const loadedConversationRef = useRef<string | null>(null);
+  const bufferedMessagesRef = useRef<Map<string, ChatMessage[]>>(new Map());
+
+  const bufferMessage = useCallback((message: ChatMessage): void => {
+    const current = bufferedMessagesRef.current.get(message.conversationId) ?? [];
+    if (current.some((item) => item.id === message.id)) return;
+    const next = [...current, message].slice(-200);
+    bufferedMessagesRef.current.set(message.conversationId, next);
+  }, []);
+
   const retryControls = useCallback(
     async (instance: NexusE2EE, conv: ConversationSummary): Promise<DecryptedEvent[]> => {
       const result = await retryPendingControls({
@@ -613,13 +627,37 @@ export function useConversation(conversationId: string | null): UseConversationR
 
   const ingest = useCallback(
     async (message: ChatMessage): Promise<void> => {
+      const activeId = conversationIdRef.current;
+      // Events dürfen niemals in den State einer anderen Konversation laufen.
+      // Während des Wechsels/Initial-Loads werden sie pro Zielkonversation gepuffert.
+      if (
+        activeId === null ||
+        message.conversationId !== activeId ||
+        stateConversationIdRef.current !== activeId ||
+        loadedConversationRef.current !== activeId
+      ) {
+        bufferMessage(message);
+        return;
+      }
       const e2eeInstance = e2ee;
       const conv = conversationRef.current;
-      if (!e2eeInstance || !conv) return;
+      if (!e2eeInstance || !conv || conv.id !== message.conversationId) {
+        bufferMessage(message);
+        return;
+      }
       // Dedupe VOR dem Entschlüsseln (Doppelzustellung Initial-Load + msg.new).
       if (isKnownMessage(messagesRef.current, message.id)) return;
       await enqueueDecrypt(async () => {
         const event = await e2eeInstance.decryptMessage({ message, conversation: conv });
+        // Während des asynchronen Entschlüsselns kann gewechselt worden sein.
+        if (
+          conversationIdRef.current !== message.conversationId ||
+          stateConversationIdRef.current !== message.conversationId ||
+          loadedConversationRef.current !== message.conversationId
+        ) {
+          bufferMessage(message);
+          return;
+        }
         // Control (z. B. call_key) vor Sender-Key-Distribution: merken, nicht
         // als endgültig fehlgeschlagen anzeigen; Retry nach key_distribution.
         if (event.type === 'undecryptable' && message.kind === 'control') {
@@ -630,28 +668,46 @@ export function useConversation(conversationId: string | null): UseConversationR
         // optimistisch/HTTP-Ersetzung deckt die eigene Nachricht ab.
         if (event.type === 'undecryptable' && event.message.senderUserId === myUserIdRef.current)
           return;
+        if (isKnownMessage(messagesRef.current, message.id)) return;
         setMessages((current) => applyDecryptedEvent(current, event));
 
         if (event.type === 'key_distribution') {
           // Distribution ist jetzt gespeichert → gemerkte Control-Nachrichten
           // in Reihenfolge erneut versuchen (im selben serialisierten Block).
           const retried = await retryControls(e2eeInstance, conv);
-          if (retried.length > 0) {
+          if (
+            retried.length > 0 &&
+            conversationIdRef.current === message.conversationId &&
+            stateConversationIdRef.current === message.conversationId &&
+            loadedConversationRef.current === message.conversationId
+          ) {
             setMessages((current) => retried.reduce(applyDecryptedEvent, current));
           }
         }
       });
     },
-    [e2ee, enqueueDecrypt, retryControls],
+    [bufferMessage, e2ee, enqueueDecrypt, retryControls],
+  );
+
+  const drainBufferedMessages = useCallback(
+    async (targetConversationId: string): Promise<void> => {
+      const buffered = bufferedMessagesRef.current.get(targetConversationId) ?? [];
+      bufferedMessagesRef.current.delete(targetConversationId);
+      for (const message of buffered) {
+        if (conversationIdRef.current !== targetConversationId) {
+          bufferMessage(message);
+          continue;
+        }
+        if (isKnownMessage(messagesRef.current, message.id)) continue;
+        await ingest(message);
+      }
+    },
+    [bufferMessage, ingest],
   );
 
   // ── Initial-Load ───────────────────────────────────────────────────────
   // Generations-Guard gegen StrictMode-Doppel-Effekte + unmount:
   // eine veraltete Lauf-Nummer wird nicht weiterverarbeitet.
-
-  const loadGenRef = useRef(0);
-  /** Für welche Konversation gilt der aktuelle `messages`-State? (Catch-up-Guard) */
-  const loadedConversationRef = useRef<string | null>(null);
 
   useEffect(() => {
     const gen = ++loadGenRef.current;
@@ -666,9 +722,11 @@ export function useConversation(conversationId: string | null): UseConversationR
     pendingControlsRef.current = new Map();
     // Erst wenn die Konversation wirklich vorliegt, gilt der State als
     // initialisiert. So gibt es keinen Frame mit alten Messages unter neuer ID.
-    setStateConversationId(
-      conversationId !== null && conversationAvailable ? conversationId : null,
-    );
+    const nextStateConversationId =
+      conversationId !== null && conversationAvailable ? conversationId : null;
+    setStateConversationId(nextStateConversationId);
+    // Synchron für Event-Guards, noch vor dem nächsten Render.
+    stateConversationIdRef.current = nextStateConversationId;
     if (conversationId === null || e2ee === null) {
       setLoading(false);
       return;
@@ -719,6 +777,8 @@ export function useConversation(conversationId: string | null): UseConversationR
           loadedConversationRef.current = conversationId;
           setHasMore(page.hasMore);
         });
+        if (!isCurrent()) return;
+        await drainBufferedMessages(conversationId);
       } catch (cause) {
         if (!isCurrent()) return;
         setError(
@@ -734,17 +794,29 @@ export function useConversation(conversationId: string | null): UseConversationR
       // invalidiert diesen Lauf (cleanup bei StrictMode-Remount/Unmount)
       loadGenRef.current += 1;
     };
-  }, [conversationId, conversationAvailable, e2ee, enqueueDecrypt, retryControls]);
+  }, [conversationId, conversationAvailable, drainBufferedMessages, e2ee, enqueueDecrypt, retryControls]);
 
   // ── msg.new + typing ───────────────────────────────────────────────────
 
   const subscribeEvents = chat.subscribeEvents;
   useEffect(() => {
-    if (conversationId === null) return;
     return subscribeEvents((event) => {
-      if (event.type === 'msg.new' && event.conversationId === conversationId) {
-        void ingest(event.message);
-      } else if (event.type === 'typing' && event.conversationId === conversationId) {
+      const activeId = conversationIdRef.current;
+      if (activeId === null) return;
+      if (event.type === 'msg.new') {
+        // Auch Events für die alte Konversation werden gepuffert, nie in den
+        // aktiven State der neuen Konversation übernommen.
+        if (event.conversationId === activeId) void ingest(event.message);
+        else bufferMessage(event.message);
+        return;
+      }
+      if (event.type === 'typing' && event.conversationId === activeId) {
+        if (
+          stateConversationIdRef.current !== activeId ||
+          loadedConversationRef.current !== activeId
+        ) {
+          return;
+        }
         const key = event.userId;
         if (myUserId !== null && key === myUserId) return;
         setTyping((current) =>
@@ -753,8 +825,9 @@ export function useConversation(conversationId: string | null): UseConversationR
             : removeTyping(current, key),
         );
       }
+      // read.updated wird in useChat global nach conversationId geführt.
     });
-  }, [conversationId, subscribeEvents, ingest, myUserId]);
+  }, [bufferMessage, subscribeEvents, ingest, myUserId]);
 
   // Typing-Pruning (6 s).
   useEffect(() => {
@@ -885,6 +958,11 @@ export function useConversation(conversationId: string | null): UseConversationR
   const loadOlder = useCallback(async (): Promise<void> => {
     if (conversationId === null || e2ee === null || loadingOlder || !hasMore) return;
     if (!readyRef.current) return;
+    const targetConversationId = conversationId;
+    const isStillCurrent = (): boolean =>
+      conversationIdRef.current === targetConversationId &&
+      stateConversationIdRef.current === targetConversationId &&
+      loadedConversationRef.current === targetConversationId;
     const conv = conversationRef.current;
     if (conv === null) return;
     setLoadingOlder(true);
@@ -914,9 +992,11 @@ export function useConversation(conversationId: string | null): UseConversationR
       // Distribution evtl. gerade nachgeladen → gemerkte call_key erneut.
       const retried = await enqueueDecrypt(() => retryControls(e2ee, conv));
       for (const event of retried) working = applyDecryptedEvent(working, event);
+      if (!isStillCurrent()) return;
       setMessages(working);
       setHasMore(page.hasMore);
     } catch (cause) {
+      if (!isStillCurrent()) return;
       setError(
         cause instanceof Error
           ? cause.message
