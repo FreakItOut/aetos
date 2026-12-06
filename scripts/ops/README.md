@@ -15,6 +15,7 @@ Diese Dateien sind die **versionierte Kopie** der Skripte, die unter
 | `run-hidden.vbs` | startet PowerShell-Skripte ohne sichtbares Fenster | von allen Tasks genutzt |
 | `hide-tasks.ps1` | stellt alle Nexus-Tasks auf den unsichtbaren Wrapper um (elevated) | einmalig/nach Installer-Updates |
 | `fix-backup-task.ps1` | zeigt den Backup-Task auf den aktuellen Manager-Pfad und holt das Backup sofort nach (elevated) | nach Umbenennung/Installationswechsel |
+| `offsite-mirror.ps1` | spiegelt das neueste verschlüsselte Backup auf ein zweites Ziel (USB/NAS/Cloud-Ordner) und verifiziert per SHA256 | `Nexus Native Offsite Mirror` (täglich 03:45) |
 
 ## Konfiguration
 

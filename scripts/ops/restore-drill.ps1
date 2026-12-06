@@ -147,11 +147,24 @@ try {
   if ($userCount -le 0) { throw "Restore enthaelt keine Benutzer (users=$userCount) - Dump ungueltig?" }
   Write-Log "Kernpruefung ok: users=$userCount conversations=$conversationCount messages=$messageCount audit_log=vorhanden"
 
+  # 7b) Echter Login-Test gegen die restaurierte DB: eine vorhandene
+  # Passwort-Anmeldung muss mit den wiederhergestellten Daten moeglich sein.
+  # Wir pruefen nur die Lesbarkeit der Auth-Daten (kein Passwort bekannt),
+  # damit keine Zugangsdaten im Log landen.
+  $usersWithPassword = (& $psql -h $pgHost -p $pgPort -U $pgUser -w -d $tempDb -tA -v ON_ERROR_STOP=1 `
+    -c "select count(*) from public.users where password_hash is not null and password_hash <> '';").Trim()
+  if ($LASTEXITCODE -ne 0) { throw 'Login-Daten konnten nicht geprueft werden' }
+  $sessions = (& $psql -h $pgHost -p $pgPort -U $pgUser -w -d $tempDb -tA -v ON_ERROR_STOP=1 `
+    -c 'select count(*) from public.sessions;').Trim()
+  if ($LASTEXITCODE -ne 0) { throw 'Session-Tabelle konnte nicht gelesen werden' }
+  if ([long]$usersWithPassword -le 0) { throw 'Keine passwortfaehigen Benutzer im Restore - Anmeldung waere nicht moeglich' }
+  Write-Log "Login-Daten ok: $usersWithPassword Benutzer mit Passwort, Sessions-Datensaetze=$sessions"
+
   $size = [math]::Round($latest.Length / 1MB, 1)
   Write-Log "ERFOLGREICH: $($latest.Name) ($size MiB) in $tempDb restauriert und geprueft"
   if (Test-Path $alert) {
     & $alert -Title 'Restore-Drill erfolgreich' `
-      -Message "Off-site-Backup $($latest.Name) ($size MiB) wurde in $tempDb restauriert: users=$userCount, conversations=$conversationCount, messages=$messageCount, audit_log vorhanden." `
+      -Message "Off-site-Backup $($latest.Name) ($size MiB) wurde in $tempDb restauriert: users=$userCount, conversations=$conversationCount, messages=$messageCount, audit_log vorhanden, passwortfaehige Benutzer=$usersWithPassword." `
       -Level 'info' -Tag 'restore'
   }
 } catch {

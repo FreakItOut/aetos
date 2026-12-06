@@ -79,6 +79,14 @@ Task `Nexus Native Offsite Backup` → `offsite-backup.ps1`:
 Konfiguration: `offsite.json`. Passwort: `offsite-passphrase.txt` – **ausdrucken
 oder offline verwahren**. Ohne dieses Passwort ist das Off-site-Backup wertlos.
 
+### Zweite Kopie (Spiegel)
+
+Task `Nexus Native Offsite Mirror` (täglich 03:45) kopiert das neueste
+verschlüsselte Archiv nach `offsite-mirror.json` → `target` (z. B. USB/NAS/
+OneDrive-Ordner) und verifiziert die Kopie per SHA256. Standard ist
+**deaktiviert** (`enabled: false`); Ziel eintragen und aktivieren, danach
+`offsite-mirror.ps1 -Force` testen. Aufbewahrung über `keep` (Default 6).
+
 ### Wiederherstellen
 
 ```powershell
