@@ -270,6 +270,10 @@ test.describe('Einstellungen 0.6', () => {
       await expect(imageCard.getByTestId('file-image-placeholder')).toBeVisible({
         timeout: 30_000,
       });
+      // Serverbestätigung abwarten: vorher ersetzt die optimistische Nachricht
+      // ihre `local:`-ID durch die Server-ID (Remount) und ein früher Klick auf
+      // „Bild laden" ginge verloren.
+      await expect(imageCard).toContainText(/gesendet|gelesen/, { timeout: 45_000 });
       await imageCard.getByTestId('file-image-load').click();
       await expect(imageCard.getByTestId('file-image-preview')).toBeVisible({
         timeout: 60_000,
@@ -414,6 +418,46 @@ test.describe('Einstellungen 0.6', () => {
       await expect(alice.page.getByTestId('call-speaker-device')).toBeVisible();
     } finally {
       await closeUsers(alice, bob);
+    }
+  });
+
+  test('Desktop-Bereich nur in der Desktop-App; ?section=security öffnet die Geräteliste', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+
+    const alice = await registerUser(browser, 'alice');
+
+    try {
+      await openSettings(alice.page);
+
+      // Im Browser gibt es keinen Desktop-Bereich (weder Navigation noch Inhalt).
+      const nav = alice.page.getByTestId('settings-nav-desktop');
+      const select = alice.page.getByTestId('settings-section-select');
+      if (await select.isVisible().catch(() => false)) {
+        expect(await select.locator('option[value="desktop"]').count()).toBe(0);
+      } else {
+        await expect(nav).toHaveCount(0);
+      }
+      await expect(alice.page.getByTestId('settings-section-desktop')).toHaveCount(0);
+      await expect(alice.page.getByTestId('settings-section-account')).toBeVisible();
+
+      // Sicherheits-Deep-Link öffnet direkt die Geräteliste.
+      await alice.page.goto('/settings?section=security');
+      await expect(alice.page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible({
+        timeout: 30_000,
+      });
+      const security = alice.page.getByTestId('settings-section-security');
+      await expect(security).toBeVisible({ timeout: 30_000 });
+      await expect(security.getByText('Geräte', { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(security.getByText('Aktive Sitzungen', { exact: true })).toBeVisible();
+      // Der aktuelle Browser taucht als Gerät auf (mindestens ein Eintrag).
+      await expect(security.locator('li').first()).toBeVisible({ timeout: 30_000 });
+      await expect(alice.page.getByTestId('settings-section-desktop')).toHaveCount(0);
+    } finally {
+      await closeUsers(alice);
     }
   });
 });
