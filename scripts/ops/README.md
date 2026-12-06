@@ -14,6 +14,7 @@ Diese Dateien sind die **versionierte Kopie** der Skripte, die unter
 | `restore-drill.ps1` | prüft/restauriert das neueste Off-site-Backup in eine temporäre DB | `Nexus Native Restore Drill` (monatlich, aktiv nur Jan/Apr/Jul/Okt) |
 | `run-hidden.vbs` | startet PowerShell-Skripte ohne sichtbares Fenster | von allen Tasks genutzt |
 | `hide-tasks.ps1` | stellt alle Nexus-Tasks auf den unsichtbaren Wrapper um (elevated) | einmalig/nach Installer-Updates |
+| `fix-backup-task.ps1` | zeigt den Backup-Task auf den aktuellen Manager-Pfad und holt das Backup sofort nach (elevated) | nach Umbenennung/Installationswechsel |
 
 ## Konfiguration
 
