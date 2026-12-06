@@ -449,14 +449,19 @@ test.describe('Einstellungen 0.6', () => {
       await expect(security).toBeVisible({ timeout: 30_000 });
 
       // Es gibt zwei „Geräte"-Bereiche (Dashboard-Karte + alte Geräte-Sektion)
-      // mit identischem Heading. Die Karte wird über ihren Titel adressiert –
-      // bewusst ohne datenabhängige Testids, die erst nach dem asynchronen
-      // Laden erscheinen (im CI-Smoke zu langsam).
-      const devicesCard = security
-        .locator('section.nx-card')
-        .filter({ has: security.getByRole('heading', { level: 2, name: 'Geräte', exact: true }) });
-      await expect(devicesCard).toHaveCount(1);
-      await expect(devicesCard).toBeVisible({ timeout: 30_000 });
+      // mit identischem Heading. Der Dashboard-Scope macht die Karte eindeutig.
+      const dashboard = security.getByTestId('security-dashboard');
+      await expect(dashboard).toBeVisible({ timeout: 30_000 });
+      const devicesCardHeading = dashboard.getByRole('heading', {
+        level: 2,
+        name: 'Geräte',
+        exact: true,
+      });
+      await expect(devicesCardHeading).toHaveCount(1);
+      await expect(devicesCardHeading).toBeVisible();
+      // Die Karte beschreibt die Geräte des Kontos (Dashboard-Metriken).
+      await expect(dashboard).toContainText('Wo dieses Konto angemeldet ist.');
+      await expect(dashboard).toContainText('Geräte verwalten');
 
       await expect(
         security.getByRole('heading', { level: 2, name: 'Aktive Sitzungen', exact: true }),
