@@ -119,7 +119,21 @@ export const en = {
   'settings.sections.privacy': 'Privacy',
   'settings.sections.security': 'Security',
   'settings.sections.data': 'Data',
+  'settings.sections.desktop': 'Desktop',
   'settings.sections.about': 'About',
+  'settings.desktop.title': 'Desktop client',
+  'settings.desktop.description': 'How Aetos behaves on Windows.',
+  'settings.desktop.autostart.title': 'Start with Windows',
+  'settings.desktop.autostart.body':
+    'Adds Aetos to autostart at sign-in (no admin rights required).',
+  'settings.desktop.startMinimized.title': 'Start minimized',
+  'settings.desktop.startMinimized.body':
+    'Starts without a visible window; Aetos stays reachable through the tray icon.',
+  'settings.desktop.closeToTray.title': 'Close to tray',
+  'settings.desktop.closeToTray.body': 'X and Alt+F4 hide the window. Quit from the tray menu.',
+  'settings.desktop.note': 'These settings only apply to the installed desktop app.',
+  'settings.desktop.loadError': 'Desktop settings could not be loaded.',
+  'settings.desktop.saveError': 'The setting could not be saved.',
   'settings.account.title': 'Account',
   'settings.account.description': 'Profile and server connection of this client.',
   'settings.account.handle': 'Handle',
@@ -189,6 +203,15 @@ export const en = {
   'settings.privacy.local.title': 'Local data',
   'settings.privacy.local.body':
     'Appearance, drafts and keys stay in this browser or on this device. There is no tracking and no analytics SDK.',
+  'settings.privacy.autoLock.title': 'Automatic lock',
+  'settings.privacy.autoLock.body':
+    'Locks the end-to-end keys after inactivity. Messages, drafts and the outbox are kept.',
+  'settings.privacy.autoLock.never': 'Never',
+  'settings.privacy.autoLock.minutes': '{count} minutes',
+  'settings.privacy.autoLock.hide.title': 'Lock when hidden',
+  'settings.privacy.autoLock.hide.body':
+    'Locks 30 seconds after the tab goes to the background. Active calls stay available.',
+  'e2ee.autoLock.notice': 'Automatically locked',
   'settings.data.title': 'Local data',
   'settings.data.description': 'Manage drafts, cache and storage locally.',
   'settings.data.drafts.title': 'Drafts',
@@ -728,6 +751,11 @@ export const en = {
   'notifications.badge.title': 'Show unread counter',
   'notifications.badge.body':
     'Shows unread messages and mentions in the tab/window title and favicon.',
+  'notifications.newDevice.title': 'Notify about new devices',
+  'notifications.newDevice.body':
+    'In-app hint and system notification when another device signs in to your account.',
+  'device.new.alert': 'New device signed in: {name} ({platform})',
+  'device.new.review': 'Review devices',
 
   'push.title': 'Notifications on your phone',
   'push.description':

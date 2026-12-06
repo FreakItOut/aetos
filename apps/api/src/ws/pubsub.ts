@@ -1,4 +1,9 @@
-import type { CallSummary, ChatMessage, ConversationSummary } from '@nexus/protocol';
+import type {
+  CallSummary,
+  ChatMessage,
+  ConversationSummary,
+  DevicePlatform,
+} from '@nexus/protocol';
 import { RedisChannels } from '../lib/channels';
 import type { RedisClient } from '../redis';
 import type { PresenceData } from '../services/presence-service';
@@ -53,6 +58,20 @@ export type GatewayEvent =
       type: 'call-ended';
       callId: string;
       reason: string;
+      userIds: string[];
+      excludeDeviceId: string | null;
+    }
+  | {
+      /**
+       * Sicherheits-Hinweis: Ein weiteres Gerät hat sich angemeldet.
+       * Das neue Gerät selbst (`excludeDeviceId`) erhält kein Echo.
+       */
+      type: 'device';
+      variant: 'new';
+      deviceId: string;
+      name: string;
+      platform: DevicePlatform;
+      at: string;
       userIds: string[];
       excludeDeviceId: string | null;
     };

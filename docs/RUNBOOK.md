@@ -361,3 +361,61 @@ pnpm exec playwright test e2e/chat.spec.ts e2e/settings.spec.ts `
 Hinweis: `scripts/e2e.mjs` (bzw. `pnpm test:e2e`) startet API/Web und führt
 **alle** Specs aus; der Smoke-Lauf in CI startet API/Web separat, damit nur die
 vier Specs laufen.
+
+## 18. Restore aus dem Control Center und Wiederherstellungs-Kit
+
+### Restore aus dem Control Center
+
+Der Manager (Seite **Backups**) hat einen zweistufigen Restore-Assistenten:
+
+1. **Prüfen** – validiert die Backup-ID gegen die Backup-Liste (Whitelist),
+   prüft Manifest und SHA256 aller Dateien, zeigt den aktuellen Stack-Status und
+   kündigt das automatische Pre-Restore-Backup an. Dieser Schritt verändert
+   nichts.
+2. **Jetzt einspielen** – stoppt den Stack, ruft
+   `nexus-setup backup-restore --id <YYYYMMDDTHHMMSSZ>` auf, startet den Stack
+   wieder und prüft `/readyz`. Der Fortschritt erscheint im Dialog.
+
+Sicherheitsregeln:
+
+- Die ID muss exakt in der Backup-Liste stehen und Status `OK` haben; fremde
+  oder manipulierte IDs werden abgelehnt (keine freien Kommandos, keine Shell).
+- Vor dem Einspielen entsteht automatisch ein Pre-Restore-Backup. Schlägt der
+  Restore fehl, nennt die Meldung „Pre-Restore-Backup vorhanden“ – dieses
+  Backup lässt sich über denselben Assistenten oder die CLI einspielen.
+- Während des Laufs sind die Buttons gesperrt (kein Doppelklick). Bei Fehlern
+  wird der Stack bestmöglich wieder gestartet.
+
+Ablauf in der CLI (gleichwertig, ohne UI):
+
+```powershell
+$setup = "$env:LOCALAPPDATA\Aetos Control Center\nexus-setup.exe"
+& $setup --dir C:\ProgramData\Nexus backup-list
+& $setup --dir C:\ProgramData\Nexus backup-restore --id 20261203T080921Z
+curl.exe -sk -o NUL -w "%{http_code}" https://<server-url>/readyz   # 200
+```
+
+### Wiederherstellungs-Kit
+
+Unter **Über & Hilfe** (bzw. Einstellungen → Über Aetos Control Center) erzeugt
+„Wiederherstellungs-Kit erstellen“ eine Textdatei:
+
+`%ProgramData%\Nexus\manager\recovery-kit-<yyyyMMdd-HHmm>.txt`
+
+Inhalt: Produkt-, App-, Server- und API-Version, Datum, Datenverzeichnis,
+Server-URL, Modus/Netz/Ports, Installationspfade (Client, Manager, CLI),
+Tasknamen, Backup- und Off-site-Pfade samt Aufbewahrung sowie Schritt-für-
+Schritt-Anleitungen für:
+
+- neuen PC (Tailscale, Client installieren, Server-URL),
+- Backup zurückspielen,
+- Schlüssel-Backup/QR,
+- Zertifikat erneuern,
+- Alarm testen.
+
+Das Kit enthält **keine** Passphrasen, Tokens, Schlüssel oder Passwörter – nur
+Pfade, Versionen und Befehle. Es ersetzt nicht das Off-site-Passwort
+(`offsite-passphrase.txt`), das weiterhin offline verwahrt werden muss. Über
+„Kit-Ordner öffnen“ landet man direkt im Ablageordner. Nach jeder größeren
+Änderung (neuer PC, neuer Modus, neue Pfade) ein frisches Kit erzeugen und
+zusammen mit dem Off-site-Backup offline ablegen.

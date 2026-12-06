@@ -120,6 +120,14 @@ export function NotificationSettings(): ReactNode {
         />
 
         <Switch
+          checked={preferences.notifications.newDevice}
+          onChange={(newDevice) => updateNotifications({ newDevice })}
+          label={t('notifications.newDevice.title')}
+          description={t('notifications.newDevice.body')}
+          testId="notifications-new-device"
+        />
+
+        <Switch
           checked={preferences.notifications.quietHoursEnabled}
           onChange={(quietHoursEnabled) => updateNotifications({ quietHoursEnabled })}
           label={t('notifications.quiet.title')}

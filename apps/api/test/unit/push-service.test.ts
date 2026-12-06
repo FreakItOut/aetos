@@ -345,4 +345,68 @@ describe('PushService', () => {
     expect(logs.join(' ')).not.toContain('secret-p256dh');
     expect(logs.join(' ')).not.toContain('secret-auth');
   });
+
+  it('meldet ein neues Gerät per Push an die übrigen Abonnements', async () => {
+    const { service, webpush } = createService({ publicKey: 'pub', privateKey: 'priv' });
+    await service.initialize();
+
+    const userId = randomUUID();
+    const newDevice = randomUUID();
+    const otherDevice = randomUUID();
+    await service.subscribe({
+      userId,
+      deviceId: otherDevice,
+      endpoint: 'https://push.example/other',
+      p256dh: 'p1',
+      auth: 'a1',
+    });
+    await service.subscribe({
+      userId,
+      deviceId: newDevice,
+      endpoint: 'https://push.example/new',
+      p256dh: 'p2',
+      auth: 'a2',
+    });
+
+    await service.notifyNewDevice({
+      userId,
+      deviceId: newDevice,
+      deviceName: 'Firefox auf Laptop',
+      platform: 'web',
+    });
+
+    // Nur das andere Gerät wird benachrichtigt — kein Echo an das neue.
+    expect(webpush!.sent).toHaveLength(1);
+    expect(webpush!.sent[0]!.endpoint).toBe('https://push.example/other');
+    expect(JSON.parse(webpush!.sent[0]!.payload)).toMatchObject({
+      title: 'Neues Gerät angemeldet',
+      body: 'Firefox auf Laptop (web)',
+      tag: `device-${newDevice}`,
+      data: { type: 'device' },
+    });
+  });
+
+  it('wirft bei Push-Fehlern für neue Geräte nicht (Login bleibt möglich)', async () => {
+    const { service, webpush } = createService({ publicKey: 'pub', privateKey: 'priv' });
+    await service.initialize();
+    const userId = randomUUID();
+    const newDevice = randomUUID();
+    await service.subscribe({
+      userId,
+      deviceId: randomUUID(),
+      endpoint: 'https://push.example/failing',
+      p256dh: 'p1',
+      auth: 'a1',
+    });
+    webpush!.errors.set('https://push.example/failing', { statusCode: 500 });
+
+    await expect(
+      service.notifyNewDevice({
+        userId,
+        deviceId: newDevice,
+        deviceName: 'Tablet',
+        platform: 'web',
+      }),
+    ).resolves.toBeUndefined();
+  });
 });

@@ -105,6 +105,23 @@ describe('Service Worker: Web Push', () => {
     expect(message.options.renotify).toBe(false);
   });
 
+  it('Geräte-Payload bietet nur „Öffnen" an (kein Stumm)', () => {
+    const german = loadServiceWorker('de-DE').self.__nexusPush.normalizePushPayload({
+      title: 'Neues Gerät angemeldet',
+      tag: 'device-1',
+      data: { type: 'device', deviceId: 'dev-1' },
+    });
+    expect(german.options.actions).toEqual([{ action: 'open', title: 'Öffnen' }]);
+    expect(german.options.renotify).toBe(false);
+
+    const english = loadServiceWorker('en-US').self.__nexusPush.normalizePushPayload({
+      title: 'New device signed in',
+      tag: 'device-1',
+      data: { type: 'device', deviceId: 'dev-1' },
+    });
+    expect(english.options.actions).toEqual([{ action: 'open', title: 'Open' }]);
+  });
+
   it('Aktions-Beschriftungen folgen der Browsersprache', () => {
     const english = loadServiceWorker('en-US').self.__nexusPush.normalizePushPayload({
       tag: 'call-1',

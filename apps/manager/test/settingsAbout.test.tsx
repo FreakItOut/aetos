@@ -17,6 +17,8 @@ const ipc = vi.hoisted(() => ({
   openExternal: vi.fn(),
   openDataDir: vi.fn(),
   openDocs: vi.fn(),
+  openRecoveryFolder: vi.fn(),
+  recoveryKit: vi.fn(),
   exportCa: vi.fn(),
   tailscaleStatus: vi.fn(),
   installTailscale: vi.fn(),
@@ -41,6 +43,12 @@ beforeEach(() => {
   ipc.openExternal.mockResolvedValue(undefined);
   ipc.openDataDir.mockResolvedValue(undefined);
   ipc.openDocs.mockResolvedValue(undefined);
+  ipc.openRecoveryFolder.mockResolvedValue(undefined);
+  ipc.recoveryKit.mockResolvedValue({
+    path: 'C:\\ProgramData\\Nexus\\manager\\recovery-kit-20261206-1200.txt',
+    sizeBytes: 2048,
+    createdAt: '2026-12-06T12:00:00Z',
+  });
   ipc.exportCa.mockResolvedValue('C:\\NexusServer\\caddy-root.crt');
   ipc.tailscaleStatus.mockResolvedValue({
     installed: true,
@@ -160,6 +168,14 @@ describe('Einstellungen – lokale Aktionen', () => {
     fireEvent.click(screen.getByTestId('firewall-remove'));
     await waitFor(() => expect(ipc.removeFirewall).toHaveBeenCalledTimes(1));
   });
+
+  it('erstellt das Wiederherstellungs-Kit in den Einstellungen', async () => {
+    render(<SettingsPage probe={makeProbe()} />);
+    fireEvent.click(screen.getByTestId('settings-recovery-kit'));
+
+    await waitFor(() => expect(ipc.recoveryKit).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(/Wiederherstellungs-Kit erstellt:.*recovery-kit-/)).toBeTruthy();
+  });
 });
 
 describe('Über & Hilfe – Doku', () => {
@@ -169,5 +185,27 @@ describe('Über & Hilfe – Doku', () => {
 
     await waitFor(() => expect(ipc.openDocs).toHaveBeenCalledTimes(1));
     expect(ipc.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('erstellt das Wiederherstellungs-Kit und zeigt den Pfad', async () => {
+    render(<AboutPage probe={makeProbe()} />);
+    fireEvent.click(screen.getByTestId('recovery-kit-create'));
+
+    await waitFor(() => expect(ipc.recoveryKit).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByTestId('recovery-kit-path').textContent).toContain('recovery-kit-'),
+    );
+
+    fireEvent.click(screen.getByTestId('recovery-kit-open'));
+    await waitFor(() => expect(ipc.openRecoveryFolder).toHaveBeenCalledTimes(1));
+  });
+
+  it('zeigt einen Fehler, wenn das Kit nicht erstellt werden kann', async () => {
+    ipc.recoveryKit.mockRejectedValueOnce(new Error('Kit-Ordner gesperrt'));
+    render(<AboutPage probe={makeProbe()} />);
+    fireEvent.click(screen.getByTestId('recovery-kit-create'));
+
+    await waitFor(() => expect(screen.getByText(/Kit-Ordner gesperrt/)).toBeTruthy());
+    expect(screen.queryByTestId('recovery-kit-path')).toBeNull();
   });
 });

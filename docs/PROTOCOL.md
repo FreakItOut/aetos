@@ -677,6 +677,39 @@ Mitglieder (nicht an den Initiator):
 
 Antwortet der Push-Dienst mit `404`/`410`, wird die Subscription gelöscht.
 
+### 14.4 Neues Gerät (Sicherheits-Hinweis)
+
+Meldet sich ein Nutzer von einem **neuen Gerät** an (neue
+`x-nexus-device-install`-ID bzw. neues Gerät laut Name+Plattform), informiert
+der Server die **übrigen aktiven Geräte/Sitzungen** des Nutzers — per WS und
+(sofern konfiguriert) Web Push. Das ist **nur eine Meldung**, keine Bestätigung
+und keine Blockade (kein Lockout-Risiko). Reine Token-Refreshes/Reloads
+derselben Install-ID erzeugen kein Event; das neue Gerät selbst erhält keines.
+
+```json
+{
+  "type": "device.new",
+  "deviceId": "uuid",
+  "name": "Firefox auf Laptop",
+  "platform": "web",
+  "at": "2026-01-01T00:00:00.000Z"
+}
+```
+
+Web-Push-Payload an die übrigen Abonnements:
+
+```json
+{
+  "title": "Neues Gerät angemeldet",
+  "body": "<Gerätename> (<Plattform>)",
+  "tag": "device-<deviceId>",
+  "data": { "type": "device" }
+}
+```
+
+Zusätzlich wird `device.new_login` auditiert (nur Geräte-Metadaten, keine
+Secrets). Fehler bei WS/Push blockieren den Login nicht.
+
 ## 15. Chat-Organisation: Pins, Favoriten, Archiv
 
 Reine Metadaten-Funktionen: Der Server speichert nur IDs und Zeitstempel,

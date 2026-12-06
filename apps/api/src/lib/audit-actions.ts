@@ -22,6 +22,7 @@ export const AUDIT_ACTIONS = [
   'key_transfer.created',
   'key_transfer.consumed',
   'device.created',
+  'device.new_login',
   'device.renamed',
   'device.revoked',
   'keys.uploaded',

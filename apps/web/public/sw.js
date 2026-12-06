@@ -161,6 +161,13 @@ function callActions() {
       ];
 }
 
+/** Aktion für ein neu angemeldetes Gerät: nur öffnen, kein „Stumm“. */
+function deviceActions() {
+  return actionLocale() === 'de'
+    ? [{ action: 'open', title: 'Öffnen' }]
+    : [{ action: 'open', title: 'Open' }];
+}
+
 function normalizePushPayload(payload) {
   let record = {};
   if (payload && typeof payload === 'object') {
@@ -180,6 +187,7 @@ function normalizePushPayload(payload) {
   const tag = typeof record.tag === 'string' && record.tag.trim() !== '' ? record.tag : 'nexus';
   const data = record.data && typeof record.data === 'object' ? record.data : {};
   const isCall = tag.indexOf('call-') === 0 || data.type === 'call';
+  const isDevice = data.type === 'device';
 
   return {
     title,
@@ -190,8 +198,9 @@ function normalizePushPayload(payload) {
       icon: '/icon-192.png',
       badge: '/icon-192.png',
       renotify: isCall,
-      // Fallback ohne Aktions-Support: nur Klick.
-      actions: isCall ? callActions() : messageActions(),
+      // Fallback ohne Aktions-Support: nur Klick. Geräte-Hinweise kennen
+      // bewusst kein „Stumm“ — sie betreffen die Kontosicherheit.
+      actions: isCall ? callActions() : isDevice ? deviceActions() : messageActions(),
     },
   };
 }

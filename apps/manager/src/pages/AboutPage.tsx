@@ -1,5 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { openDataDir, openDocs, readLogs, type EnvProbe } from '../lib/ipc';
+import {
+  openDataDir,
+  openDocs,
+  openRecoveryFolder,
+  readLogs,
+  recoveryKit,
+  type EnvProbe,
+} from '../lib/ipc';
 import { Alert, Button, Card, PageHeader } from '../components/ui';
 import { AppUpdateCard } from '../components/AppUpdateCard';
 import { API_VERSION, APP_VERSION, SERVER_VERSION } from '../lib/version';
@@ -22,6 +29,9 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [kitBusy, setKitBusy] = useState(false);
+  const [kitPath, setKitPath] = useState<string | null>(null);
+  const [kitError, setKitError] = useState<string | null>(null);
 
   async function exportLogs(): Promise<void> {
     setBusy(true);
@@ -37,6 +47,22 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function createKit(): Promise<void> {
+    setKitBusy(true);
+    setKitError(null);
+    setKitPath(null);
+    try {
+      const kit = await recoveryKit();
+      setKitPath(kit.path);
+    } catch (cause) {
+      setKitError(
+        cause instanceof Error ? cause.message : 'Wiederherstellungs-Kit konnte nicht erstellt werden.',
+      );
+    } finally {
+      setKitBusy(false);
     }
   }
 
@@ -92,6 +118,45 @@ export function AboutPage({ probe }: { probe: EnvProbe }): ReactNode {
       </Card>
 
       <AppUpdateCard />
+
+      <Card
+        title="Wiederherstellungs-Kit"
+        description="Textdatei mit Versionen, Pfaden, Tasknamen und Befehlen für den Katastrophenfall."
+      >
+        <p className="muted">
+          Das Kit enthält bewusst keine Passphrasen, Tokens, Schlüssel oder Passwörter – nur Pfade
+          und Befehle. Ablage: <span className="mono">%ProgramData%\Nexus\manager</span>.
+        </p>
+        {kitPath !== null ? (
+          <Alert tone="success">
+            Kit erstellt: <span className="mono" data-testid="recovery-kit-path">{kitPath}</span>
+          </Alert>
+        ) : null}
+        {kitError !== null ? <Alert>{kitError}</Alert> : null}
+        <div className="btn-row" style={{ justifyContent: 'flex-start' }}>
+          <Button
+            data-testid="recovery-kit-create"
+            variant="primary"
+            pending={kitBusy}
+            onClick={() => void createKit()}
+          >
+            Wiederherstellungs-Kit erstellen
+          </Button>
+          <Button
+            data-testid="recovery-kit-open"
+            variant="ghost"
+            onClick={() => {
+              void openRecoveryFolder().catch((cause: unknown) =>
+                setKitError(
+                  cause instanceof Error ? cause.message : 'Kit-Ordner konnte nicht geöffnet werden.',
+                ),
+              );
+            }}
+          >
+            Kit-Ordner öffnen
+          </Button>
+        </div>
+      </Card>
 
       <Card title="Hilfe" description="Anleitung für Installation, Ports, TLS und Backups.">
         <div className="btn-row" style={{ justifyContent: 'flex-start' }}>

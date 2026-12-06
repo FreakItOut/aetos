@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { BackupInfo, ServiceStatus } from '../src/lib/ipc';
+import type { BackupInfo, RestorePreflight, ServiceStatus } from '../src/lib/ipc';
 
 const ipc = vi.hoisted(() => ({
   createBackup: vi.fn(),
   listBackups: vi.fn(),
+  checkRestore: vi.fn(),
   restoreBackup: vi.fn(),
   deleteBackup: vi.fn(),
   getBackupSchedule: vi.fn(),
@@ -29,9 +30,23 @@ const backup: BackupInfo = {
 
 const running: ServiceStatus[] = [{ name: 'api', state: 'running', health: 'healthy' }];
 
+const preflight: RestorePreflight = {
+  id: 'b1',
+  createdAt: '2026-11-27T02:00:00.000Z',
+  sizeBytes: 2 * 1024 * 1024,
+  files: ['db.dump', 'config.tar.gz'],
+  dataDir: 'C:\\ProgramData\\Nexus',
+  cli: 'C:\\Aetos Control Center\\nexus-setup.exe',
+  stackRunning: true,
+  stackSummary: '1/1 Dienste laufen',
+  preRestoreBackup: true,
+  warnings: [],
+};
+
 beforeEach(() => {
   ipc.listBackups.mockResolvedValue([backup]);
   ipc.createBackup.mockResolvedValue({ ...backup, id: 'b2' });
+  ipc.checkRestore.mockResolvedValue(preflight);
   ipc.restoreBackup.mockResolvedValue(undefined);
   ipc.deleteBackup.mockResolvedValue(undefined);
   ipc.getBackupSchedule.mockResolvedValue({ enabled: false, time: '02:00', keep: 7 });
@@ -83,6 +98,47 @@ describe('BackupsPage', () => {
     await waitFor(() => expect(ipc.restoreBackup).toHaveBeenCalledWith('b1'));
     await waitFor(() => expect(ipc.stackStatus).toHaveBeenCalled());
     expect(screen.getByText(/Wiederherstellung abgeschlossen/)).toBeTruthy();
+  });
+
+  it('prüft vor dem Einspielen und zeigt Pre-Restore-Hinweis', async () => {
+    render(<BackupsPage />);
+    const row = await screen.findByTestId('backup-row-b1');
+    fireEvent.click(within(row).getByTestId('backup-restore'));
+
+    expect(screen.getByText(/werden mit dem Stand der Sicherung überschrieben/)).toBeTruthy();
+    expect(screen.getAllByText(/Pre-Restore-Backup/).length).toBeGreaterThan(0);
+
+    const checkButton = screen.getByTestId('backup-restore-check') as HTMLButtonElement;
+    expect(checkButton.disabled).toBe(true);
+    // Bestätigung per Backup-Namen (ID).
+    fireEvent.change(screen.getByTestId('backup-restore-word'), { target: { value: 'b1' } });
+    expect(checkButton.disabled).toBe(false);
+
+    fireEvent.click(checkButton);
+    await screen.findByTestId('backup-restore-preflight');
+    expect(ipc.checkRestore).toHaveBeenCalledWith('b1');
+    const preflightText = screen.getByTestId('backup-restore-preflight').textContent ?? '';
+    expect(preflightText).toContain('2 Dateien');
+    expect(preflightText).toContain('SHA256');
+    expect(ipc.restoreBackup).not.toHaveBeenCalled();
+  });
+
+  it('zeigt bei Fehler eine klare Meldung und verhindert Doppelklick', async () => {
+    ipc.restoreBackup.mockRejectedValue(new Error('Restore fehlgeschlagen: pg_restore'));
+    render(<BackupsPage />);
+    const row = await screen.findByTestId('backup-row-b1');
+    fireEvent.click(within(row).getByTestId('backup-restore'));
+    fireEvent.change(screen.getByTestId('backup-restore-word'), { target: { value: 'b1' } });
+
+    const confirmButton = screen.getByTestId('backup-restore-confirm');
+    fireEvent.click(confirmButton);
+    fireEvent.click(confirmButton);
+
+    await screen.findByTestId('backup-restore-error');
+    const text = screen.getByTestId('backup-restore-error').textContent ?? '';
+    expect(text).toContain('Restore fehlgeschlagen');
+    expect(text).toContain('Pre-Restore-Backup vorhanden');
+    expect(ipc.restoreBackup).toHaveBeenCalledTimes(1);
   });
 
   it('löscht nach Bestätigung', async () => {

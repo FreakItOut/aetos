@@ -14,6 +14,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_deep_link::DeepLinkExt;
 use url::Url;
 
+mod autostart;
+mod settings;
+mod tray;
+
+use settings::{DesktopSettings, SettingsState};
+
 /// Beim Start empfangene Server-URL, bis die WebView sie abholt.
 #[derive(Default)]
 struct PendingServerUrl(Mutex<Option<String>>);
@@ -93,17 +99,80 @@ fn emit_server_url(app: &AppHandle, url: &str) {
     }
 
     let _ = app.emit("nexus:server-url", url.to_string());
-
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    tray::show_main(app);
 }
 
 /// WebView holt die Start-URL ab, falls das Event vor dem Listener kam.
 #[tauri::command]
 fn take_pending_server_url(state: State<'_, PendingServerUrl>) -> Option<String> {
     state.0.lock().ok().and_then(|mut pending| pending.take())
+}
+
+/// Desktop-Einstellungen lesen (Tray-Verhalten, minimiert starten).
+#[tauri::command]
+fn get_desktop_settings(state: State<'_, SettingsState>) -> DesktopSettings {
+    state.get().preferences()
+}
+
+/// Desktop-Einstellungen speichern; gibt den persistierten Stand zurück.
+///
+/// Ändert sich „minimiert starten" und ist der Autostart aktiv, wird die
+/// Run-Registry sofort mit/ohne `--minimized` neu geschrieben.
+#[tauri::command]
+fn set_desktop_settings(
+    state: State<'_, SettingsState>,
+    settings: DesktopSettings,
+) -> DesktopSettings {
+    let previous = state.get();
+    let saved = state.set_preferences(settings);
+
+    if previous.start_minimized != saved.start_minimized {
+        if let Ok(true) = autostart::current_enabled() {
+            if let Ok(executable) = std::env::current_exe() {
+                let _ = autostart::set_current(&executable, saved.start_minimized, true);
+            }
+        }
+    }
+
+    saved.preferences()
+}
+
+/// Ist der Client für den Windows-Login-Autostart eingetragen?
+#[tauri::command]
+fn get_client_autostart() -> Result<bool, String> {
+    autostart::current_enabled()
+}
+
+/// Welche Desktop-Features unterstützt diese Plattform?
+///
+/// Die WebView blendet den Autostart-Schalter auf Nicht-Windows aus, statt ihn
+/// mit einer Fehlermeldung anzubieten.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopCapabilities {
+    autostart: bool,
+}
+
+#[tauri::command]
+fn get_desktop_capabilities() -> DesktopCapabilities {
+    DesktopCapabilities {
+        autostart: cfg!(windows),
+    }
+}
+
+/// Autostart ein-/ausschalten (HKCU Run-Wert `Aetos`).
+#[tauri::command]
+fn set_client_autostart(state: State<'_, SettingsState>, enabled: bool) -> Result<bool, String> {
+    if !enabled {
+        // Deaktivieren braucht keinen EXE-Pfad und muss auch dann klappen,
+        // wenn `current_exe` (z. B. unter WSL/Portable) fehlschlägt.
+        return autostart::set_current(std::path::Path::new(""), false, false);
+    }
+
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("Pfad der laufenden EXE nicht ermittelbar: {error}"))?;
+    let start_minimized = state.get().start_minimized;
+    autostart::set_current(&executable, start_minimized, true)
 }
 
 /// Ungelesen-Badge im nativen Fenster.
@@ -119,20 +188,30 @@ fn set_window_unread_badge(app: AppHandle, count: i64, title: String) -> Result<
         .get_webview_window("main")
         .ok_or_else(|| "Fenster 'main' nicht gefunden".to_string())?;
 
-    window.set_title(&title).map_err(|error| error.to_string())?;
+    window
+        .set_title(&title)
+        .map_err(|error| error.to_string())?;
 
     let safe_count = count.max(0);
 
     #[cfg(target_os = "windows")]
     {
-        let overlay = if safe_count > 0 { Some(badge_overlay_image()) } else { None };
+        let overlay = if safe_count > 0 {
+            Some(badge_overlay_image())
+        } else {
+            None
+        };
         // Best effort: fehlende Windows-Features blockieren den Titel nicht.
         let _ = window.set_overlay_icon(overlay);
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        let value = if safe_count > 0 { Some(safe_count) } else { None };
+        let value = if safe_count > 0 {
+            Some(safe_count)
+        } else {
+            None
+        };
         let _ = window.set_badge_count(value);
     }
 
@@ -171,22 +250,43 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(url) = server_url_from_args(&argv) {
                 emit_server_url(app, &url);
-            } else if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
+            } else if !settings::has_minimized_argument(&argv) {
+                tray::show_main(app);
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
         .manage(PendingServerUrl::default())
         .invoke_handler(tauri::generate_handler![
             take_pending_server_url,
-            set_window_unread_badge
+            set_window_unread_badge,
+            get_desktop_settings,
+            set_desktop_settings,
+            get_desktop_capabilities,
+            get_client_autostart,
+            set_client_autostart
         ])
         .setup(|app| {
             // Kaltstart: `nexus://…` steht in den Prozess-Argumenten.
             let args: Vec<String> = std::env::args().collect();
+
+            // Desktop-Einstellungen früh laden: Tray/Startlogik brauchen sie.
+            let config_dir = app.path().app_config_dir().ok();
+            let settings_path = config_dir.map(|dir| settings::settings_path(&dir));
+            let settings_state = SettingsState::new(settings_path);
+            let start_hidden =
+                settings::should_start_hidden(settings_state.get().start_minimized, &args);
+            app.manage(settings_state);
+
+            if let Err(error) = tray::setup_tray(app.handle()) {
+                eprintln!("Tray-Icon konnte nicht erstellt werden: {error}");
+            }
+            tray::setup_close_handler(app.handle());
+
             if let Some(url) = server_url_from_args(&args) {
                 emit_server_url(app.handle(), &url);
+            } else if !start_hidden || !tray::tray_available() {
+                // Ohne Tray wäre ein versteckter Start unbedienbar.
+                tray::show_main(app.handle());
             }
 
             // Laufzeit-Events (macOS/Linux sowie weitere Aufrufe).

@@ -1,3 +1,21 @@
+## [1.2.0] – 2026-12-06
+
+### Hinzugefügt
+
+- **E2EE-Auto-Lock:** 5/15/30/60 Minuten oder nie; optional beim Verbergen
+  (30 s Gnadenfrist); nie während eines aktiven Anrufs.
+- **Neue-Gerät-Meldung:** In-App-Hinweis + Web Push an alle anderen Geräte,
+  wenn sich ein neues Gerät anmeldet; abschaltbar.
+- **Wiederherstellungs-Kit** im Control Center: Pfade, Tasks, Befehle und
+  Ablauf für einen neuen PC – ohne Secrets.
+- **Restore-Assistent:** Backup prüfen (Manifest/SHA, Stack-Status), dann mit
+  Namensbestätigung einspielen, inkl. Pre-Restore-Backup und Healthcheck.
+- **Tray & Autostart:** Schließen in den Tray, „mit Windows starten“,
+  „minimiert starten“, Tray-Menü Öffnen/Beenden.
+- **Release-Workflow:** Tag `v*` baut Client + Control Center, erzeugt
+  `SHA256SUMS.txt` und veröffentlicht ein GitHub-Release.
+- **Offsite-Spiegel:** Zielpfad korrigiert (E: existierte nicht), weiterhin
+  standardmäßig deaktiviert.
 ## [1.1.2] – 2026-12-06
 
 ### Behoben

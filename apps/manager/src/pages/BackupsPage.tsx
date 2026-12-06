@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  checkRestore,
   createBackup,
   deleteBackup,
   getBackupSchedule,
@@ -10,6 +11,7 @@ import {
   subscribeEvent,
   type BackupInfo,
   type BackupSchedule,
+  type RestorePreflight,
 } from '../lib/ipc';
 import { formatBytes, formatDate } from '../lib/format';
 import {
@@ -27,8 +29,22 @@ import { confirmAction, usePreferences } from '../lib/preferences';
 
 const RESTORE_WORD = 'WIEDERHERSTELLEN';
 
+interface RestoreDialog {
+  backup: BackupInfo;
+  word: string;
+  preflight: RestorePreflight | null;
+  checking: boolean;
+  error: string | null;
+}
+
 function messageOf(cause: unknown, fallback: string): string {
   return `${cause instanceof Error ? cause.message : fallback} Was tun? Prüfe, ob der Server läuft, und versuche es erneut.`;
+}
+
+/** Bestätigung: Backup-Name (ID) oder das bisherige Wort. */
+export function restoreConfirmationMatches(backup: BackupInfo, word: string): boolean {
+  const trimmed = word.trim();
+  return trimmed === backup.id || trimmed === RESTORE_WORD;
 }
 
 export function BackupsPage(): ReactNode {
@@ -40,7 +56,9 @@ export function BackupsPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ message: string; percent: number } | null>(null);
-  const [restore, setRestore] = useState<{ backup: BackupInfo; word: string } | null>(null);
+  const [restoreProgress, setRestoreProgress] = useState<{ message: string; percent: number } | null>(null);
+  const [restore, setRestore] = useState<RestoreDialog | null>(null);
+  const restoreLock = useRef(false);
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -66,6 +84,15 @@ export function BackupsPage(): ReactNode {
     });
   }, []);
 
+  useEffect(() => {
+    return subscribeEvent('restore:progress', (payload) => {
+      const value = payload as Partial<{ message: string; percent: number }> | null;
+      if (value && typeof value.percent === 'number') {
+        setRestoreProgress({ message: String(value.message ?? ''), percent: value.percent });
+      }
+    });
+  }, []);
+
   async function runCreate(): Promise<void> {
     setBusy('create');
     setError(null);
@@ -81,12 +108,36 @@ export function BackupsPage(): ReactNode {
     }
   }
 
+  /** Schritt „Prüfen“ – rein lesend (ID-Whitelist, Manifest, Stack-Status). */
+  async function runCheck(backup: BackupInfo): Promise<void> {
+    setRestore((current) =>
+      current === null ? current : { ...current, checking: true, error: null },
+    );
+    setError(null);
+    try {
+      const preflight = await checkRestore(backup.id);
+      setRestore((current) => (current === null ? current : { ...current, preflight, checking: false }));
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Prüfung fehlgeschlagen.';
+      setRestore((current) => (current === null ? current : { ...current, checking: false, error: message }));
+    }
+  }
+
+  /** Schritt „Jetzt einspielen“ – prüft bei Bedarf vorher und startet dann. */
   async function runRestore(backup: BackupInfo, word: string): Promise<void> {
-    if (word !== RESTORE_WORD) return;
+    if (!restoreConfirmationMatches(backup, word) || busy !== null || restoreLock.current) return;
+    restoreLock.current = true;
     setBusy(`restore:${backup.id}`);
     setError(null);
     setNotice(null);
+    setRestoreProgress({ message: 'Wiederherstellung wird vorbereitet …', percent: 5 });
+    let executing = false;
     try {
+      if (restore?.preflight === null || restore === null) {
+        const preflight = await checkRestore(backup.id);
+        setRestore((current) => (current === null ? current : { ...current, preflight }));
+      }
+      executing = true;
       await restoreBackup(backup.id);
       const services = await stackStatus();
       const healthy = services.length > 0 && services.every((service) => service.health !== 'unhealthy');
@@ -96,9 +147,17 @@ export function BackupsPage(): ReactNode {
       setRestore(null);
       await load();
     } catch (cause) {
-      setError(messageOf(cause, 'Wiederherstellung fehlgeschlagen.'));
+      const message = messageOf(cause, 'Wiederherstellung fehlgeschlagen.');
+      const withNote =
+        executing && !message.includes('Pre-Restore-Backup')
+          ? `${message} Pre-Restore-Backup vorhanden.`
+          : message;
+      setError(withNote);
+      setRestore((current) => (current === null ? current : { ...current, error: withNote }));
     } finally {
       setBusy(null);
+      setRestoreProgress(null);
+      restoreLock.current = false;
     }
   }
 
@@ -129,6 +188,8 @@ export function BackupsPage(): ReactNode {
       setBusy(null);
     }
   }
+
+  const confirmationReady = restore !== null && restoreConfirmationMatches(restore.backup, restore.word);
 
   return (
     <div className="content">
@@ -183,8 +244,10 @@ export function BackupsPage(): ReactNode {
                 <Button
                   data-testid="backup-restore"
                   variant="danger"
-                  disabled={busy !== null}
-                  onClick={() => setRestore({ backup, word: '' })}
+                  disabled={busy !== null || backup.status !== 'ok'}
+                  onClick={() =>
+                    setRestore({ backup, word: '', preflight: null, checking: false, error: null })
+                  }
                 >
                   Wiederherstellen
                 </Button>
@@ -204,29 +267,88 @@ export function BackupsPage(): ReactNode {
           className="card-danger"
         >
           <Alert tone="warning">
-            Dies überschreibt den aktuellen Server-Stand. Zum Bestätigen <strong>{RESTORE_WORD}</strong> eingeben.
+            Dies überschreibt den aktuellen Server-Stand. Zum Bestätigen den Backup-Namen{' '}
+            <strong>{restore.backup.id}</strong> eingeben (oder <strong>{RESTORE_WORD}</strong>).
           </Alert>
-          <div style={{ maxWidth: 320 }}>
+          <p className="muted">
+            Vor dem Einspielen legt die CLI automatisch ein Pre-Restore-Backup des aktuellen Stands
+            an. Während des Laufs wird der Stack gestoppt und danach neu gestartet.
+          </p>
+          <div style={{ maxWidth: 360 }}>
             <Field
-              label="Bestätigungswort"
+              label="Backup-Name zur Bestätigung"
               data-testid="backup-restore-word"
               autoComplete="off"
               value={restore.word}
-              onChange={(event) => setRestore({ ...restore, word: event.target.value })}
+              onChange={(event) =>
+                setRestore({ ...restore, word: event.target.value, error: null })
+              }
             />
           </div>
+
+          {restore.error !== null ? (
+            <div data-testid="backup-restore-error">
+              <Alert>{restore.error}</Alert>
+            </div>
+          ) : null}
+
+          {restore.preflight !== null ? (
+            <div className="stack" data-testid="backup-restore-preflight">
+              <Alert tone="success">
+                Prüfung erfolgreich: {restore.preflight.files.length}{' '}
+                {restore.preflight.files.length === 1 ? 'Datei' : 'Dateien'} verifiziert
+                (Manifest + SHA256), Stack: {restore.preflight.stackSummary}.
+              </Alert>
+              <div className="grid grid-2">
+                <p>
+                  <span className="muted">Backup: </span>
+                  <span className="mono">{restore.preflight.id}</span>
+                </p>
+                <p>
+                  <span className="muted">Erstellt: </span>
+                  {formatDate(restore.preflight.createdAt)}
+                </p>
+                <p>
+                  <span className="muted">Größe: </span>
+                  {formatBytes(restore.preflight.sizeBytes)}
+                </p>
+                <p>
+                  <span className="muted">Pre-Restore-Backup: </span>
+                  {restore.preflight.preRestoreBackup ? 'wird automatisch erstellt' : 'unbekannt'}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {restoreProgress !== null ? (
+            <Card title="Wiederherstellung läuft" description={restoreProgress.message}>
+              <div data-testid="backup-restore-progress">
+                <ProgressBar percent={restoreProgress.percent} />
+              </div>
+            </Card>
+          ) : null}
+
           <div className="btn-row">
-            <Button variant="ghost" onClick={() => setRestore(null)}>
+            <Button variant="ghost" disabled={busy !== null} onClick={() => setRestore(null)}>
               Abbrechen
+            </Button>
+            <Button
+              data-testid="backup-restore-check"
+              variant="secondary"
+              disabled={!confirmationReady || busy !== null || restore.checking}
+              pending={restore.checking}
+              onClick={() => void runCheck(restore.backup)}
+            >
+              Prüfen
             </Button>
             <Button
               data-testid="backup-restore-confirm"
               variant="danger"
-              disabled={restore.word !== RESTORE_WORD || busy !== null}
+              disabled={!confirmationReady || busy !== null}
               pending={busy === `restore:${restore.backup.id}`}
               onClick={() => void runRestore(restore.backup, restore.word)}
             >
-              Endgültig wiederherstellen
+              Jetzt einspielen
             </Button>
           </div>
         </Card>

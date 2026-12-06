@@ -961,6 +961,42 @@ fn native_set_schedule_with_exe(
     crate::settings::save(data_dir, &settings)
 }
 
+// ── Prüfung für den Restore-Assistenten ───────────────────────────────────
+
+/// Rein lesendes Prüfergebnis für den Restore-Assistenten.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupInspection {
+    pub id: String,
+    pub created_at: String,
+    pub size_bytes: u64,
+    pub project: String,
+    pub files: Vec<String>,
+}
+
+/// Validiert ID, Manifest und SHA256 aller Dateien, ohne etwas zu verändern.
+pub fn inspect(config: &ServerConfig, id: &str) -> Result<BackupInspection, String> {
+    validate_id(id)?;
+    let data_dir = crate::ops::data_dir(config);
+    let dir = match config.mode {
+        Mode::Native => native_backup_dir(&data_dir, id)?,
+        _ => backup_dir(&data_dir, id)?,
+    };
+    if !dir.is_dir() {
+        return Err(format!("Backup {id} wurde nicht gefunden."));
+    }
+    let manifest = read_manifest(&dir)?;
+    verify_manifest(&dir, &manifest)?;
+    let files: Vec<String> = manifest.files.keys().cloned().collect();
+    Ok(BackupInspection {
+        id: id.to_string(),
+        created_at: manifest.created_at.clone(),
+        size_bytes: manifest.files.values().map(|file| file.size).sum(),
+        project: manifest.project.clone(),
+        files,
+    })
+}
+
 // ── Dispatcher (Docker unverändert, Native neu) ───────────────────────────
 
 pub fn create(config: &ServerConfig) -> Result<BackupInfo, String> {

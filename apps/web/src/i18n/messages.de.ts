@@ -121,7 +121,22 @@ export const de = {
   'settings.sections.privacy': 'Datenschutz',
   'settings.sections.security': 'Sicherheit',
   'settings.sections.data': 'Daten',
+  'settings.sections.desktop': 'Desktop',
   'settings.sections.about': 'Über',
+  'settings.desktop.title': 'Desktop-Client',
+  'settings.desktop.description': 'Verhalten von Aetos unter Windows.',
+  'settings.desktop.autostart.title': 'Mit Windows starten',
+  'settings.desktop.autostart.body':
+    'Trägt Aetos beim Anmelden in den Autostart ein (ohne Adminrechte).',
+  'settings.desktop.startMinimized.title': 'Minimiert starten',
+  'settings.desktop.startMinimized.body':
+    'Startet ohne sichtbares Fenster; Aetos ist weiter über das Tray-Symbol erreichbar.',
+  'settings.desktop.closeToTray.title': 'Beim Schließen in den Tray',
+  'settings.desktop.closeToTray.body':
+    'X und Alt+F4 blenden das Fenster aus. Beenden über das Tray-Menü.',
+  'settings.desktop.note': 'Diese Einstellungen gelten nur für die installierte Desktop-App.',
+  'settings.desktop.loadError': 'Desktop-Einstellungen konnten nicht geladen werden.',
+  'settings.desktop.saveError': 'Einstellung konnte nicht gespeichert werden.',
   'settings.account.title': 'Konto',
   'settings.account.description': 'Profil und Serververbindung dieses Clients.',
   'settings.account.handle': 'Handle',
@@ -193,6 +208,15 @@ export const de = {
   'settings.privacy.local.title': 'Lokale Daten',
   'settings.privacy.local.body':
     'Darstellung, Entwürfe und Schlüssel bleiben in diesem Browser bzw. auf diesem Gerät. Es gibt kein Tracking und keine Analyse-SDKs.',
+  'settings.privacy.autoLock.title': 'Automatische Sperre',
+  'settings.privacy.autoLock.body':
+    'Sperrt die Ende-zu-Ende-Schlüssel nach Inaktivität. Nachrichten, Entwürfe und die Outbox bleiben erhalten.',
+  'settings.privacy.autoLock.never': 'Nie',
+  'settings.privacy.autoLock.minutes': '{count} Minuten',
+  'settings.privacy.autoLock.hide.title': 'Beim Verbergen sperren',
+  'settings.privacy.autoLock.hide.body':
+    'Sperrt nach 30 Sekunden, wenn der Tab in den Hintergrund wechselt. Aktive Anrufe bleiben möglich.',
+  'e2ee.autoLock.notice': 'Automatisch gesperrt',
   'settings.data.title': 'Lokale Daten',
   'settings.data.description': 'Entwürfe, Cache und Speicher lokal verwalten.',
   'settings.data.drafts.title': 'Entwürfe',
@@ -738,6 +762,11 @@ export const de = {
   'notifications.badge.title': 'Ungelesen-Zähler anzeigen',
   'notifications.badge.body':
     'Zeigt ungelesene Nachrichten und Erwähnungen in Tab-/Fenstertitel und Favicon.',
+  'notifications.newDevice.title': 'Bei neuen Geräten benachrichtigen',
+  'notifications.newDevice.body':
+    'Hinweis im Chat und System-Benachrichtigung, wenn sich ein weiteres Gerät mit deinem Konto anmeldet.',
+  'device.new.alert': 'Neues Gerät angemeldet: {name} ({platform})',
+  'device.new.review': 'Geräte prüfen',
 
   'push.title': 'Benachrichtigungen auf dem Handy',
   'push.description':

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import {
   ErrorCodes,
+  type DevicePlatform,
   type LoginRequest,
   type RegisterRequest,
   type TotpVerifyRequest,
@@ -15,6 +16,7 @@ import { generateOpaqueToken } from '../lib/tokens';
 import type { RequestMeta } from '../lib/request-meta';
 import type { RedisClient } from '../redis';
 import type { AuditService } from './audit-service';
+import type { NewDeviceLogin } from './device-notifier';
 import type { SessionCreation, SessionService } from './session-service';
 import type { SettingsService } from './settings-service';
 import type { TotpService } from './totp-service';
@@ -44,6 +46,8 @@ export class AuthService {
       settings: SettingsService;
       totp: TotpService;
       audit: AuditService;
+      /** Meldet neue Geräte an die übrigen Sitzungen (WS + optional Push). */
+      deviceNotifier: { announceNewLogin(login: NewDeviceLogin): Promise<void> };
     },
   ) {}
 
@@ -107,7 +111,9 @@ export class AuthService {
       meta: { passkeyOnly: passwordHash === null },
     });
 
-    return { creation: await this.deps.sessions.create(created.id, meta), user: created };
+    const creation = await this.deps.sessions.create(created.id, meta);
+    await this.#announceNewDevice(created.id, creation, meta);
+    return { creation, user: created };
   }
 
   async login(input: LoginRequest, meta: RequestMeta): Promise<LoginOutcome> {
@@ -147,11 +153,7 @@ export class AuthService {
         ip: meta.ip,
         meta: { reason: 'account_disabled' },
       });
-      throw new ApiError(
-        ErrorCodes.ACCOUNT_DISABLED,
-        403,
-        'Dieses Konto wurde deaktiviert.',
-      );
+      throw new ApiError(ErrorCodes.ACCOUNT_DISABLED, 403, 'Dieses Konto wurde deaktiviert.');
     }
 
     if (user.totpEnabled) {
@@ -189,6 +191,7 @@ export class AuthService {
       ip: meta.ip,
       meta: { deviceId: creation.device?.id ?? null },
     });
+    await this.#announceNewDevice(user.id, creation, meta);
     return { status: 'ok', creation, user };
   }
 
@@ -219,11 +222,7 @@ export class AuthService {
       .limit(1);
     if (!user || user.isDeleted) throw ApiError.unauthorized('Konto nicht verfügbar.');
     if (user.isDisabled) {
-      throw new ApiError(
-        ErrorCodes.ACCOUNT_DISABLED,
-        403,
-        'Dieses Konto wurde deaktiviert.',
-      );
+      throw new ApiError(ErrorCodes.ACCOUNT_DISABLED, 403, 'Dieses Konto wurde deaktiviert.');
     }
 
     const result = await this.deps.totp.verify(user, input.code);
@@ -251,7 +250,38 @@ export class AuthService {
         (payload.devicePlatform as RequestMeta['devicePlatform']) ?? meta.devicePlatform,
       deviceInstallId: payload.deviceInstallId ?? meta.deviceInstallId,
     });
+    await this.#announceNewDevice(user.id, creation, meta);
     return { creation, user };
+  }
+
+  /**
+   * Sicherheits-Hinweis bei Login von einem neuen Gerät: Audit + `device.new`
+   * an die übrigen Sitzungen. Nur Meldung, keine Blockade. Der Notifier fängt
+   * Fehler selbst ab, damit der Login nicht scheitert.
+   */
+  async #announceNewDevice(
+    userId: string,
+    creation: SessionCreation,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const device = creation.device;
+    if (!creation.newDeviceLogin || !device) return;
+
+    await this.deps.audit.record({
+      action: 'device.new_login',
+      actorUserId: userId,
+      target: device.id,
+      ip: meta.ip,
+      meta: { name: device.name, platform: device.platform },
+    });
+
+    await this.deps.deviceNotifier.announceNewLogin({
+      userId,
+      deviceId: device.id,
+      name: device.name,
+      platform: device.platform as DevicePlatform,
+      at: new Date(),
+    });
   }
 
   /** Gleicht Antwortzeiten für unbekannte Handles an (kein User-Enumeration-Timing). */

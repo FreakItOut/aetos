@@ -22,6 +22,8 @@ pub mod native;
 mod native_actions;
 mod pairing;
 mod probe;
+mod recovery;
+mod restore;
 mod secrets;
 mod selftest;
 mod service;
@@ -402,31 +404,12 @@ async fn restore_backup(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<ManagerState>();
         let config = current_config(&state)?;
-        emit_progress(
-            &app,
-            "backup:progress",
-            "restore",
-            "Pre-Restore-Backup + Wiederherstellungâ€¦",
-            10,
-        )?;
-        let warnings = backup::restore(&config, &id)?;
-        if !warnings.is_empty() {
-            emit_progress(
-                &app,
-                "backup:progress",
-                "warning",
-                &format!("ACL-Härtung übersprungen: {}", warnings.join("; ")),
-                95,
-            )?;
-        }
-        emit_progress(
-            &app,
-            "backup:progress",
-            "done",
-            "Restore abgeschlossen.",
-            100,
-        )?;
-        Ok(())
+        let handle = app.clone();
+        let result = restore::execute(&config, &id, &mut |step, message, percent| {
+            let _ = emit_progress(&handle, "restore:progress", step, message, percent);
+        });
+        emit_stack(&app, &state);
+        result
     })
     .await
     .map_err(|error| format!("restoreBackup: {error}"))?
@@ -1038,6 +1021,7 @@ pub fn run() {
             create_backup,
             list_backups,
             restore_backup,
+            restore::check_restore,
             delete_backup,
             get_backup_schedule,
             set_backup_schedule,
@@ -1058,6 +1042,8 @@ pub fn run() {
             support::create_support_bundle,
             support::open_support_folder,
             support::effective_config_command,
+            recovery::recovery_kit,
+            recovery::open_recovery_folder,
             ops_actions_status,
             run_ops_action,
             tailscale_status,

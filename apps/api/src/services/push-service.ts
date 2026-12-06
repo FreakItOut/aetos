@@ -56,6 +56,14 @@ export interface NotifyCallInput {
   excludeDeviceId: string | null;
 }
 
+export interface NotifyNewDeviceInput {
+  userId: string;
+  /** Das neue Gerät selbst erhält keinen Push. */
+  deviceId: string;
+  deviceName: string;
+  platform: string;
+}
+
 export interface PushDeps {
   store: PushStore;
   keyConfig: {
@@ -201,8 +209,54 @@ export class PushService {
     }
   }
 
-  // ── Intern ─────────────────────────────────────────────────────────────
+  /**
+   * Sicherheits-Hinweis: Ein neues Gerät hat sich angemeldet. Sendet an alle
+   * Push-Abonnements des Nutzers außer dem neuen Gerät. Fehlende Konfiguration
+   * ist ein No-op; Fehler werden pro Abonnement geschluckt (blockieren nie den
+   * Login).
+   */
+  async notifyNewDevice(input: NotifyNewDeviceInput): Promise<void> {
+    const webpush = this.#webpush;
+    if (!webpush) return;
 
+    const subscriptions = await this.deps.store.listForUsers([input.userId], input.deviceId);
+    if (subscriptions.length === 0) return;
+
+    const body = input.platform ? `${input.deviceName} (${input.platform})` : input.deviceName;
+    const payload = JSON.stringify({
+      title: 'Neues Gerät angemeldet',
+      body,
+      tag: `device-${input.deviceId}`,
+      data: { type: 'device' },
+    });
+
+    for (const subscription of subscriptions) {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: subscription.endpoint,
+            keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+          },
+          payload,
+          { TTL: 3600, urgency: 'normal' },
+        );
+        await this.deps.store.markUsed(subscription.id);
+      } catch (error) {
+        const statusCode = (error as { statusCode?: unknown }).statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          await this.deps.store.deleteById(subscription.id);
+          continue;
+        }
+        await this.deps.store.incrementFailure(subscription.id);
+        this.deps.log?.warn(
+          { statusCode: typeof statusCode === 'number' ? statusCode : undefined },
+          'Web-Push-Zustellung (Neues Gerät) fehlgeschlagen',
+        );
+      }
+    }
+  }
+
+  // ── Intern ─────────────────────────────────────────────────────────────
   requireConfigured(): void {
     if (!this.isConfigured) {
       throw new ApiError(

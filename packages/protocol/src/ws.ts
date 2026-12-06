@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { callSchema } from './calls';
-import { isoTimestampSchema, uuidSchema } from './common';
+import { devicePlatformSchema, isoTimestampSchema, uuidSchema } from './common';
 import { conversationSummarySchema } from './conversations';
 import { messageSchema } from './messages';
 
@@ -111,6 +111,18 @@ export const wsServerMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('conversations.subscribed'),
     conversationIds: z.array(uuidSchema),
+  }),
+  /**
+   * Ein weiteres Gerät hat sich mit diesem Konto angemeldet (Sicherheits-
+   * Hinweis). Wird an die anderen aktiven Geräte/Sitzungen des Nutzers
+   * gesendet — nie an das neue Gerät selbst. Nur Information, keine Blockade.
+   */
+  z.object({
+    type: z.literal('device.new'),
+    deviceId: uuidSchema,
+    name: z.string(),
+    platform: devicePlatformSchema,
+    at: isoTimestampSchema,
   }),
   /** Eingehender Anruf (alle Mitglieder-Geräte außer dem Initiator-Gerät). */
   z.object({

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { Device, MyProfile, PasskeySummary, SessionInfo } from '@nexus/protocol';
 import { useAuth } from '../auth/AuthProvider';
 import { useE2EE } from '../e2ee/E2EEProvider';
@@ -9,8 +9,10 @@ import { apiClient } from '../lib/client';
 import { Alert, Badge, Button, Card, Input } from '../components/ui';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { BrandLockup } from '../components/Brand';
+import { DesktopSettings } from '../components/DesktopSettings';
 import { ServerSettings } from '../components/ServerSettings';
 import { NotificationSettings } from '../components/NotificationSettings';
+import { isDesktopClient } from '../lib/desktopSettings';
 import {
   CallSettingsCard,
   ChatSettingsCard,
@@ -27,6 +29,7 @@ import {
   InfoIcon,
   LockIcon,
   MessageIcon,
+  MonitorIcon,
   PaletteIcon,
   PhoneIcon,
   SettingsIcon,
@@ -45,6 +48,7 @@ const SECTION_IDS = [
   'privacy',
   'security',
   'data',
+  'desktop',
   'about',
 ] as const;
 
@@ -59,6 +63,7 @@ const SECTION_LABEL_KEYS: Record<SectionId, TranslationKey> = {
   privacy: 'settings.sections.privacy',
   security: 'settings.sections.security',
   data: 'settings.sections.data',
+  desktop: 'settings.sections.desktop',
   about: 'settings.sections.about',
 };
 
@@ -71,14 +76,32 @@ const SECTION_ICONS: Record<SectionId, (props: IconProps) => ReactNode> = {
   privacy: LockIcon,
   security: ShieldCheckIcon,
   data: DatabaseIcon,
+  desktop: MonitorIcon,
   about: InfoIcon,
 };
+
+/** `?section=security` (z. B. aus dem Geräte-Hinweis) → gültige Sektion. */
+function sectionFromParam(value: string | null, allowDesktop: boolean): SectionId | null {
+  if (value === null) return null;
+  if (value === 'desktop' && !allowDesktop) return null;
+  return (SECTION_IDS as readonly string[]).includes(value) ? (value as SectionId) : null;
+}
 
 /** Zweispaltige Einstellungen: Sektions-Navigation + fokussierter Inhalt. */
 export function SettingsPage(): ReactNode {
   const { language, setLanguage, t, locale } = useI18n();
   const { profile, reloadProfile } = useAuth();
-  const [section, setSection] = useState<SectionId>('account');
+  // URL ist die Quelle der Wahrheit: Deep-Links wie `?section=security`
+  // (Geräte-Hinweis, System-Notification) landen direkt in der richtigen Sektion.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const desktopClient = isDesktopClient();
+  const section = sectionFromParam(searchParams.get('section'), desktopClient) ?? 'account';
+  const setSection = useCallback(
+    (next: SectionId): void => {
+      setSearchParams(next === 'account' ? {} : { section: next }, { replace: true });
+    },
+    [setSearchParams],
+  );
 
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
@@ -125,6 +148,9 @@ export function SettingsPage(): ReactNode {
   }
 
   const otherSessionCount = sessions.filter((session) => !session.current).length;
+  const sectionIds: SectionId[] = desktopClient
+    ? [...SECTION_IDS]
+    : SECTION_IDS.filter((id) => id !== 'desktop');
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-10">
@@ -158,7 +184,7 @@ export function SettingsPage(): ReactNode {
           <div className="nx-card sticky top-6 p-2">
             <p className="nx-label px-2 pt-1 pb-2">{t('settings.nav.label')}</p>
             <ul className="space-y-0.5">
-              {SECTION_IDS.map((id) => {
+              {sectionIds.map((id) => {
                 const Icon = SECTION_ICONS[id];
                 const active = section === id;
                 return (
@@ -199,7 +225,7 @@ export function SettingsPage(): ReactNode {
               value={section}
               onChange={(event) => setSection(event.target.value as SectionId)}
             >
-              {SECTION_IDS.map((id) => (
+              {sectionIds.map((id) => (
                 <option key={id} value={id}>
                   {t(SECTION_LABEL_KEYS[id])}
                 </option>
@@ -566,6 +592,16 @@ export function SettingsPage(): ReactNode {
             >
               <DataSettingsCard onOpenSecurity={() => setSection('security')} />
             </section>
+
+            {desktopClient ? (
+              <section
+                data-testid="settings-section-desktop"
+                hidden={section !== 'desktop'}
+                className="space-y-5"
+              >
+                <DesktopSettings />
+              </section>
+            ) : null}
 
             <section
               data-testid="settings-section-about"

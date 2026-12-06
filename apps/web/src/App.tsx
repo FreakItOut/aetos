@@ -4,6 +4,7 @@ import { useAuth } from './auth/AuthProvider';
 import { Spinner } from './components/ui';
 import { ServerLinkDialog } from './components/ServerLinkDialog';
 import { InstallBanner } from './components/InstallBanner';
+import { DeviceNotificationBridge } from './notifications/DeviceNotificationBridge';
 
 // Seiten und der E2EE-Kontext werden erst mit ihrer Route geladen: Login/Register
 // bleiben so frei von Chat-, Call- und Krypto-Modulen.
@@ -20,6 +21,9 @@ const SettingsPage = lazy(() =>
 );
 const E2EEProvider = lazy(() =>
   import('./e2ee/E2EEProvider').then((module) => ({ default: module.E2EEProvider })),
+);
+const AutoLockGate = lazy(() =>
+  import('./components/AutoLockGate').then((module) => ({ default: module.AutoLockGate })),
 );
 
 function RouteFallback(): ReactNode {
@@ -111,11 +115,17 @@ export function App(): ReactNode {
 
   return (
     <>
+      <DeviceNotificationBridge />
       <ServerLinkDialog />
       <InstallBanner />
       {status === 'authenticated' ? (
         <Suspense fallback={<RouteFallback />}>
-          <E2EEProvider>{routes}</E2EEProvider>
+          <E2EEProvider>
+            <Suspense fallback={null}>
+              <AutoLockGate />
+            </Suspense>
+            {routes}
+          </E2EEProvider>
         </Suspense>
       ) : (
         routes

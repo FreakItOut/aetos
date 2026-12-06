@@ -44,8 +44,11 @@ import { CallLoadingNotice, CallOverlayBoundary } from '../call/CallOverlayBound
 import { IncomingCallCard } from '../call/IncomingCallCard';
 import { CallHistoryPanel } from '../call/CallHistoryPanel';
 import { useCall } from '../call/useCall';
+import { setAutoLockCallActive } from '../lib/autoLock';
 import { useMessageNotifications } from '../notifications/useMessageNotifications';
 import { useCallNotifications } from '../notifications/useCallNotifications';
+import { useDeviceNotifications } from '../notifications/useDeviceNotifications';
+import { DeviceNewNotice } from '../notifications/DeviceNewNotice';
 import { useMessageNotificationActions } from '../notifications/useMessageNotificationActions';
 import { useUnreadBadge } from '../notifications/useUnreadBadge';
 import type { ChatMessageView } from '../chat/messageModel';
@@ -143,6 +146,14 @@ function ChatShell(): ReactNode {
   const myHandle = chat.myProfile?.user.handle ?? '';
   const myDisplayName = chat.myProfile?.user.displayName ?? myHandle;
   const callActive = call.status !== 'idle';
+
+  // Auto-Lock: Ein aktiver Anruf verhindert die Sperre (Timer läuft danach
+  // weiter). Der globale Gate liegt außerhalb der Chat-Seite und liest diesen
+  // veröffentlichten Status.
+  useEffect(() => {
+    setAutoLockCallActive(callActive);
+    return () => setAutoLockCallActive(false);
+  }, [callActive]);
 
   const memberName = (userId: string): string =>
     conversation?.members.find((m) => m.userId === userId)?.displayName ?? t('common.unknown');
@@ -394,6 +405,13 @@ function ChatShell(): ReactNode {
       navigate('/');
       selectConversation(id);
     },
+  });
+
+  // Neues Gerät am Konto: In-App-Hinweis nur im sichtbaren Tab
+  // (Hintergrund übernimmt Web Push vom Server), dedupliziert pro Sitzung.
+  const deviceNotifications = useDeviceNotifications({
+    subscribeEvents: chat.subscribeEvents,
+    currentDeviceId: chat.currentDeviceId,
   });
 
   return (
@@ -913,6 +931,17 @@ function ChatShell(): ReactNode {
       ) : null}
 
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
+
+      {deviceNotifications.alert !== null ? (
+        <DeviceNewNotice
+          device={deviceNotifications.alert}
+          onOpenDevices={() => {
+            deviceNotifications.dismiss();
+            navigate('/settings?section=security');
+          }}
+          onDismiss={deviceNotifications.dismiss}
+        />
+      ) : null}
 
       {/* Kurzer Hinweis, wenn kein Call-Panel mehr sichtbar ist (z. B. abgelehnt). */}
       {!callActive && call.notice !== null ? (

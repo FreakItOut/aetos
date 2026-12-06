@@ -389,6 +389,20 @@ export async function registerWsGateway(
         }
         return;
       }
+      case 'device': {
+        for (const connection of registry.all()) {
+          if (!event.userIds.includes(connection.userId)) continue;
+          if (event.excludeDeviceId && connection.deviceId === event.excludeDeviceId) continue;
+          send(connection, {
+            type: 'device.new',
+            deviceId: event.deviceId,
+            name: event.name,
+            platform: event.platform,
+            at: event.at,
+          });
+        }
+        return;
+      }
     }
   }
 

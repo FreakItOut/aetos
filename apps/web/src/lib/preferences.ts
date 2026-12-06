@@ -9,7 +9,14 @@
 import { useSyncExternalStore } from 'react';
 
 export const PREFERENCES_STORAGE_KEY = 'nexus.preferences';
-export const PREFERENCES_VERSION = 2;
+export const PREFERENCES_VERSION = 4;
+
+/** Inaktivitäts-Fenster für den E2EE-Auto-Lock; `0` = nie. */
+export type AutoLockMinutes = 0 | 5 | 15 | 30 | 60;
+
+export const AUTO_LOCK_MINUTE_OPTIONS: readonly AutoLockMinutes[] = [0, 5, 15, 30, 60];
+
+export const DEFAULT_AUTO_LOCK_MINUTES: AutoLockMinutes = 15;
 
 export interface NotificationPreferences {
   /** Kurzer WebAudio-Ton zusätzlich zur System-Notification. */
@@ -20,6 +27,8 @@ export interface NotificationPreferences {
   quietTo: string;
   /** Ungelesen-Zähler in Tab-/Fenstertitel und Favicon anzeigen. */
   unreadBadge: boolean;
+  /** Hinweis/System-Benachrichtigung, wenn sich ein weiteres Gerät anmeldet. */
+  newDevice: boolean;
 }
 
 export interface ChatPreferences {
@@ -28,6 +37,13 @@ export interface ChatPreferences {
   typingShow: boolean;
   autoLoadImages: boolean;
   enterToSend: boolean;
+}
+
+export interface PrivacyPreferences {
+  /** Minuten ohne Aktivität bis zum E2EE-Lock; `0` = nie. */
+  autoLockMinutes: AutoLockMinutes;
+  /** Zusätzlich nach kurzer Gnadenfrist sperren, wenn der Tab verborgen wird. */
+  lockOnHide: boolean;
 }
 
 export interface CallPreferences {
@@ -51,6 +67,7 @@ export interface Preferences {
   notifications: NotificationPreferences;
   chat: ChatPreferences;
   calls: CallPreferences;
+  privacy: PrivacyPreferences;
   /** Pro Chat stumm; abgelaufene Einträge werden bei der Prüfung ignoriert. */
   mutedConversations: ConversationMute[];
 }
@@ -62,6 +79,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
     quietFrom: '22:00',
     quietTo: '07:00',
     unreadBadge: true,
+    newDevice: true,
   },
   chat: {
     readReceipts: true,
@@ -78,6 +96,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
     ringtoneMuted: false,
     ringtoneVolume: 100,
   },
+  privacy: {
+    autoLockMinutes: DEFAULT_AUTO_LOCK_MINUTES,
+    lockOnHide: false,
+  },
   mutedConversations: [],
 };
 
@@ -91,6 +113,7 @@ function cloneDefaults(): Preferences {
     notifications: { ...DEFAULT_PREFERENCES.notifications },
     chat: { ...DEFAULT_PREFERENCES.chat },
     calls: { ...DEFAULT_PREFERENCES.calls },
+    privacy: { ...DEFAULT_PREFERENCES.privacy },
     mutedConversations: DEFAULT_PREFERENCES.mutedConversations.map((entry) => ({
       ...entry,
     })),
@@ -126,6 +149,15 @@ function deviceId(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
+function autoLockMinutes(
+  value: unknown,
+  fallback: AutoLockMinutes,
+): AutoLockMinutes {
+  return AUTO_LOCK_MINUTE_OPTIONS.includes(value as AutoLockMinutes)
+    ? (value as AutoLockMinutes)
+    : fallback;
+}
+
 function clampVolume(value: unknown, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -159,6 +191,7 @@ function sanitize(input: unknown): Preferences {
   const notifications = asRecord(root.notifications);
   const chat = asRecord(root.chat);
   const calls = asRecord(root.calls);
+  const privacy = asRecord(root.privacy);
   const muted = sanitizeMutedConversations(root.mutedConversations);
 
   return {
@@ -177,6 +210,7 @@ function sanitize(input: unknown): Preferences {
         notifications.unreadBadge,
         DEFAULT_PREFERENCES.notifications.unreadBadge,
       ),
+      newDevice: bool(notifications.newDevice, DEFAULT_PREFERENCES.notifications.newDevice),
     },
     chat: {
       readReceipts: bool(chat.readReceipts, DEFAULT_PREFERENCES.chat.readReceipts),
@@ -199,6 +233,13 @@ function sanitize(input: unknown): Preferences {
         DEFAULT_PREFERENCES.calls.ringtoneVolume,
       ),
     },
+    privacy: {
+      autoLockMinutes: autoLockMinutes(
+        privacy.autoLockMinutes,
+        DEFAULT_PREFERENCES.privacy.autoLockMinutes,
+      ),
+      lockOnHide: bool(privacy.lockOnHide, DEFAULT_PREFERENCES.privacy.lockOnHide),
+    },
     mutedConversations: muted,
   };
 }
@@ -213,7 +254,14 @@ export function readPreferences(): Preferences {
     const parsed: unknown = JSON.parse(raw);
     const record = asRecord(parsed);
     // v1 hatte `mutedConversations: string[]`; sanitize migriert auf Dauer-Objekte.
-    if (record.version !== 1 && record.version !== PREFERENCES_VERSION) {
+    // v2 (vor Auto-Lock) hat kein `privacy`; sanitize setzt Defaults (15 min, aus).
+    // v3 (vor Geräte-Hinweisen) hat kein `notifications.newDevice` (Default an).
+    if (
+      record.version !== 1 &&
+      record.version !== 2 &&
+      record.version !== 3 &&
+      record.version !== PREFERENCES_VERSION
+    ) {
       return cloneDefaults();
     }
     return sanitize(record.data);
@@ -248,6 +296,7 @@ export function updatePreferences(patch: Partial<Preferences>): Preferences {
     notifications: { ...current.notifications, ...patch.notifications },
     chat: { ...current.chat, ...patch.chat },
     calls: { ...current.calls, ...patch.calls },
+    privacy: { ...current.privacy, ...patch.privacy },
     mutedConversations: patch.mutedConversations ?? current.mutedConversations,
   });
 }

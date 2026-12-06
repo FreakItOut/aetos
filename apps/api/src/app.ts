@@ -29,6 +29,7 @@ import { AuthService } from './services/auth-service';
 import { CallsService, DrizzleCallsRepository } from './services/calls-service';
 import type { AppServices } from './services/container';
 import { ConversationService } from './services/conversation-service';
+import { DeviceNotifier } from './services/device-notifier';
 import { KeyService } from './services/key-service';
 import { DrizzleKeyTransferRepository, KeyTransferService } from './services/key-transfer-service';
 import { LivekitService, type RoomParticipantRemover } from './services/livekit-service';
@@ -118,22 +119,6 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   });
   const settings = new SettingsService({ db: options.db, log: app.log });
   const totp = new TotpService({ db: options.db, config, audit });
-  const authService = new AuthService({
-    db: options.db,
-    redis: options.redis,
-    config,
-    sessions,
-    settings,
-    totp,
-    audit,
-  });
-  const webauthn = new WebauthnService({
-    db: options.db,
-    redis: options.redis,
-    config,
-    sessions,
-    audit,
-  });
   const keyService = new KeyService({ db: options.db, audit, redis: options.redis });
   const keyTransfers = new KeyTransferService({
     repo: new DrizzleKeyTransferRepository(options.db),
@@ -159,6 +144,29 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     log: app.log,
   });
   await pushService.initialize();
+  const deviceNotifier = new DeviceNotifier({
+    events: eventBus,
+    push: pushService,
+    log: app.log,
+  });
+  const authService = new AuthService({
+    db: options.db,
+    redis: options.redis,
+    config,
+    sessions,
+    settings,
+    totp,
+    audit,
+    deviceNotifier,
+  });
+  const webauthn = new WebauthnService({
+    db: options.db,
+    redis: options.redis,
+    config,
+    sessions,
+    audit,
+    deviceNotifier,
+  });
   const callsService = new CallsService({
     repo: new DrizzleCallsRepository(options.db),
     requireMembership: async (userId, conversationId) => {

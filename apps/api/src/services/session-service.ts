@@ -21,6 +21,13 @@ export interface SessionCreation {
   refreshToken: string;
   accessToken: SignedAccessToken;
   device: DeviceRow | null;
+  /**
+   * `true`, wenn dieses Login ein **neues Gerät** angelegt hat, während bereits
+   * andere aktive Sitzungen des Nutzers existierten. Grundlage für den
+   * Sicherheits-Hinweis `device.new` (kein Blocking). Reine Token-Rotation
+   * (`rotate`) setzt immer `false`.
+   */
+  newDeviceLogin: boolean;
 }
 
 interface RevokeOptions {
@@ -50,7 +57,11 @@ export class SessionService {
   }
 
   async create(userId: string, meta: RequestMeta): Promise<SessionCreation> {
-    const device = await this.#resolveDevice(userId, meta);
+    const resolved = await this.#resolveDevice(userId, meta);
+    const device = resolved.device;
+    // Erkennung VOR dem Insert der neuen Session: Nur wenn bereits andere
+    // aktive Sitzungen existierten, gibt es Empfänger für `device.new`.
+    const otherActiveSessions = resolved.created ? await this.#countActiveSessions(userId) : 0;
     const refreshToken = generateOpaqueToken(32);
     const now = new Date();
     const expiresAt = new Date(
@@ -77,7 +88,13 @@ export class SessionService {
       sid: session.id,
       did: device?.id ?? null,
     });
-    return { session, refreshToken, accessToken, device };
+    return {
+      session,
+      refreshToken,
+      accessToken,
+      device,
+      newDeviceLogin: resolved.created && otherActiveSessions > 0,
+    };
   }
 
   /**
@@ -177,7 +194,13 @@ export class SessionService {
     });
 
     const device = old.deviceId ? await this.#deviceById(old.deviceId) : null;
-    return { session: rotated, refreshToken: newRefreshToken, accessToken, device };
+    return {
+      session: rotated,
+      refreshToken: newRefreshToken,
+      accessToken,
+      device,
+      newDeviceLogin: false,
+    };
   }
 
   async revokeSession(sessionId: string, options: RevokeOptions): Promise<void> {
@@ -352,7 +375,10 @@ export class SessionService {
     await this.deps.notifyRevoked(ids);
   }
 
-  async #resolveDevice(userId: string, meta: RequestMeta): Promise<DeviceRow | null> {
+  async #resolveDevice(
+    userId: string,
+    meta: RequestMeta,
+  ): Promise<{ device: DeviceRow | null; created: boolean }> {
     const name = meta.deviceName ?? defaultDeviceName(meta.devicePlatform);
     const now = new Date();
     const installId = meta.deviceInstallId;
@@ -381,7 +407,7 @@ export class SessionService {
         )
         .where(eq(devices.id, existing.id))
         .returning();
-      return updated ?? existing;
+      return { device: updated ?? existing, created: false };
     }
     let created: DeviceRow | undefined;
     try {
@@ -417,7 +443,7 @@ export class SessionService {
         .set({ lastSeenAt: now, name, platform: meta.devicePlatform })
         .where(eq(devices.id, raced.id))
         .returning();
-      return updated ?? raced;
+      return { device: updated ?? raced, created: false };
     }
     if (created) {
       await this.deps.audit.record({
@@ -432,7 +458,22 @@ export class SessionService {
         },
       });
     }
-    return created ?? null;
+    return { device: created ?? null, created: created !== undefined };
+  }
+
+  /** Anzahl aktiver Sitzungen (vor dem Insert der neuen Session). */
+  async #countActiveSessions(userId: string): Promise<number> {
+    const rows = await this.deps.db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          isNull(sessions.revokedAt),
+          gt(sessions.expiresAt, new Date()),
+        ),
+      );
+    return rows.length;
   }
 
   async #deviceById(deviceId: string): Promise<DeviceRow | null> {

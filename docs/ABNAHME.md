@@ -632,3 +632,13 @@ Fern-Anrufe ueber PC/Laptop.
   zweite Offsite-Kopie, Restore inkl. Login-Datenpruefung.**
 - **Verifikation:** Web 552 Tests, Manager 185, Rust 237; Client/Manager 1.1.0
   installiert; `readyz` 200.
+### 10.22 Sicherheits- und Komfortpaket 1.2.0 (06.12.2026)
+
+- **Auto-Lock** (Default 15 min, Call-Ausnahme, optional beim Verbergen) und
+  **Neue-Geraet-Meldung** (In-App sichtbar, Web Push im Hintergrund).
+- **Recovery-Kit** (Pfade/Befehle, keine Secrets) und **Restore-Assistent** im
+  Control Center (Preflight, Namensbestaetigung, Healthcheck).
+- **Tray/Autostart** im Desktop-Client (Close-to-Tray, minimiert starten).
+- **Release-Workflow** fuer Tag-Builds mit SHA256SUMS.
+- **Verifikation:** Web 590 Tests, Manager 190, API 158; Client/Manager 1.2.0
+  installiert, `readyz` 200.

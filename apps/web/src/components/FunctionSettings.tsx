@@ -15,7 +15,12 @@ import {
 import { useI18n, useT } from '../i18n/I18nProvider';
 import { clearAllDrafts, DRAFTS_CHANGED_EVENT, listDrafts, type StoredDraft } from '../chat/drafts';
 import { resetAppearance } from '../lib/appearance';
-import { updatePreferences, usePreferences } from '../lib/preferences';
+import {
+  AUTO_LOCK_MINUTE_OPTIONS,
+  updatePreferences,
+  usePreferences,
+  type AutoLockMinutes,
+} from '../lib/preferences';
 import { listAudioDevices, type AudioDevices } from '../lib/mediaDevices';
 import { clearAppCaches, formatMB, readStorageEstimateMB, type StorageEstimateMB } from '../lib/storageTools';
 import { ringtone } from '../call/ringtone';
@@ -362,6 +367,10 @@ export function PrivacySettingsCard(): ReactNode {
     updatePreferences({ chat: { ...preferences.chat, ...patch } });
   }
 
+  function updatePrivacy(patch: Partial<typeof preferences.privacy>): void {
+    updatePreferences({ privacy: { ...preferences.privacy, ...patch } });
+  }
+
   return (
     <Card title={t('settings.privacy.title')} description={t('settings.privacy.description')}>
       <div className="space-y-3">
@@ -390,6 +399,37 @@ export function PrivacySettingsCard(): ReactNode {
         <div className="rounded-[var(--nx-radius-control)] border border-nx-border bg-nx-surface-2 p-3">
           <NotificationContentToggle />
         </div>
+
+        <hr className="nx-divider" />
+
+        <label className="block space-y-1.5">
+          <span className="nx-label">{t('settings.privacy.autoLock.title')}</span>
+          <select
+            data-testid="privacy-auto-lock"
+            className="nx-input focus-ring"
+            value={preferences.privacy.autoLockMinutes}
+            onChange={(event) =>
+              updatePrivacy({ autoLockMinutes: Number(event.target.value) as AutoLockMinutes })
+            }
+          >
+            {AUTO_LOCK_MINUTE_OPTIONS.map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {minutes === 0
+                  ? t('settings.privacy.autoLock.never')
+                  : t('settings.privacy.autoLock.minutes', { count: minutes })}
+              </option>
+            ))}
+          </select>
+          <span className="nx-hint">{t('settings.privacy.autoLock.body')}</span>
+        </label>
+
+        <Switch
+          checked={preferences.privacy.lockOnHide}
+          onChange={(lockOnHide) => updatePrivacy({ lockOnHide })}
+          label={t('settings.privacy.autoLock.hide.title')}
+          description={t('settings.privacy.autoLock.hide.body')}
+          testId="privacy-lock-on-hide"
+        />
 
         <hr className="nx-divider" />
 

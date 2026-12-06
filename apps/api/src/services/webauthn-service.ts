@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { ErrorCodes, type PasskeySummary } from '@nexus/protocol';
+import { ErrorCodes, type DevicePlatform, type PasskeySummary } from '@nexus/protocol';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import {
   generateAuthenticationOptions,
@@ -18,6 +18,7 @@ import { ApiError, isUniqueViolation } from '../lib/errors';
 import type { RequestMeta } from '../lib/request-meta';
 import type { RedisClient } from '../redis';
 import type { AuditService } from './audit-service';
+import type { NewDeviceLogin } from './device-notifier';
 import type { SessionCreation, SessionService } from './session-service';
 
 /** Struktur, die @simplewebauthn/server für gespeicherte Credentials erwartet. */
@@ -36,6 +37,8 @@ export class WebauthnService {
       config: AppConfig;
       sessions: SessionService;
       audit: AuditService;
+      /** Meldet neue Geräte an die übrigen Sitzungen (WS + optional Push). */
+      deviceNotifier: { announceNewLogin(login: NewDeviceLogin): Promise<void> };
     },
   ) {}
 
@@ -277,7 +280,35 @@ export class WebauthnService {
       ip: meta.ip,
     });
 
-    return { creation: await this.deps.sessions.create(user.id, meta), user };
+    const creation = await this.deps.sessions.create(user.id, meta);
+    await this.#announceNewDevice(user.id, creation, meta);
+    return { creation, user };
+  }
+
+  /** Wie im Passwort-Login: neues Gerät nur melden, niemals blockieren. */
+  async #announceNewDevice(
+    userId: string,
+    creation: SessionCreation,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const device = creation.device;
+    if (!creation.newDeviceLogin || !device) return;
+
+    await this.deps.audit.record({
+      action: 'device.new_login',
+      actorUserId: userId,
+      target: device.id,
+      ip: meta.ip,
+      meta: { name: device.name, platform: device.platform },
+    });
+
+    await this.deps.deviceNotifier.announceNewLogin({
+      userId,
+      deviceId: device.id,
+      name: device.name,
+      platform: device.platform as DevicePlatform,
+      at: new Date(),
+    });
   }
 
   // ── Verwaltung ───────────────────────────────────────────────────────

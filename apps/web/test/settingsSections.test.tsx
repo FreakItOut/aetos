@@ -36,9 +36,9 @@ vi.mock('../src/e2ee/ResetE2EEAction', () => ({ ResetE2EEAction: () => null }));
 
 import { SettingsPage } from '../src/pages/Settings';
 
-function renderSettings(): void {
+function renderSettings(path = '/settings'): void {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <I18nProvider>
         <SettingsPage />
       </I18nProvider>
@@ -89,6 +89,12 @@ describe('Einstellungen: Sektions-Navigation', () => {
     expect(appearance.hasAttribute('hidden')).toBe(false);
     expect(account.hasAttribute('hidden')).toBe(true);
     expect(nav.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('öffnet ?section=security direkt (Geräte-Hinweis)', () => {
+    renderSettings('/settings?section=security');
+    expect(screen.getByTestId('settings-section-security').hasAttribute('hidden')).toBe(false);
+    expect(screen.getByTestId('settings-section-account').hasAttribute('hidden')).toBe(true);
   });
 
   it('wechselt mobil über die Auswahl', () => {

@@ -101,6 +101,27 @@ export interface BackupSchedule {
   keep: number;
 }
 
+/** Ergebnis des Schritts „Prüfen“ im Restore-Assistenten (rein lesend). */
+export interface RestorePreflight {
+  id: string;
+  createdAt: string;
+  sizeBytes: number;
+  files: string[];
+  dataDir: string;
+  cli: string;
+  stackRunning: boolean;
+  stackSummary: string;
+  preRestoreBackup: boolean;
+  warnings: string[];
+}
+
+/** Wiederherstellungs-Kit (Textdatei im Manager-Ordner). */
+export interface RecoveryKit {
+  path: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export interface UpdateInfo {
   current: string;
   available: boolean;
@@ -509,6 +530,21 @@ export function restoreBackup(id: string): Promise<void> {
   return call<void>('restoreBackup', { id });
 }
 
+/** Schritt „Prüfen“: validiert ID/Manifest/Stack-Status, ohne etwas zu ändern. */
+export function checkRestore(id: string): Promise<RestorePreflight> {
+  return call<RestorePreflight>('checkRestore', { id });
+}
+
+/** Erzeugt das Wiederherstellungs-Kit im Manager-Ordner. */
+export function recoveryKit(): Promise<RecoveryKit> {
+  return call<RecoveryKit>('recoveryKit');
+}
+
+/** Öffnet den Ordner mit den Wiederherstellungs-Kits. */
+export function openRecoveryFolder(): Promise<void> {
+  return call<void>('openRecoveryFolder');
+}
+
 export function deleteBackup(id: string): Promise<void> {
   return call<void>('deleteBackup', { id });
 }
@@ -779,6 +815,7 @@ export function repairAndSelfTest(): Promise<SelfTestReport> {
 export type ProgressEvent =
   | 'admin:progress'
   | 'backup:progress'
+  | 'restore:progress'
   | 'update:progress'
   | 'firewall:progress'
   | 'support:progress';

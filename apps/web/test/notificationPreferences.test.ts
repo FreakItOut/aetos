@@ -116,7 +116,7 @@ describe('Notification-PrÃ¤ferenzen', () => {
     const stored = JSON.parse(localStorage.getItem('nexus.preferences') ?? '{}') as {
       version?: number;
     };
-    expect(stored.version).toBe(2);
+    expect(stored.version).toBe(4);
     expect(readPreferences().chat.readReceipts).toBe(false);
     expect(readPreferences().calls.micDeviceId).toBe('mic-1');
     expect(readPreferences().calls.ringtoneVolume).toBe(42);

@@ -7,6 +7,8 @@ import {
   nativeAutostartStatus,
   openDataDir,
   openDocs,
+  openRecoveryFolder,
+  recoveryKit,
   removeFirewall,
   restartStack,
   setNativeAutostart,
@@ -173,6 +175,27 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
       await openDataDir();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Ordner konnte nicht geöffnet werden.');
+    }
+  }
+
+  async function createRecoveryKit(): Promise<void> {
+    setError(null);
+    setNotice(null);
+    try {
+      const kit = await recoveryKit();
+      setNotice(`Wiederherstellungs-Kit erstellt: ${kit.path}`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Wiederherstellungs-Kit konnte nicht erstellt werden.',
+      );
+    }
+  }
+
+  async function openRecoveryKitFolder(): Promise<void> {
+    try {
+      await openRecoveryFolder();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Kit-Ordner konnte nicht geöffnet werden.');
     }
   }
 
@@ -422,6 +445,16 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
           </Button>
           <Button variant="ghost" onClick={() => void openDataDirFolder()}>
             Ordner im Explorer
+          </Button>
+          <Button
+            data-testid="settings-recovery-kit"
+            variant="secondary"
+            onClick={() => void createRecoveryKit()}
+          >
+            Wiederherstellungs-Kit erstellen
+          </Button>
+          <Button variant="ghost" onClick={() => void openRecoveryKitFolder()}>
+            Kit-Ordner öffnen
           </Button>
         </div>
         <p className="settings-note">
