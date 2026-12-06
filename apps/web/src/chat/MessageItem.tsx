@@ -9,6 +9,7 @@ import { formatMessageTime } from './timeFormat';
 import type { ChatMessageView, ReactionSummary } from './messageModel';
 import { useI18n } from '../i18n/I18nProvider';
 import { useCoarsePointer } from '../hooks/useCoarsePointer';
+import { MarkdownFallbackBoundary } from './MarkdownFallbackBoundary';
 
 /** Markdown/Syntax-Highlighting erst bei der ersten Nachricht laden (kleinerer Entry). */
 const MessageMarkdown = lazy(() =>
@@ -281,11 +282,20 @@ export function MessageItem({
                     )}
                   </p>
                 ) : (
-                  <Suspense
-                    fallback={<p className="whitespace-pre-wrap break-words">{message.body}</p>}
+                  <MarkdownFallbackBoundary
+                    resetKey={message.id}
+                    fallback={
+                      <p className="whitespace-pre-wrap break-words" data-testid="message-markdown-fallback">
+                        {message.body}
+                      </p>
+                    }
                   >
-                    <MessageMarkdown content={message.body} mentionNames={mentionNames} />
-                  </Suspense>
+                    <Suspense
+                      fallback={<p className="whitespace-pre-wrap break-words">{message.body}</p>}
+                    >
+                      <MessageMarkdown content={message.body} mentionNames={mentionNames} />
+                    </Suspense>
+                  </MarkdownFallbackBoundary>
                 )
               ) : null}
               {message.kind === 'file' && message.attachments !== undefined

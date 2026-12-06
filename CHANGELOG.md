@@ -1,3 +1,14 @@
+## [1.1.1] – 2026-12-06
+
+### Behoben
+
+- **Offline-Outbox wurde nie abgearbeitet** (StrictMode-Ref blieb `false`) –
+  „Jetzt senden", Reconnect und Socket-Open wirkten nicht.
+- **Echtes Offline-Senden** landete nicht in der Warteschlange; die
+  Geräteabfrage scheiterte vor der Verschlüsselung. Netz-/5xx-Fehler gelten
+  jetzt als „wartet", 4xx weiterhin endgültig.
+- **Send beim Konversationswechsel** konnte im falschen Thread erscheinen.
+- **Lazy-Markdown offline**: Error Boundary zeigt Klartext statt Crash.
 ## [1.1.0] – 2026-12-06
 
 ### Behoben
