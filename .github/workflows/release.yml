@@ -1,0 +1,113 @@
+name: Release
+
+# Baut bei einem Tag v* (z. B. v1.2.0) alle Installer und haengt sie an ein
+# GitHub-Release. Manuell ueber "Run workflow" moeglich.
+#
+# Benoetigte Repository-Secrets (Settings -> Secrets and variables -> Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           Inhalt von %USERPROFILE%\.nexus\updater\key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  Passwort dazu
+# Optional:
+#   VITE_API_URL                        Standard: Tailnet-URL des Servers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+  TURBO_TELEMETRY_DISABLED: '1'
+  VITE_API_URL: ${{ vars.VITE_API_URL || 'https://chat.example.com:8443/api/v1' }}
+
+jobs:
+  windows:
+    name: Windows-Installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop/src-tauri -> target
+            apps/manager/src-tauri -> target
+
+      - name: Corepack aktivieren
+        run: corepack enable
+
+      - name: Abhaengigkeiten installieren
+        run: pnpm install --frozen-lockfile
+
+      - name: Tests + Typecheck
+        run: |
+          pnpm typecheck
+          pnpm test
+
+      - name: Web bauen
+        run: pnpm --filter @nexus/web build
+
+      - name: Server-Bundle bauen
+        run: pnpm manager:bundle
+
+      - name: Desktop-Client bauen
+        run: pnpm desktop:build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: Control Center bauen
+        run: pnpm --filter @nexus/manager tauri build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: Artefakte einsammeln
+        shell: pwsh
+        run: |
+          $out = "release"
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          $d = "apps/desktop/src-tauri/target/release"
+          $m = "apps/manager/src-tauri/target/release"
+          Copy-Item "$d/bundle/nsis/*.exe" $out -ErrorAction SilentlyContinue
+          Copy-Item "$d/bundle/msi/*.msi" $out -ErrorAction SilentlyContinue
+          Copy-Item "$d/nexus-desktop.exe" "$out/Aetos-Client-portable.exe" -ErrorAction SilentlyContinue
+          Copy-Item "$m/bundle/nsis/*.exe" $out -ErrorAction SilentlyContinue
+          Copy-Item "$m/bundle/nsis/*.sig" $out -ErrorAction SilentlyContinue
+          Copy-Item "$m/nexus-manager.exe" "$out/Aetos-Control-portable.exe" -ErrorAction SilentlyContinue
+          Copy-Item "$m/nexus-setup.exe" "$out/aetos-setup.exe" -ErrorAction SilentlyContinue
+          Move-Item "$out/Aetos Control Center_*.exe" "$out/Aetos-Control-Setup.exe" -ErrorAction SilentlyContinue
+          Move-Item "$out/Aetos Control Center_*.sig" "$out/Aetos-Control-Setup.exe.sig" -ErrorAction SilentlyContinue
+          Get-ChildItem $out -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+            Sort-Object Name |
+            ForEach-Object { $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(); "$h  $($_.Name)" } |
+            Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
+          Get-ChildItem $out | Select-Object Name, Length
+
+      - name: Release veroeffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
