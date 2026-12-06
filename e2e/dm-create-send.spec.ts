@@ -44,16 +44,35 @@ test.describe('DM anlegen und sofort senden', () => {
       await expect(alice.page.getByText(toCarol, { exact: true })).toBeVisible({
         timeout: 45_000,
       });
+      // … und ist serverbestätigt, bevor umgeschaltet wird. Das hält den Test
+      // deterministisch: kein noch laufendes Sende-Ergebnis beim Threadwechsel.
+      await expect(
+        alice.page.locator('main li').filter({ hasText: toCarol }).first(),
+      ).toContainText('gesendet', { timeout: 45_000 });
 
       const main = alice.page.locator('main');
       // … und nicht versehentlich in der zuvor offenen Bob-DM.
       await openConversation(alice.page, bob.displayName);
+      // Umschaltung ist erst abgeschlossen, wenn der Header die Bob-DM zeigt —
+      // sonst würde die Abwesenheitsprüfung noch den Carol-Thread sehen.
+      await expect(
+        main
+          .locator('header')
+          .getByRole('heading', { level: 2, name: bob.displayName, exact: true }),
+      ).toBeVisible({ timeout: 45_000 });
       await expect(main.getByText(toBob, { exact: true })).toBeVisible({
         timeout: 45_000,
       });
-      await expect(main.getByText(toCarol, { exact: true })).toHaveCount(0);
+      await expect(main.getByText(toCarol, { exact: true })).toHaveCount(0, {
+        timeout: 45_000,
+      });
 
       await openConversation(alice.page, carol.displayName);
+      await expect(
+        main
+          .locator('header')
+          .getByRole('heading', { level: 2, name: carol.displayName, exact: true }),
+      ).toBeVisible({ timeout: 45_000 });
       await expect(main.getByText(toCarol, { exact: true })).toBeVisible({
         timeout: 45_000,
       });
