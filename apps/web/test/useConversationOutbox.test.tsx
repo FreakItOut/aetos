@@ -58,6 +58,7 @@ vi.mock('../src/lib/client', () => ({
 import { useConversation } from '../src/hooks/useConversation';
 import { listOutboxEntries, resetOutboxStorageForTests, type OutboxEntry } from '../src/lib/outbox';
 import { resetOutboxRuntimeForTests, awaitOutboxIdleForTests } from '../src/lib/outboxQueue';
+import { flushAsync } from './helpers/timing';
 
 const ME = '22222222-2222-4222-8222-222222222222';
 const CONV = 'conv-1';
@@ -169,8 +170,22 @@ describe('useConversation Offline-Outbox', () => {
     // Erst der automatische Lauf beim Mount schlägt fehl ...
     h.sendMessage.mockRejectedValueOnce(Object.assign(new Error('offline'), { status: 0 }));
 
-    renderHook(() => useConversation(CONV));
+    const { result } = renderHook(() => useConversation(CONV));
     await waitFor(() => expect(h.sendMessage).toHaveBeenCalledTimes(1));
+    // Der Mount-Lauf ist nach dem abgelehnten Send noch nicht fertig (Retry
+    // persistieren, Zähler lesen, Folgepfad). Ein Trigger WÄHREND des Laufs
+    // wird bewusst zusammengelegt (`flushOutboxNow` kehrt ohne neuen Lauf
+    // zurück) — er wäre also dauerhaft verloren, nicht nur verzögert. Deshalb
+    // erst echte Ruhe abwarten (Flushing-Flag + ausreichend Event-Loop-Runden,
+    // damit der Ref-Cleanup und die IndexedDB-Zähler durch sind), dann `online`.
+    await act(async () => {
+      await awaitOutboxIdleForTests();
+    });
+    await waitFor(() => expect(result.current.outboxFlushing).toBe(false));
+    await act(async () => {
+      await flushAsync(8);
+    });
+    expect(result.current.outboxFlushing).toBe(false);
     // ... dann ist das Netz wieder da.
     h.sendMessage.mockResolvedValue(serverMessage('11111111-1111-4111-8111-111111111111'));
 
@@ -277,8 +292,10 @@ describe('useConversation Offline-Outbox', () => {
 
     const { rerender } = renderHook(() => useConversation(CONV));
     // Mehrere Effekt-Runden abwarten: ein gesperrter Client sendet nichts.
+    // Deterministisch über Event-Loop-Runden statt eines echten 100-ms-Sleeps.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await flushAsync();
+      await awaitOutboxIdleForTests();
     });
     expect(h.sendMessage).not.toHaveBeenCalled();
     expect(await listOutboxEntries(CONV)).toHaveLength(1);

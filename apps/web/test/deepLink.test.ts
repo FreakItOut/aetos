@@ -20,6 +20,7 @@ import {
   type ServerLinkPayload,
 } from '../src/lib/deep-link';
 import { SERVER_URL_STORAGE_KEY, displayServerUrl } from '../src/lib/server-url';
+import { waitForAssertion } from './helpers/timing';
 
 function captureLinkEvent(): { listener: ReturnType<typeof vi.fn>; dispose: () => void } {
   const listener = vi.fn();
@@ -181,7 +182,7 @@ describe('installServerDeepLinkHandler', () => {
     expect(getPendingServerLink()?.nextUrl).toBe('https://self.example.com/api/v1');
     expect(window.localStorage.getItem(SERVER_URL_STORAGE_KEY)).toBeNull();
     // Laufzeit-Event räumt die Pending-URL der Shell auf (kein Re-Prompt nach Reload).
-    await vi.waitFor(() => expect(tauri.invoke).toHaveBeenCalledTimes(2));
+    await waitForAssertion(() => expect(tauri.invoke).toHaveBeenCalledTimes(2));
     expect(stop).toBe(unlisten);
   });
 

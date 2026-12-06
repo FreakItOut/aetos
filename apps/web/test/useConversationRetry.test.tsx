@@ -52,6 +52,7 @@ vi.mock('../src/lib/client', () => ({
 }));
 
 import { useConversation } from '../src/hooks/useConversation';
+import { waitForAssertion } from './helpers/timing';
 
 function control(id: string, seq: number): ChatMessage {
   return {
@@ -107,7 +108,7 @@ describe('useConversation Control-Retry (call_key nach Distribution)', () => {
 
     renderHook(() => useConversation('conv'));
     await act(async () => {
-      await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+      await waitForAssertion(() => expect(h.listeners.size).toBe(1));
     });
 
     const emit = (message: ChatMessage): void => {
@@ -119,13 +120,13 @@ describe('useConversation Control-Retry (call_key nach Distribution)', () => {
     // call_key zuerst → unknown_sender_key, wird gemerkt (kein sichtbarer Fehler).
     await act(async () => {
       emit(callKeyMessage);
-      await vi.waitFor(() => expect(callKeyAttempts).toBe(1));
+      await waitForAssertion(() => expect(callKeyAttempts).toBe(1));
     });
 
     // key_distribution danach → Retry des gemerkten call_key.
     await act(async () => {
       emit(distributionMessage);
-      await vi.waitFor(() => expect(callKeyAttempts).toBe(2));
+      await waitForAssertion(() => expect(callKeyAttempts).toBe(2));
     });
 
     expect(h.decrypt).toHaveBeenCalledWith(

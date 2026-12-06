@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { flushAsync, waitForAssertion } from './helpers/timing';
 
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -179,7 +180,7 @@ describe('P1: Ghost-Call verhindern (Generations-Guard)', () => {
     let start: Promise<void> | undefined;
     await act(async () => {
       start = result.current.startCall('conv');
-      await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
+      await waitForAssertion(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
     });
     expect(result.current.status).toBe('connecting');
 
@@ -311,7 +312,7 @@ describe('SFrame-Call-Key-Aushandlung', () => {
     let start: Promise<void> | undefined;
     await act(async () => {
       start = result.current.startCall('conv');
-      await vi.waitFor(() => expect(mocks.conversationDevices).toHaveBeenCalled());
+      await waitForAssertion(() => expect(mocks.conversationDevices).toHaveBeenCalled());
     });
     await act(async () => {
       await result.current.endCall();
@@ -399,7 +400,7 @@ describe('SFrame-Call-Key-Aushandlung', () => {
     let start: Promise<void> | undefined;
     await act(async () => {
       start = result.current.startCall('conv');
-      await vi.waitFor(() => expect(mocks.listConversations).toHaveBeenCalledTimes(1));
+      await waitForAssertion(() => expect(mocks.listConversations).toHaveBeenCalledTimes(1));
     });
 
     await act(async () => {
@@ -439,7 +440,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
 
     await act(async () => {
       onDisconnected?.({ identity: 'aaa:device-1' });
-      await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
+      await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledTimes(2);
@@ -458,7 +459,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
 
     await act(async () => {
       onDisconnected?.({ identity: 'aaa' });
-      await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
+      await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledTimes(2);
@@ -472,7 +473,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
 
     await act(async () => {
       onDisconnected?.({ identity: 'owner:device-0' });
-      await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
+      await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledTimes(2);
@@ -492,7 +493,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
       stored = { key: 'peer-key', ownerUserId: 'aaa', expiresAt: Date.now() + 60_000, rotation: 1 };
     });
     await act(async () => {
-      await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('peer-key', 1));
+      await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('peer-key', 1));
     });
 
     // Kein eigener Create/Send, Rotation übernommen.
@@ -510,7 +511,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
       onDisconnected?.({ identity: 'owner:device-0' });
     });
     await act(async () => {
-      await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
+      await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledTimes(2);
@@ -523,7 +524,9 @@ describe('SFrame-Rekey & Key-Watch', () => {
 
     await act(async () => {
       onDisconnected?.({ identity: 'other-user:device-9' });
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      // Der Rekey-Entscheid ist synchron im Handler; feste Event-Loop-Runden
+      // genügen, damit ein etwaiger asynchroner Folgepfad noch liefe.
+      await flushAsync();
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledTimes(1);
@@ -536,7 +539,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
 
     await act(async () => {
       onDisconnected?.({ identity: 'bob' });
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await flushAsync();
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledTimes(1);
@@ -554,7 +557,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
       onConnected?.({ identity: 'carol', name: 'Carol', isSpeaking: false });
     });
     await act(async () => {
-      await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
+      await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 1));
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledTimes(2);
@@ -589,7 +592,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
       onDisconnected?.({ identity: 'aaa' });
     });
     await act(async () => {
-      await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 5));
+      await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('rekey-key', 5));
     });
 
     expect(mocks.encryptCallKey).toHaveBeenCalledWith(expect.objectContaining({ rotation: 5 }));
@@ -604,7 +607,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
     const onConnected = session.roomHandlers.get('participantConnected');
     await act(async () => {
       onConnected?.({ identity: 'carol', name: 'Carol', isSpeaking: false });
-      await vi.waitFor(() => expect(mocks.broadcastCallKey).toHaveBeenCalled());
+      await waitForAssertion(() => expect(mocks.broadcastCallKey).toHaveBeenCalled());
     });
 
     expect(mocks.broadcastCallKey).toHaveBeenCalledWith(
@@ -625,7 +628,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
 
     await act(async () => {
       onConnected?.({ identity: 'carol', name: 'Carol', isSpeaking: false });
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await flushAsync();
     });
     expect(mocks.broadcastCallKey).not.toHaveBeenCalled();
   });
@@ -637,7 +640,7 @@ describe('SFrame-Rekey & Key-Watch', () => {
 
     await act(async () => {
       onConnected?.({ identity: 'carol', name: 'Carol', isSpeaking: false });
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await flushAsync();
     });
 
     expect(session.setE2EEKey).not.toHaveBeenCalled();
@@ -676,10 +679,10 @@ describe('SFrame-Rekey & Key-Watch', () => {
     expect(result.current.sframe).toBe(false);
 
     session.e2eeEnabled = true;
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-    expect(result.current.sframe).toBe(true);
+    // Key-/Status-Watch: explizit auf den übernommenen Wert warten statt
+    // einen echten 200-ms-Sleep zu raten (Intervall im Test: 10 ms).
+    // RTL-`waitFor` (act-aware), weil hier React-State geprüft wird.
+    await waitFor(() => expect(result.current.sframe).toBe(true));
   });
 
   it('e2eeEnabled bleibt false → Initial-Poll setzt sichtbaren Hinweis', async () => {
@@ -694,10 +697,11 @@ describe('SFrame-Rekey & Key-Watch', () => {
     });
     expect(result.current.status).toBe('active');
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-    expect(result.current.notice).toBe('SFrame-E2EE konnte nicht aktiviert werden');
+    // Der Initial-Poll läuft bis zum SFRAME_ACTIVATION_TIMEOUT_MS ab; auf das
+    // Ergebnis warten statt eine feste Wanduhr-Dauer zu schlafen.
+    await waitFor(() =>
+      expect(result.current.notice).toBe('SFrame-E2EE konnte nicht aktiviert werden'),
+    );
     expect(result.current.sframe).toBe(false);
     expect(result.current.status).toBe('active');
   });
@@ -706,21 +710,21 @@ describe('SFrame-Rekey & Key-Watch', () => {
     const { session } = await startActive();
     mocks.getCallKey.mockReturnValue({ key: 'watch-key', ownerUserId: 'me', expiresAt: Date.now() + 60_000 });
 
-    await vi.waitFor(() => expect(session.setE2EEKey).toHaveBeenCalledWith('watch-key', 0));
+    await waitForAssertion(() => expect(session.setE2EEKey).toHaveBeenCalledWith('watch-key', 0));
   });
 
   it('keyFingerprint wird gesetzt und ändert sich bei Key-Wechsel', async () => {
     const { result } = await startActive();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    // Auf den asynchron gesetzten Fingerprint warten statt 30 ms zu schlafen.
+    // RTL-`waitFor` (act-aware), weil hier React-State geprüft wird.
+    await waitFor(() => expect(result.current.keyFingerprint).toMatch(/^[0-9a-f]{8}$/));
     const initial = result.current.keyFingerprint;
     expect(initial).toMatch(/^[0-9a-f]{8}$/);
 
     mocks.getCallKey.mockReturnValue({ key: 'watch-key', ownerUserId: 'me', expiresAt: Date.now() + 60_000 });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
-    });
+    // Key-Watch (10-ms-Intervall im Test) übernimmt den neuen Key; auf den
+    // tatsächlichen Wechsel warten statt eine Wanduhr-Dauer zu raten.
+    await waitFor(() => expect(result.current.keyFingerprint).not.toBe(initial));
     const rotated = result.current.keyFingerprint;
     expect(rotated).toMatch(/^[0-9a-f]{8}$/);
     expect(rotated).not.toBe(initial);

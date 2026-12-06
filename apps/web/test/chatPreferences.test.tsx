@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ChatMessage } from '@nexus/protocol';
+import { flushAsync } from './helpers/timing';
 import {
   DEFAULT_PREFERENCES,
   resetPreferencesCache,
@@ -126,7 +127,11 @@ describe('Chat-Preferences wirken im Hook', () => {
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Feste Event-Loop-Runden: der Fokus-Handler hätte Zeit zu feuern, tut es
+    // aber nicht. So bleibt die Negativ-Assertion stabil statt wanduhr-abhängig.
+    await act(async () => {
+      await flushAsync();
+    });
 
     expect(h.markConversationRead).not.toHaveBeenCalled();
   });

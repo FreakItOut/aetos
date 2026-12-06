@@ -58,7 +58,8 @@ vi.mock('../src/lib/client', () => ({
 
 import { useConversation } from '../src/hooks/useConversation';
 import { listOutboxEntries, resetOutboxStorageForTests } from '../src/lib/outbox';
-import { resetOutboxRuntimeForTests } from '../src/lib/outboxQueue';
+import { awaitOutboxIdleForTests, resetOutboxRuntimeForTests } from '../src/lib/outboxQueue';
+import { flushAsync } from './helpers/timing';
 
 const ME = '22222222-2222-4222-8222-222222222222';
 const CONV_A = 'conv-a';
@@ -178,7 +179,10 @@ describe('Outbox: StrictMode-Remount (Regression: outboxAliveRef blieb false)', 
     e2eeHoisted.instance = null;
     const { rerender } = renderHook(() => useConversation(CONV_A), { wrapper: StrictMode });
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      // Mount-/Cleanup-Läufe deterministisch zu Ende laufen lassen: feste Zahl
+      // Event-Loop-Runden statt eines echten 30-ms-Sleeps (lastabhängig).
+      await flushAsync();
+      await awaitOutboxIdleForTests();
     });
     expect(h.sendMessage).not.toHaveBeenCalled();
 
@@ -215,7 +219,8 @@ describe('Outbox: StrictMode-Remount (Regression: outboxAliveRef blieb false)', 
     // Trigger im laufenden Durchlauf und wird bewusst nur nachgeholt, wenn
     // neue Arbeit entstanden ist).
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await flushAsync();
+      await awaitOutboxIdleForTests();
     });
     expect(h.sendMessage).not.toHaveBeenCalled();
 
@@ -241,7 +246,8 @@ describe('Outbox: echtes Offline-Senden (Regression: Geräteabfrage scheiterte e
     // Mount-Läufe (hier gibt es nichts zu senden) ausklingen lassen, damit der
     // `online`-Trigger einen eigenen Durchlauf startet statt sich anzuhängen.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await flushAsync();
+      await awaitOutboxIdleForTests();
     });
 
     await act(async () => {

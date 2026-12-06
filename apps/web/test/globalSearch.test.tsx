@@ -265,7 +265,13 @@ describe('Globale Suche: Dialog', () => {
     fireEvent.submit(screen.getByTestId('global-search-input').closest('form') as HTMLFormElement);
 
     await waitFor(() => expect(screen.getAllByTestId('global-search-group')).toHaveLength(2));
-    expect(screen.getByTestId('global-search-progress').textContent).toContain('2 Treffer');
+    // Der Abschluss-Status (phase 'done') wird erst im Microtask nach dem
+    // `await execute(...)` gesetzt; die Gruppen erscheinen aber schon über
+    // `onResults`. Deshalb auf den finalen Statustext warten statt sofort
+    // gegen den noch laufenden Zwischenstand zu prüfen.
+    await waitFor(() =>
+      expect(screen.getByTestId('global-search-progress').textContent).toContain('2 Treffer'),
+    );
     expect(screen.getAllByTestId('global-search-snippet')[0]?.querySelector('mark')?.textContent).toBe(
       'Projekt',
     );

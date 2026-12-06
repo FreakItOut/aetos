@@ -167,8 +167,11 @@ describe('Benachrichtigungs-Aktionen: Composer-Fokus', () => {
     document.body.appendChild(textarea);
     const focus = vi.spyOn(textarea, 'focus');
 
+    // Fokus-Retry läuft über setTimeout(60): mit Fake-Timern deterministisch
+    // vorspulen statt auf die echte Uhr zu warten.
     vi.advanceTimersByTime(70);
     expect(focus).toHaveBeenCalled();
     textarea.remove();
+    vi.useRealTimers();
   });
 });
