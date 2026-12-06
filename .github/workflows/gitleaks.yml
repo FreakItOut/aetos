@@ -25,5 +25,9 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Repo-Konfiguration mit eng begrenzter Allowlist für den bekannten
+          # Fehlalarm in apps/web/src/chat/safetyVerification.ts. Ohne diesen
+          # Pfad nutzt die Action nur die eingebaute Standard-Regelsammlung.
+          GITLEAKS_CONFIG: ${{ github.workspace }}/.gitleaks.toml
           GITLEAKS_ENABLE_COMMENTS: 'false'
           GITLEAKS_ENABLE_SUMMARY: 'true'

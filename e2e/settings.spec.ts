@@ -447,12 +447,27 @@ test.describe('Einstellungen 0.6', () => {
       });
       const security = alice.page.getByTestId('settings-section-security');
       await expect(security).toBeVisible({ timeout: 30_000 });
-      await expect(security.getByText('Geräte', { exact: true })).toBeVisible({
-        timeout: 30_000,
+
+      // Es gibt zwei „Geräte"-Bereiche (Dashboard-Karte + alte Geräte-Sektion)
+      // mit identischem Heading. Die Karte wird daher über ihren eindeutigen
+      // Karteninhalt adressiert.
+      const devicesCard = security.locator('section.nx-card').filter({
+        has: security.getByTestId('security-devices-active'),
       });
-      await expect(security.getByText('Aktive Sitzungen', { exact: true })).toBeVisible();
-      // Der aktuelle Browser taucht als Gerät auf (mindestens ein Eintrag).
-      await expect(security.locator('li').first()).toBeVisible({ timeout: 30_000 });
+      await expect(devicesCard).toHaveCount(1);
+      await expect(devicesCard).toBeVisible({ timeout: 30_000 });
+      await expect(devicesCard).toContainText('Geräte');
+      await expect(devicesCard.getByTestId('security-devices-current')).toBeVisible();
+
+      await expect(
+        security.getByRole('heading', { level: 2, name: 'Aktive Sitzungen', exact: true }),
+      ).toBeVisible();
+
+      // Die eigentliche Geräteliste (alte Sektion) ist weiterhin erreichbar.
+      const deviceList = security.locator('#settings-devices-anchor').locator('..');
+      await expect(deviceList).toBeVisible({ timeout: 30_000 });
+      await expect(deviceList.locator('li').first()).toBeVisible();
+
       await expect(alice.page.getByTestId('settings-section-desktop')).toHaveCount(0);
     } finally {
       await closeUsers(alice);

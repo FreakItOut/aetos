@@ -1,0 +1,28 @@
+# Gitleaks-Konfiguration für dieses Repository.
+#
+# Erweitert die eingebaute Standard-Regelsammlung (es wird KEINE Regel
+# deaktiviert). Ergänzt wird ausschließlich eine eng begrenzte Allowlist für
+# einen nachgewiesenen Fehlalarm.
+
+[extend]
+useDefault = true
+
+# Fehlalarm: `generic-api-key` schlägt auf den localStorage-Schlüsselnamen
+# `SAFETY_VERIFIED_STORAGE_NAMESPACE = 'nexus.safety.verified.v2'` an. Das ist kein
+# Secret, sondern ein konstanter Namespace-/Versionsbezeichner für lokal
+# gespeicherte Safety-Number-Bestätigungen (E2EE-Verifikation) in
+# `apps/web/src/chat/safetyVerification.ts`.
+#
+# Bewusst eng gefasst:
+#  - `targetRules`: nur die Regel `generic-api-key` (kein globales Allowlisting,
+#    andere Regeln greifen in dieser Datei unverändert).
+#  - `paths`: nur diese eine Datei.
+#  - `regexTarget = "line"`: nur Zeilen mit exakt diesem Bezeichner.
+# Ein echtes Secret in derselben Datei (z. B. ein Token in einer anderen Zeile)
+# wird weiterhin gemeldet.
+[[allowlists]]
+description = "Fehlalarm: localStorage-Key-Name 'nexus.safety.verified.v2' ist kein Secret"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)apps/web/src/chat/safetyVerification\.ts$''']
+regexTarget = "line"
+regexes = ['''SAFETY_VERIFIED_STORAGE_NAMESPACE\s*=\s*['"]nexus\.safety\.verified\.v2['"]''']
