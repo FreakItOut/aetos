@@ -172,6 +172,25 @@ test.describe('Einstellungen 0.6', () => {
 
       const quiet = alice.page.getByTestId('quiet-hours-enabled');
       await expect(quiet).toHaveAttribute('aria-checked', 'false');
+      // Ungelesen-Zähler (Titel/Favicon) ist standardmäßig an und persistiert.
+      const unreadBadge = alice.page.getByTestId('notifications-unread-badge');
+      await expect(unreadBadge).toHaveAttribute('aria-checked', 'true');
+      await unreadBadge.click();
+      await expect(unreadBadge).toHaveAttribute('aria-checked', 'false');
+      await expect
+        .poll(() =>
+          alice.page.evaluate(() => {
+            const raw = localStorage.getItem('nexus.preferences');
+            if (raw === null) return null;
+            const parsed = JSON.parse(raw) as {
+              data?: { notifications?: { unreadBadge?: boolean } };
+            };
+            return parsed.data?.notifications?.unreadBadge ?? null;
+          }),
+        )
+        .toBe(false);
+      await unreadBadge.click();
+      await expect(unreadBadge).toHaveAttribute('aria-checked', 'true');
       await quiet.click();
       await expect(quiet).toHaveAttribute('aria-checked', 'true');
       await alice.page.getByTestId('quiet-hours-from').fill('23:15');

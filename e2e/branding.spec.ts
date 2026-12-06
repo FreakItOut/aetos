@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { closeUsers, ensureSidebar, registerUser } from './helpers';
+import { closeUsers, createDm, ensureSidebar, openDm, registerUser, sendMessage } from './helpers';
 
 async function expectNoHorizontalOverflow(page: Page, label: string): Promise<void> {
   const overflow = await page.evaluate(
@@ -121,6 +122,31 @@ test.describe('Branding Aetos', () => {
       await expect(lockup).toContainText('Aetos');
     } finally {
       await closeUsers(alice);
+    }
+  });
+
+  test('Fenstertitel: „(1) Aetos“ bei ungelesener Nachricht, sonst „Aetos“', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+
+    const alice = await registerUser(browser, 'alice');
+    const bob = await registerUser(browser, 'bob');
+
+    try {
+      await createDm(bob, alice);
+      await expect(alice.page).toHaveTitle('Aetos');
+
+      const marker = `branding-badge-${randomBytes(4).toString('hex')}`;
+      await sendMessage(bob.page, marker);
+      await expect(alice.page).toHaveTitle('(1) Aetos', { timeout: 60_000 });
+
+      // Nach dem Lesen wieder der reine Markenname.
+      await openDm(alice.page, bob.displayName);
+      await expect(alice.page.getByText(marker, { exact: true })).toBeVisible({ timeout: 45_000 });
+      await expect(alice.page).toHaveTitle('Aetos', { timeout: 60_000 });
+    } finally {
+      await closeUsers(alice, bob);
     }
   });
 });
