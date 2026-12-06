@@ -1163,6 +1163,128 @@ input[type='time'].input {
   overflow-wrap: anywhere;
 }
 
+/* Selbsttest (Startup + Dashboard) */
+.selftest-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--nx-card-pad, 20px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.024), transparent 46%),
+    var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.selftest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.selftest-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.selftest-title .card-title {
+  font-size: 15px;
+}
+
+.selftest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.selftest-meta {
+  margin: 0;
+}
+
+.selftest-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.selftest-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.selftest-item.selftest-ok {
+  border-left-color: rgba(52, 211, 153, 0.75);
+}
+
+.selftest-item.selftest-warn {
+  border-left-color: rgba(251, 191, 36, 0.75);
+}
+
+.selftest-item.selftest-bad {
+  border-left-color: rgba(251, 113, 133, 0.8);
+}
+
+.selftest-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.selftest-item-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.6px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selftest-item-head .badge {
+  flex: none;
+  margin-left: auto;
+}
+
+.selftest-item-detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.selftest-item-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.selftest-item-action .btn {
+  white-space: normal;
+}
+
+.selftest-item-error {
+  color: #fda4af;
+  font-size: 11.3px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 /* Systemzustand */
 .health-summary {
   display: flex;

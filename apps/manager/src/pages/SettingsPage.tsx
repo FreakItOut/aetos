@@ -25,6 +25,7 @@ import { PreferencesPanel } from '../components/PreferencesPanel';
 import { LanTrustHint } from '../components/LanTrustHint';
 import { TailscalePanel } from '../components/TailscalePanel';
 import { AppUpdateCard } from '../components/AppUpdateCard';
+import { ServiceCard } from '../components/ServiceCard';
 import { confirmAction, usePreferences } from '../lib/preferences';
 import { API_VERSION, APP_VERSION, SERVER_VERSION } from '../lib/version';
 
@@ -320,6 +321,8 @@ export function SettingsPage({ probe }: { probe: EnvProbe }): ReactNode {
           </div>
         )}
       </Card>
+
+      <ServiceCard />
 
       <Card title="Firewall" description="Windows-Firewall-Regeln für die Server-Ports.">
         {firewallError !== null ? <Alert>{firewallError}</Alert> : null}

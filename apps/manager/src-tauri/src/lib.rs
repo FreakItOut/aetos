@@ -19,9 +19,12 @@ mod http;
 mod install;
 mod livekit_config;
 pub mod native;
+mod native_actions;
 mod pairing;
 mod probe;
 mod secrets;
+mod selftest;
+mod service;
 mod settings;
 mod shell_open;
 mod support;
@@ -43,12 +46,15 @@ use model::{
 
 pub struct ManagerState {
     data_dir: Mutex<PathBuf>,
+    /// Zuletzt ermittelter Selbsttest (beim Start einmal automatisch).
+    self_test: Mutex<Option<selftest::SelfTestReport>>,
 }
 
 impl ManagerState {
     fn new() -> Self {
         Self {
             data_dir: Mutex::new(config::default_data_dir()),
+            self_test: Mutex::new(None),
         }
     }
 
@@ -58,6 +64,14 @@ impl ManagerState {
 
     fn set_data_dir(&self, path: PathBuf) {
         *self.data_dir.lock().expect("ManagerState") = path;
+    }
+
+    fn cached_self_test(&self) -> Option<selftest::SelfTestReport> {
+        self.self_test.lock().expect("ManagerState").clone()
+    }
+
+    fn store_self_test(&self, report: selftest::SelfTestReport) {
+        *self.self_test.lock().expect("ManagerState") = Some(report);
     }
 }
 
@@ -463,6 +477,16 @@ async fn set_native_autostart(
         if config.mode != model::Mode::Native {
             return Err("Autostart ist nur im Native-Modus verfügbar.".into());
         }
+        // Kein doppelter Start: Bei installiertem Dienst übernimmt dieser
+        // Autostart und Watchdog; die Tasks bleiben dann deaktiviert.
+        if enabled && service::installed() {
+            return Err(
+                "Der Windows-Dienst 'AetosServer' ist installiert und startet den Server bereits. \
+                 Erst den Dienst entfernen (Einstellungen > Windows-Dienst), dann den \
+                 Autostart-Task wieder aktivieren."
+                    .into(),
+            );
+        }
         let exe = std::env::current_exe().map_err(|error| format!("Exe-Pfad: {error}"))?;
         if enabled {
             tasks::create_autostart(&exe)?;
@@ -476,6 +500,70 @@ async fn set_native_autostart(
     })
     .await
     .map_err(|error| format!("setNativeAutostart: {error}"))?
+}
+
+#[tauri::command(rename = "repairTasks", rename_all = "camelCase")]
+async fn repair_tasks(app: AppHandle) -> Result<tasks::EnsureReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let data_dir = state.data_dir();
+        let exe = tasks::manager_exe();
+        Ok(tasks::ensure_tasks(&data_dir, &exe))
+    })
+    .await
+    .map_err(|error| format!("repairTasks: {error}"))?
+}
+
+/// Prüft die Nexus-Tasks (Soll/Ist) ohne zu ändern.
+#[tauri::command(rename = "taskStatus", rename_all = "camelCase")]
+async fn task_status(app: AppHandle) -> Result<tasks::EnsureReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let data_dir = state.data_dir();
+        let exe = tasks::manager_exe();
+        Ok(tasks::task_status(&data_dir, &exe))
+    })
+    .await
+    .map_err(|error| format!("taskStatus: {error}"))?
+}
+
+/// Führt den Selbsttest aus und cached das Ergebnis. `refresh = false` liefert
+/// das Start-Ergebnis ohne erneute Prüfung.
+#[tauri::command(rename = "selfTest", rename_all = "camelCase")]
+async fn self_test(app: AppHandle, refresh: Option<bool>) -> Result<selftest::SelfTestReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        if refresh == Some(false) {
+            if let Some(cached) = state.cached_self_test() {
+                return Ok(cached);
+            }
+        }
+        let data_dir = state.data_dir();
+        let config = current_config(&state)?;
+        let exe = tasks::manager_exe();
+        let report = selftest::run_self_test(&config, &data_dir, &exe);
+        state.store_self_test(report.clone());
+        Ok(report)
+    })
+    .await
+    .map_err(|error| format!("selfTest: {error}"))?
+}
+
+/// Führt den Selbsttest aus und repariert anschließend abweichende Tasks.
+#[tauri::command(rename = "repairAndSelfTest", rename_all = "camelCase")]
+async fn repair_and_self_test(app: AppHandle) -> Result<selftest::SelfTestReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let data_dir = state.data_dir();
+        let config = current_config(&state)?;
+        let exe = tasks::manager_exe();
+        let _ = tasks::ensure_tasks(&data_dir, &exe);
+        let report = selftest::run_self_test(&config, &data_dir, &exe);
+        state.store_self_test(report.clone());
+        Ok(report)
+    })
+    .await
+    .map_err(|error| format!("repairAndSelfTest: {error}"))?
 }
 
 #[tauri::command(rename = "checkUpdate", rename_all = "camelCase")]
@@ -774,6 +862,77 @@ fn get_mode(app: AppHandle) -> Result<model::Mode, String> {
     Ok(current_config(&state)?.mode)
 }
 
+// ── Windows-Dienst (optional, UAC) ───────────────────────────────────────
+
+#[tauri::command(rename = "serviceStatus", rename_all = "camelCase")]
+async fn service_status(app: AppHandle) -> Result<service::ServiceInstallStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let plan = service::ServicePlan::current_exe()?;
+        Ok(service::status(
+            &service::ElevatedBackend,
+            &plan,
+            &state.data_dir(),
+        ))
+    })
+    .await
+    .map_err(|error| format!("serviceStatus: {error}"))?
+}
+
+#[tauri::command(rename = "installService", rename_all = "camelCase")]
+async fn install_service(app: AppHandle) -> Result<service::ServiceInstallStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let plan = service::ServicePlan::current_exe()?;
+        service::install(&service::ElevatedBackend, &plan, &state.data_dir())
+    })
+    .await
+    .map_err(|error| format!("installService: {error}"))?
+}
+
+#[tauri::command(rename = "uninstallService", rename_all = "camelCase")]
+async fn uninstall_service(app: AppHandle) -> Result<service::ServiceInstallStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let plan = service::ServicePlan::current_exe()?;
+        service::uninstall(&service::ElevatedBackend, &plan, &state.data_dir())
+    })
+    .await
+    .map_err(|error| format!("uninstallService: {error}"))?
+}
+
+// ── Einzel-Dienststeuerung (Whitelist) ──────────────────────────────────
+
+#[tauri::command(rename = "nativeServiceControls", rename_all = "camelCase")]
+async fn native_service_controls(
+    app: AppHandle,
+) -> Result<Vec<native_actions::ServiceControlInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let config = current_config(&state)?;
+        Ok(native_actions::statuses(&config, &bundle_dir(&app)))
+    })
+    .await
+    .map_err(|error| format!("nativeServiceControls: {error}"))?
+}
+
+#[tauri::command(rename = "nativeServiceAction", rename_all = "camelCase")]
+async fn native_service_action(
+    app: AppHandle,
+    name: String,
+    action: String,
+) -> Result<native_actions::ServiceActionResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagerState>();
+        let config = current_config(&state)?;
+        let result = native_actions::run(&config, &bundle_dir(&app), &name, &action)?;
+        emit_native_changed(&app, &config, &bundle_dir(&app));
+        Ok(result)
+    })
+    .await
+    .map_err(|error| format!("nativeServiceAction: {error}"))?
+}
+
 fn emit_native_changed(app: &AppHandle, config: &ServerConfig, bundle: &PathBuf) {
     let status = native::status(config, bundle);
     let _ = app.emit("native:changed", status);
@@ -818,6 +977,39 @@ pub fn run() {
             }
         }))
         .manage(ManagerState::new())
+        .setup(|app| {
+            // Nach dem Konfig-Load: Tasks gegen das Soll prüfen/heilen und den
+            // Selbsttest einmal ausführen. Fehler dürfen den Start nie
+            // verhindern; der Zustand ist später über die Commands abrufbar.
+            let handle = app.handle().clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                let state = handle.state::<ManagerState>();
+                let data_dir = state.data_dir();
+                let exe = tasks::manager_exe();
+                let report = tasks::ensure_tasks(&data_dir, &exe);
+                if report.problems > 0 {
+                    eprintln!(
+                        "[tasks] {} von {} Nexus-Tasks fehlerhaft ({} repariert)",
+                        report.problems,
+                        report.entries.len(),
+                        report.repaired
+                    );
+                }
+                if let Ok(config) = config::load_manager_config(&data_dir) {
+                    let selftest = selftest::run_self_test(&config, &data_dir, &exe);
+                    state.store_self_test(selftest.clone());
+                    if !selftest.all_ok() {
+                        eprintln!(
+                            "[selftest] {} ({} Probleme, {} Warnungen)",
+                            selftest.summary(),
+                            selftest.problems,
+                            selftest.warnings
+                        );
+                    }
+                }
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             probe,
             prepare_server,
@@ -851,6 +1043,10 @@ pub fn run() {
             set_backup_schedule,
             native_autostart_status,
             set_native_autostart,
+            repair_tasks,
+            task_status,
+            self_test,
+            repair_and_self_test,
             check_update,
             apply_update,
             rollback_update,
@@ -874,6 +1070,11 @@ pub fn run() {
             native_status,
             native_probe,
             native_logs,
+            native_service_controls,
+            native_service_action,
+            service_status,
+            install_service,
+            uninstall_service,
             get_mode
         ])
         .run(tauri::generate_context!())

@@ -11,6 +11,8 @@ const ipc = vi.hoisted(() => ({
   nativeStatus: vi.fn(),
   nativeLogs: vi.fn(),
   nativeAutostartStatus: vi.fn(),
+  nativeServiceControls: vi.fn(),
+  nativeServiceAction: vi.fn(),
   applyFirewall: vi.fn(),
   subscribeEvent: vi.fn((_event: string, _handler: (payload: unknown) => void) => () => undefined),
 }));
@@ -48,6 +50,32 @@ beforeEach(() => {
   });
   ipc.nativeLogs.mockResolvedValue(['line one', 'line two']);
   ipc.nativeAutostartStatus.mockResolvedValue({ supported: true, enabled: false, taskName: 'NexusServer' });
+  ipc.nativeServiceControls.mockResolvedValue([
+    {
+      name: 'postgres',
+      supported: true,
+      managed: true,
+      running: true,
+      pid: 1235,
+      actions: ['stop', 'start', 'restart'],
+    },
+    {
+      name: 'api',
+      supported: true,
+      managed: true,
+      running: true,
+      pid: 1234,
+      actions: ['stop'],
+      reason: 'Einzelstart nicht unterstützt: Der API-Prozess braucht Env/Tokens aus dem Stack-Start.',
+    },
+  ]);
+  ipc.nativeServiceAction.mockResolvedValue({
+    name: 'postgres',
+    action: 'restart',
+    ok: true,
+    pid: 999,
+    message: 'postgres neu gestartet (PID 1235 → 999).',
+  });
   ipc.applyFirewall.mockResolvedValue(undefined);
 });
 
@@ -286,5 +314,67 @@ describe('NativePanel', () => {
 
     fireEvent.click(screen.getByTestId('native-prepare'));
     await waitFor(() => expect(ipc.nativePrepare).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('NativePanel – Einzel-Dienststeuerung', () => {
+  it('zeigt nur die möglichen Aktionen je Dienst', async () => {
+    render(<NativePanel />);
+    await screen.findByTestId('native-service-controls');
+
+    // postgres: Start/Restart/Stop möglich.
+    expect((screen.getByTestId('service-start-postgres') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('service-restart-postgres') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('service-stop-postgres') as HTMLButtonElement).disabled).toBe(false);
+
+    // api: kein Einzelstart (Env/Tokens kommen aus dem Stack-Start).
+    expect((screen.getByTestId('service-start-api') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('service-restart-api') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('service-stop-api') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('fragt vor stop/restart nach, führt aus und aktualisiert den Status', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<NativePanel />);
+    await screen.findByTestId('native-service-controls');
+    const statusCalls = ipc.nativeStatus.mock.calls.length;
+
+    fireEvent.click(screen.getByTestId('service-restart-postgres'));
+
+    await waitFor(() =>
+      expect(ipc.nativeServiceAction).toHaveBeenCalledWith('postgres', 'restart'),
+    );
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    const result = await screen.findByTestId('service-result-postgres');
+    expect(result.textContent).toContain('neu gestartet');
+    await waitFor(() =>
+      expect(ipc.nativeStatus.mock.calls.length).toBeGreaterThan(statusCalls),
+    );
+  });
+
+  it('startet ohne Rückfrage', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<NativePanel />);
+    await screen.findByTestId('native-service-controls');
+
+    fireEvent.click(screen.getByTestId('service-start-postgres'));
+    await waitFor(() =>
+      expect(ipc.nativeServiceAction).toHaveBeenCalledWith('postgres', 'start'),
+    );
+    expect(window.confirm).not.toHaveBeenCalled();
+  });
+
+  it('zeigt den Backend-Fehler "nicht unterstützt" an', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    ipc.nativeServiceAction.mockRejectedValueOnce(
+      new Error('Dienststeuerung für \'caddy\' wird nicht unterstützt.'),
+    );
+    render(<NativePanel />);
+    await screen.findByTestId('native-service-controls');
+
+    fireEvent.click(screen.getByTestId('service-stop-postgres'));
+    const result = await screen.findByTestId('service-result-postgres');
+    expect(result.getAttribute('data-state')).toBe('error');
+    expect(result.textContent).toContain('nicht unterstützt');
   });
 });

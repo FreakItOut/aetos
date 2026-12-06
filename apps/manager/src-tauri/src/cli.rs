@@ -20,12 +20,35 @@ const BACKUP_FLAG: &str = crate::tasks::BACKUP_FLAG;
 /// `Some(Exit-Code)`, wenn ein Headless-Flag gesetzt ist; sonst `None`
 /// (normale GUI).
 pub fn run(args: &[String]) -> Option<i32> {
+    if args.iter().any(|arg| arg == crate::service::SERVICE_FLAG) {
+        return Some(run_service(args));
+    }
     let autostart = args.iter().any(|arg| arg == AUTOSTART_FLAG);
     let backup = args.iter().any(|arg| arg == BACKUP_FLAG);
     if !autostart && !backup {
         return None;
     }
     Some(execute(args, autostart, backup))
+}
+
+/// Dienst-Modus: keine UI, Logging nach `<dataDir>\service.log`.
+fn run_service(args: &[String]) -> i32 {
+    let data_dir = data_dir_from(args);
+    let log = crate::service::log_path(&data_dir);
+    let config = match config::load_manager_config(&data_dir) {
+        Ok(config) => config,
+        Err(error) => {
+            log_line(
+                &log,
+                &format!(
+                    "Abbruch: manager.json in {} nicht lesbar: {error}",
+                    data_dir.display()
+                ),
+            );
+            return EXIT_FAILURE;
+        }
+    };
+    crate::service::run_loop(&config, &data_dir)
 }
 
 fn data_dir_from(args: &[String]) -> PathBuf {
@@ -140,6 +163,27 @@ mod tests {
     fn flags_select_headless_mode() {
         assert_eq!(run(&[]), None);
         assert_eq!(run(&["--other".into()]), None);
+    }
+
+    #[test]
+    fn service_flag_is_recognized_before_tasks() {
+        // `--native-service` wählt den Dienst-Loop, nicht die GUI und nicht die
+        // Autostart-/Backup-Pfade. Abbrechbar über ein ungültiges Datenverzeichnis.
+        let dir = std::env::temp_dir().join(format!("nexus-cli-service-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let code = run(&[
+            "--native-service".into(),
+            "--dir".into(),
+            dir.to_string_lossy().to_string(),
+        ]);
+        assert_eq!(code, Some(EXIT_FAILURE));
+        // Log wurde geschrieben (dienst-Modus protokolliert vor dem Start).
+        let log = crate::service::log_path(&dir);
+        assert!(log.is_file(), "service.log fehlt: {}", log.display());
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(text.contains("manager.json"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

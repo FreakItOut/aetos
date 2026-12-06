@@ -242,6 +242,78 @@ export interface NativeStartResult {
   warnings?: string[] | undefined;
 }
 
+// ── Windows-Dienst (optional, UAC) ────────────────────────────────────────
+
+export type ServiceRunState = 'notInstalled' | 'running' | 'starting' | 'stopped' | 'unknown';
+
+export interface ServiceInstallStatus {
+  supported: boolean;
+  installed: boolean;
+  state: ServiceRunState;
+  name: string;
+  displayName: string;
+  /** Kommandozeile des Dienstes (nur Anzeige). */
+  binary: string;
+  /** `true`, wenn Autostart/Watchdog-Tasks noch aktiv sind (Fallback). */
+  tasksActive: boolean;
+  /** `false`, wenn das Dienstkonto den Datenordner nicht lesen darf. */
+  accountReady: boolean;
+  accountHint?: string | undefined;
+  logPath: string;
+}
+
+/** Status des Windows-Dienstes `AetosServer` (nur lesend, ohne UAC). */
+export function serviceStatus(): Promise<ServiceInstallStatus> {
+  return call<ServiceInstallStatus>('serviceStatus');
+}
+
+/** Installiert den Dienst (ein UAC-Dialog) und deaktiviert die Tasks. */
+export function installService(): Promise<ServiceInstallStatus> {
+  return call<ServiceInstallStatus>('installService');
+}
+
+/** Entfernt den Dienst (ein UAC-Dialog) und aktiviert die Tasks wieder. */
+export function uninstallService(): Promise<ServiceInstallStatus> {
+  return call<ServiceInstallStatus>('uninstallService');
+}
+
+// ── Einzel-Dienststeuerung (Whitelist) ──────────────────────────────────
+
+export type NativeServiceName = 'postgres' | 'garnet' | 'seaweedfs' | 'livekit' | 'api';
+export type NativeServiceAction = 'start' | 'stop' | 'restart';
+
+export interface NativeServiceControl {
+  name: NativeServiceName;
+  supported: boolean;
+  /** PID stammt aus der Manager-Datei und lebt unter `native/bin`. */
+  managed: boolean;
+  running: boolean;
+  pid: number | null;
+  actions: NativeServiceAction[];
+  reason?: string | undefined;
+}
+
+export interface NativeServiceActionResult {
+  name: string;
+  action: string;
+  ok: boolean;
+  pid: number | null;
+  message: string;
+}
+
+/** Welche Einzelaktionen sind je Dienst möglich? (nur lesend) */
+export function nativeServiceControls(): Promise<NativeServiceControl[]> {
+  return call<NativeServiceControl[]>('nativeServiceControls');
+}
+
+/** Führt genau eine Whitelist-Aktion auf einem Manager-Prozess aus. */
+export function nativeServiceAction(
+  name: NativeServiceName,
+  action: NativeServiceAction,
+): Promise<NativeServiceActionResult> {
+  return call<NativeServiceActionResult>('nativeServiceAction', { name, action });
+}
+
 export interface NativeAutostartStatus {
   supported: boolean;
   enabled: boolean;
@@ -637,6 +709,71 @@ export function setNativeAutostart(enabled: boolean): Promise<NativeAutostartRes
 
 export function installDocker(): Promise<void> {
   return call<void>('installDocker');
+}
+
+// ── Selbsttest + Task-Selbstheilung ───────────────────────────────────────
+
+export type SelfTestLevel = 'ok' | 'warn' | 'bad';
+
+export interface SelfTestItem {
+  id: string;
+  level: SelfTestLevel;
+  title: string;
+  detail: string;
+  action: string | null;
+}
+
+export interface SelfTestReport {
+  checkedAt: string;
+  level: SelfTestLevel;
+  problems: number;
+  warnings: number;
+  items: SelfTestItem[];
+}
+
+export type TaskHealth = 'ok' | 'repaired' | 'missing' | 'mismatch' | 'error';
+
+export interface TaskReport {
+  name: string;
+  status: TaskHealth;
+  detail: string;
+  expectedAction: string;
+  actualAction: string | null;
+  hidden: boolean | null;
+  problems: string[];
+  repaired: boolean;
+}
+
+export interface TaskEnsureReport {
+  supported: boolean;
+  checkedAt: string;
+  repaired: number;
+  healthy: number;
+  problems: number;
+  entries: TaskReport[];
+}
+
+/**
+ * Führt den Selbsttest aus. `refresh = false` liefert das beim Start
+ * ermittelte Ergebnis ohne erneute Prüfung.
+ */
+export function selfTest(refresh = true): Promise<SelfTestReport> {
+  return call<SelfTestReport>('selfTest', { refresh });
+}
+
+/** Prüft die Nexus-Tasks (Soll/Ist) ohne Änderungen. */
+export function taskStatus(): Promise<TaskEnsureReport> {
+  return call<TaskEnsureReport>('taskStatus');
+}
+
+/** Setzt abweichende Nexus-Tasks neu (Aktion + Hidden, Trigger bleiben). */
+export function repairTasks(): Promise<TaskEnsureReport> {
+  return call<TaskEnsureReport>('repairTasks');
+}
+
+/** Selbsttest nach der Task-Reparatur (ein Aufruf für die UI). */
+export function repairAndSelfTest(): Promise<SelfTestReport> {
+  return call<SelfTestReport>('repairAndSelfTest');
 }
 
 export type ProgressEvent =

@@ -27,6 +27,7 @@ import { Icon } from '../components/icons';
 import { PairingPanel } from '../components/PairingPanel';
 import { NativePanel } from '../components/NativePanel';
 import { SystemHealthPanel } from '../components/SystemHealthPanel';
+import { SelfTestPanel } from '../components/SelfTestPanel';
 import { ConfigPanel } from '../components/ConfigPanel';
 import {
   LOG_LIMITS,
@@ -276,6 +277,8 @@ export function Dashboard({
 
       {statusError !== null ? <Alert>{statusError}</Alert> : null}
       {actionError !== null ? <Alert>{actionError}</Alert> : null}
+
+      <SelfTestPanel onRestartStack={() => void runAction('restart')} />
 
       <SystemHealthPanel />
 

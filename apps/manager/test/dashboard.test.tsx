@@ -26,6 +26,10 @@ const ipc = vi.hoisted(() => ({
   nativeLogs: vi.fn(),
   nativeAutostartStatus: vi.fn(),
   installDocker: vi.fn(),
+  selfTest: vi.fn(),
+  repairTasks: vi.fn(),
+  repairAndSelfTest: vi.fn(),
+  runOpsAction: vi.fn(),
   subscribeEvent: vi.fn(() => () => undefined),
 }));
 
@@ -64,6 +68,20 @@ beforeEach(() => {
   ipc.nativeStart.mockResolvedValue(undefined);
   ipc.nativeStop.mockResolvedValue(undefined);
   ipc.nativeRestart.mockResolvedValue(undefined);
+  ipc.selfTest.mockResolvedValue({
+    checkedAt: '2026-12-06T00:00:00Z',
+    level: 'ok',
+    problems: 0,
+    warnings: 0,
+    items: [],
+  });
+  ipc.repairAndSelfTest.mockResolvedValue({
+    checkedAt: '2026-12-06T00:00:00Z',
+    level: 'ok',
+    problems: 0,
+    warnings: 0,
+    items: [],
+  });
 });
 
 describe('Dashboard', () => {
@@ -130,5 +148,24 @@ describe('Dashboard', () => {
     ipc.stackStatus.mockRejectedValueOnce(new Error('Docker offline'));
     render(<Dashboard />);
     await waitFor(() => expect(screen.getByText(/Docker offline/)).toBeTruthy());
+  });
+
+  it('zeigt die Selbsttest-Karte mit Ampel-Zusammenfassung', async () => {
+    ipc.selfTest.mockResolvedValue({
+      checkedAt: '2026-12-06T00:00:00Z',
+      level: 'bad',
+      problems: 2,
+      warnings: 0,
+      items: [
+        { id: 'local-backup', level: 'bad', title: 'Lokales Backup', detail: '70 h alt', action: 'backupNow' },
+        { id: 'cert', level: 'bad', title: 'TLS-Zertifikat', detail: '3 Tage', action: 'certRenew' },
+      ],
+    });
+    render(<Dashboard />);
+    await waitFor(() =>
+      expect(screen.getByTestId('selftest-summary').textContent).toContain('2 Probleme'),
+    );
+    expect(screen.getByTestId('selftest')).toBeTruthy();
+    expect(screen.getByTestId('selftest-refresh').textContent).toContain('Jetzt prüfen');
   });
 });

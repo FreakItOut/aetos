@@ -6,17 +6,23 @@ import {
   nativePrepare,
   nativeProbe,
   nativeRestart,
+  nativeServiceAction,
+  nativeServiceControls,
   nativeStart,
   nativeStatus,
   nativeStop,
   subscribeEvent,
   type NativeComponent,
   type NativeProbe,
+  type NativeServiceAction,
+  type NativeServiceControl,
+  type NativeServiceName,
   type NativeStatus,
 } from '../lib/ipc';
 import { Alert, Button, Card, EmptyState, ProgressBar, StatusRow, Toggle, type Lamp } from './ui';
 import { Icon } from './icons';
 import { withTimeout } from '../lib/timeout';
+import { confirmAction, usePreferences } from '../lib/preferences';
 
 const IPC_TIMEOUT_MS = 5000;
 const START_TIMEOUT_MS = 180_000;
@@ -53,6 +59,7 @@ export function NativePanel({
   onFirewallActiveChange,
   onOpenSettings,
 }: NativePanelProps = {}): ReactNode {
+  const { preferences } = usePreferences();
   const [probe, setProbe] = useState<NativeProbe | null>(null);
   const [status, setStatus] = useState<NativeStatus | null>(null);
   const [components, setComponents] = useState<NativeComponent[]>(
@@ -71,6 +78,24 @@ export function NativePanel({
   const [logsService, setLogsService] = useState('api');
   const [logs, setLogs] = useState<string[]>([]);
   const [logsError, setLogsError] = useState<string | null>(null);
+  const [controls, setControls] = useState<NativeServiceControl[]>([]);
+  const [controlsError, setControlsError] = useState<string | null>(null);
+  const [serviceRun, setServiceRun] = useState<{
+    name: NativeServiceName;
+    pending: boolean;
+    result?: string;
+    error?: string;
+  } | null>(null);
+
+  const loadControls = useCallback(async (): Promise<void> => {
+    try {
+      setControls(await nativeServiceControls());
+      setControlsError(null);
+    } catch (cause) {
+      setControls([]);
+      setControlsError(cause instanceof Error ? cause.message : null);
+    }
+  }, []);
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
@@ -84,15 +109,20 @@ export function NativePanel({
         setComponents(nextProbe.components);
       }
       setError(null);
+      await loadControls();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : TIMEOUT_MESSAGE);
     }
-  }, []);
+  }, [loadControls]);
 
   useEffect(() => {
     void refresh();
     return subscribeEvent('native:changed', () => void refresh());
   }, [refresh]);
+
+  useEffect(() => {
+    void loadControls();
+  }, [loadControls]);
 
   useEffect(() => {
     void nativeAutostartStatus()
@@ -167,6 +197,45 @@ export function NativePanel({
       setError(messageOf(cause, action === 'stop' ? 'Stoppen fehlgeschlagen.' : 'Start fehlgeschlagen.'));
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function runServiceAction(
+    name: NativeServiceName,
+    action: NativeServiceAction,
+  ): Promise<void> {
+    if (
+      action !== 'start' &&
+      !confirmAction(
+        preferences,
+        `${name} ${action === 'stop' ? 'wirklich stoppen' : 'wirklich neu starten'}? Der Dienst wird kurz nicht erreichbar sein.`,
+      )
+    ) {
+      return;
+    }
+    setServiceRun({ name, pending: true });
+    setControlsError(null);
+    try {
+      const result = await withTimeout(
+        nativeServiceAction(name, action),
+        ACTION_TIMEOUT_MS,
+        TIMEOUT_MESSAGE,
+      );
+      setServiceRun({
+        name,
+        pending: false,
+        result: result.message,
+        ...(result.ok ? {} : { error: result.message }),
+      });
+    } catch (cause) {
+      setServiceRun({
+        name,
+        pending: false,
+        error: `${cause instanceof Error ? cause.message : 'Dienst-Aktion fehlgeschlagen.'} \
+Was tun? Nur Manager-eigene Prozesse lassen sich einzeln steuern; sonst Server neu starten.`,
+      });
+    } finally {
+      await refresh();
     }
   }
 
@@ -346,6 +415,83 @@ export function NativePanel({
             />
           ))}
         </div>
+      </Card>
+
+      <Card
+        title="Einzelne Dienste"
+        description="Nur die eigenen Manager-Prozesse; Start/Restart nur als Reparatur im laufenden Stack."
+      >
+        {controlsError !== null ? <Alert>{controlsError}</Alert> : null}
+        {controls.length === 0 ? (
+          <p className="muted">Dienststeuerung wird geladen … (nur im Native-Modus verfügbar)</p>
+        ) : (
+          <div className="stack" data-testid="native-service-controls">
+            {controls.map((control) => {
+              const active = serviceRun?.name === control.name;
+              const canStop = control.actions.includes('stop') && control.managed && control.running;
+              const canStart = control.actions.includes('start') && running;
+              const canRestart = control.actions.includes('restart') && running;
+              return (
+                <div className="list-row" key={control.name} data-testid={`service-control-${control.name}`}>
+                  <span className={`lamp ${control.running ? 'lamp-ok' : 'lamp-idle'}`} aria-hidden="true" />
+                  <span>{control.name}</span>
+                  <span className="service-meta">
+                    {control.running ? 'läuft' : control.managed ? 'gestoppt' : 'nicht verwaltet'}
+                    {control.pid !== null ? ` · PID ${control.pid}` : ''}
+                  </span>
+                  <span className="inline" style={{ marginLeft: 'auto' }}>
+                    <Button
+                      data-testid={`service-start-${control.name}`}
+                      variant="ghost"
+                      disabled={!canStart || serviceRun?.pending === true}
+                      title={control.reason ?? 'Startet diesen Dienst neu (nur im laufenden Stack).'}
+                      onClick={() => void runServiceAction(control.name, 'start')}
+                    >
+                      Start
+                    </Button>
+                    <Button
+                      data-testid={`service-restart-${control.name}`}
+                      variant="ghost"
+                      disabled={!canRestart || serviceRun?.pending === true}
+                      onClick={() => void runServiceAction(control.name, 'restart')}
+                    >
+                      Neu starten
+                    </Button>
+                    <Button
+                      data-testid={`service-stop-${control.name}`}
+                      variant="ghost"
+                      pending={active && serviceRun?.pending === true}
+                      disabled={!canStop || serviceRun?.pending === true}
+                      title={control.managed ? 'Beendet nur den Manager-eigenen Prozess.' : 'Nicht unterstützt.'}
+                      onClick={() => void runServiceAction(control.name, 'stop')}
+                    >
+                      Stoppen
+                    </Button>
+                  </span>
+                  {active && serviceRun?.result !== undefined ? (
+                    <p
+                      className="ops-result"
+                      data-testid={`service-result-${control.name}`}
+                      data-state={serviceRun.error === undefined ? 'success' : 'error'}
+                    >
+                      {serviceRun.result}
+                    </p>
+                  ) : null}
+                  {active && serviceRun?.error !== undefined && serviceRun.result === undefined ? (
+                    <p className="ops-result" data-testid={`service-result-${control.name}`} data-state="error">
+                      {serviceRun.error}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+            <p className="muted text-xs">
+              Grenze: Nur Prozesse aus der Manager-Datei <span className="mono">native\state.json</span> unter{' '}
+              <span className="mono">native\bin</span> werden beendet. Ein Einzelstart der API wird nicht
+              angeboten (Env/Tokens kommen aus dem Stack-Start) — dafür Server neu starten.
+            </p>
+          </div>
+        )}
       </Card>
 
       <Card title="Logs">
