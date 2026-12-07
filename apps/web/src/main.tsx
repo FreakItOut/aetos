@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
+import { ServerSetupGate } from './components/ServerSetupGate';
 import { I18nProvider } from './i18n/I18nProvider';
 import { initAppearance } from './lib/appearance';
 import { isTauriRuntime } from './lib/client';
@@ -32,9 +33,11 @@ createRoot(container).render(
   <StrictMode>
     <Router>
       <I18nProvider>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
+        <ServerSetupGate>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </ServerSetupGate>
       </I18nProvider>
     </Router>
   </StrictMode>,

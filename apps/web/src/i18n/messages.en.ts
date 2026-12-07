@@ -838,6 +838,13 @@ export const en = {
   'server.saved': 'Saved. Client is reloading…',
   'server.resetDone': 'Reset. Client is reloading…',
 
+  'server.setup.title': 'Connect to server',
+  'server.setup.description':
+    'This client is built for self-hosting. Enter the address of your own {brand} server — it is stored only on this device.',
+  'server.setup.hint':
+    'You can get the address from your administrator or from the {brand} Control Center.',
+  'server.setup.save': 'Connect and continue',
+
   'serverLink.title': 'Switch server?',
   'serverLink.current': 'Current',
   'serverLink.new': 'New',

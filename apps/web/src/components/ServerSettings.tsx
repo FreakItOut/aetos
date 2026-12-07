@@ -13,7 +13,7 @@ import {
 import { useT } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/messages.de';
 
-export type ServerSettingsVariant = 'login' | 'settings';
+export type ServerSettingsVariant = 'login' | 'settings' | 'setup';
 
 export interface ServerSettingsProps {
   variant?: ServerSettingsVariant;
@@ -41,12 +41,18 @@ function reloadPage(): void {
  * Panel für die Laufzeit-Server-URL.
  *
  * Auf der Login-Seite als dezenter „Server"-Link, in den Einstellungen direkt
- * sichtbar. Gemeinsame Logik: validieren, Health-Check, speichern, zurücksetzen.
+ * sichtbar, als Sperrseite (`setup`) von Anfang an offen und ohne
+ * Zurücksetzen/Schließen. Gemeinsame Logik: validieren, Health-Check,
+ * speichern, zurücksetzen.
  */
 export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsProps): ReactNode {
   const t = useT();
-  const [open, setOpen] = useState(variant === 'settings');
-  const [value, setValue] = useState(() => displayServerUrl(getServerUrl()));
+  const [open, setOpen] = useState(variant !== 'login');
+  // Bei der Erststart-Einrichtung gibt es noch keine konfigurierte Adresse —
+  // ein vorausgefüllter Platzhalter (z. B. der Tauri-Origin) wäre irreführend.
+  const [value, setValue] = useState(() =>
+    variant === 'setup' ? '' : displayServerUrl(getServerUrl()),
+  );
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [testing, setTesting] = useState(false);
 
@@ -129,15 +135,17 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
     <Card
       title={t('server.title')}
       description={t('server.description', { brand: t('brand.name') })}
-      actions={<Badge>{t(SOURCE_LABEL_KEYS[source])}</Badge>}
+      actions={variant === 'setup' ? undefined : <Badge>{t(SOURCE_LABEL_KEYS[source])}</Badge>}
     >
       <div className="space-y-3">
-        <div>
-          <p className="nx-label">{t('server.current')}</p>
-          <code className="mt-1 block break-all rounded-md border border-nx-border bg-nx-surface-2 px-2 py-1 font-mono text-xs text-nx-text">
-            {displayServerUrl(current)}
-          </code>
-        </div>
+        {variant === 'setup' ? null : (
+          <div>
+            <p className="nx-label">{t('server.current')}</p>
+            <code className="mt-1 block break-all rounded-md border border-nx-border bg-nx-surface-2 px-2 py-1 font-mono text-xs text-nx-text">
+              {displayServerUrl(current)}
+            </code>
+          </div>
+        )}
 
         <Input
           label={t('server.urlLabel')}
@@ -167,11 +175,17 @@ export function ServerSettings({ variant = 'login', onChanged }: ServerSettingsP
             {t('server.test')}
           </Button>
           <Button data-testid="server-url-save" onClick={onSave}>
-            {variant === 'settings' ? t('server.saveSettings') : t('server.saveLogin')}
+            {variant === 'setup'
+              ? t('server.setup.save')
+              : variant === 'settings'
+                ? t('server.saveSettings')
+                : t('server.saveLogin')}
           </Button>
-          <Button data-testid="server-url-reset" variant="ghost" onClick={onReset}>
-            {t('server.reset')}
-          </Button>
+          {variant === 'setup' ? null : (
+            <Button data-testid="server-url-reset" variant="ghost" onClick={onReset}>
+              {t('server.reset')}
+            </Button>
+          )}
           {variant === 'login' ? (
             <Button
               variant="subtle"

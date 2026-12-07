@@ -101,6 +101,32 @@ export function getServerUrlSource(): ServerUrlSource {
 }
 
 /**
+ * Läuft der Code in einer Tauri-WebView? Bewusst lokal gehalten (wie
+ * `isDesktopClient()` in `lib/desktopSettings.ts`), damit `server-url.ts` nicht
+ * von `lib/client.ts` importiert und kein Zirkularimport entsteht.
+ */
+function isDesktopRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  return '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
+}
+
+/**
+ * Muss der Nutzer beim Start zuerst einen Server auswählen?
+ *
+ * Desktop-Release ohne eingebackene Server-URL (`VITE_API_URL`) und ohne
+ * gespeicherte Auswahl → Erststart-Einrichtung über die Sperrseite. Die
+ * Web-App wird vom Server selbst ausgeliefert und bleibt same-origin — sie
+ * braucht keine Einrichtung, Dev ebenso wenig.
+ */
+export function isServerSetupRequired(): boolean {
+  if (!isDesktopRuntime()) return false;
+  if (import.meta.env.DEV) return false;
+  if (getStoredServerUrl() !== null) return false;
+  if (getBuildDefaultServerUrl() !== null) return false;
+  return true;
+}
+
+/**
  * Effektive API-Basis-URL: gespeichert → Build-Default → same-origin.
  * Kann ein relativer Pfad (`/api/v1`) sein.
  */

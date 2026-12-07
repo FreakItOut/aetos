@@ -849,6 +849,13 @@ export const de = {
   'server.saved': 'Gespeichert. Client wird neu geladen …',
   'server.resetDone': 'Zurückgesetzt. Client wird neu geladen …',
 
+  'server.setup.title': 'Mit Server verbinden',
+  'server.setup.description':
+    'Dieser Client ist für Self-Hosting gebaut. Gib die Adresse deines eigenen {brand}-Servers ein — sie wird nur lokal auf diesem Gerät gespeichert.',
+  'server.setup.hint':
+    'Die Adresse bekommst du von deinem Administrator oder aus dem {brand} Control Center.',
+  'server.setup.save': 'Verbinden und fortfahren',
+
   'serverLink.title': 'Server wechseln?',
   'serverLink.current': 'Aktuell',
   'serverLink.new': 'Neu',
