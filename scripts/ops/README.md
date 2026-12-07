@@ -2,7 +2,14 @@
 
 Diese Dateien sind die **versionierte Kopie** der Skripte, die unter
 `C:\ProgramData\Nexus\` laufen. Bei Änderungen bitte beide Stellen synchron halten
-(oder das Skript aus dem Repo nach `C:\ProgramData\Nexus` kopieren und Task neu starten).
+(oder mit `deploy-local.ps1` ausrollen, siehe unten).
+
+> **Platzhalter:** Dieses Repository ist öffentlich. Im Repo stehen deshalb
+> Platzhalter statt echter Werte: `chat.example.com` statt des Tailnet-Namens,
+> `100.64.0.10` / `192.168.1.10` statt der echten IPs, `C:\Users\user` statt des
+> Benutzerprofils und `SERVER` statt des Computernamens. Die **laufenden** Skripte
+> auf dem Server enthalten die echten Werte und dürfen nicht durch die
+> Repo-Fassung ersetzt werden.
 
 | Datei | Zweck | Task |
 |---|---|---|
@@ -20,6 +27,29 @@ Diese Dateien sind die **versionierte Kopie** der Skripte, die unter
 | `hide-tasks.ps1` | stellt alle Nexus-Tasks auf den unsichtbaren Wrapper um (elevated) | einmalig/nach Installer-Updates |
 | `fix-backup-task.ps1` | zeigt den Backup-Task auf den aktuellen Manager-Pfad und holt das Backup sofort nach (elevated) | nach Umbenennung/Installationswechsel |
 | `service-status.ps1` | Diagnose des optionalen Windows-Dienstes `AetosServer`; `-Remove` = Notfall-Entfernung (elevated) | kein Task (nur bei Bedarf) |
+
+## Ausrollen auf den eigenen Server
+
+`deploy-local.ps1` kopiert die versionierten Skripte nach `C:\ProgramData\Nexus`
+und ersetzt dabei die Platzhalter durch die Werte aus **`local-values.json`**
+(liegt im Repo-Wurzelverzeichnis, ist per `.gitignore` ausgeschlossen und enthält
+die echten Werte dieses Servers):
+
+```powershell
+# Trockenlauf: zeigt nur NEU/AENDERN, schreibt nichts
+powershell -ExecutionPolicy Bypass -File scripts\ops\deploy-local.ps1
+
+# wirklich schreiben
+powershell -ExecutionPolicy Bypass -File scripts\ops\deploy-local.ps1 -Apply
+```
+
+- Verglichen wird **zeilenendungsneutral** (Repo = LF, Server = CRLF); bereits
+  identische Dateien werden nicht angefasst, ihre Zeilenenden bleiben erhalten.
+- `deploy-local.ps1` selbst wird nicht mitkopiert.
+- Das Skript schreibt nur Dateien, startet keine Dienste und ändert keine
+  Konfiguration (`alert.json`, `offsite.json` etc. bleiben unberührt).
+- Fehlt `local-values.json`, bricht das Skript mit einer klaren Meldung ab –
+  ein Ausrollen mit Platzhaltern ist damit ausgeschlossen.
 
 > **Task-Selbstheilung:** Der Manager prüft beim Start alle Nexus-Tasks gegen ein
 > zentrales Soll (`apps/manager/src-tauri/src/tasks.rs`) und setzt abweichende

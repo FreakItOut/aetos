@@ -53,3 +53,7 @@ apps/manager/server/
 
 # Infra-Volumes (falls lokal ohne Docker-Volumes gearbeitet wird)
 infra/data/
+
+# Lokale echte Werte (Hostname/IPs/Pfade) - nicht veroeffentlichen
+local-values.json
+local-values.md
