@@ -13,8 +13,9 @@ Repository → **Settings → Secrets and variables → Actions**:
 | `TAURI_SIGNING_PRIVATE_KEY` | Inhalt von `%USERPROFILE%\.nexus\updater\key` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | zugehöriges Passwort |
 
-Optional als **Variable** (nicht Secret): `VITE_API_URL` – Standard ist die
-Tailnet-Adresse des Servers.
+Eine API-URL-Variable ist **nicht** nötig: Die Releases sind **serverneutral**.
+Der Client fragt die Server-Adresse beim ersten Start ab und speichert sie nur
+lokal; die Artefakte enthalten keine Infrastruktur-Angaben des Erstellers.
 
 ## Release schneiden
 

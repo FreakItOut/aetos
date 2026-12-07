@@ -25,7 +25,7 @@ Web-App **und** Desktop-App (Tauri 2).
 | `packages/crypto`   | E2EE-Kern: X3DH, Double Ratchet (Skipped-Keys, Persistenz), Sender Keys, Safety Numbers, chunked AES-GCM-Dateikrypto, verschlüsselter Key-Store (IndexedDB/Memory), **Key-Backup-Container (Argon2id + AES-256-GCM)** — 84 Tests                                                                                                                                                                                                                   |
 | `packages/sdk`      | `ApiClient` (Auth, Refresh-Rotation, Key-Upload/Claim, Konversationen, Nachrichten, Anhänge, **RTC-Token**) + `ChatSocket` (Ticket-Auth, Reconnect, Heartbeat, Präsenz) + **`NexusE2EE`** (X3DH/Ratchet/Sender-Keys/Dateien, Sync-Kopien, `lock()`, **`exportBackup`/`restoreBackup`**)                                                                                                                                                            |
 | `packages/media`    | Mikrofon-/Audio-Pipeline (RNNoise-WASM, VAD, Devices), LiveKit-Anbindung                                                                                                                                                                                                                                                                                                                                                                           |
-| `apps/desktop`      | Tauri 2 Shell (Windows): lädt den Web-Build, absolute API-URL via `VITE_API_URL`, NSIS/MSI/portable Release                                                                                                                                                                                                                                                                                                                                        |
+| `apps/desktop`      | Tauri 2 Shell (Windows): lädt den Web-Build, Server-Adresse beim ersten Start (optional fest via `VITE_API_URL`), NSIS/MSI/portable Release                                                                                                                                                                                                                                                                                                                                        |
 | `apps/api`          | Fastify 5: Auth (Argon2id, Passkeys, TOTP), Geräte-/Sitzungsverwaltung mit **stabiler Geräteidentität (Install-ID)**, Prekey-Verteilung mit **atomarem OPK-Verbrauch**, **DM-/Gruppenräume mit Schlüsselepoche**, **Nachrichten-Pipeline (geräteweise Envelopes, Gruppen-Payloads, Idempotenz via clientId)**, **presigned S3-Uploads mit Größenprüfung**, WS-Push (`msg.new`, Typing, Lesestand, Konversationsereignisse), Rate-Limits, Audit-Log |
 | Echtzeit            | Redis Pub/Sub-Fanout über ein `nexus:gateway`-Event (Nachrichten-Zustellung pro Gerät, Subscription-geprüft), Einmal-Tickets, Präsenz, Sofort-Trennung bei Sitzungswiderruf                                                                                                                                                                                                                                                                        |
 | Tests               | **679 Unit-Tests** + **57 Integrationstests** + **7 Browser-E2E** (echte X3DH-Sessions, DM/Gruppen, Datei-Upload/Download via presigned URLs/SeaweedFS, Zugriffsschutz, Idempotenz, Mitgliederwechsel, RTC-Token, Cookies, Call inkl. **Owner-Leave-Key-Rotation**, **Key-Backup auf ein neues Gerät inkl. Weiter-Senden**, **Server-Händler**). `corepack pnpm verify:all`; Details in **[docs/TESTING.md](docs/TESTING.md)**                     |
@@ -244,9 +244,12 @@ Windows 10: Evergreen-Runtime). **Zum Bauen** zusätzlich Rust (stable) und MSVC
 Build Tools 2022.
 
 ```powershell
-# Release-Build inkl. Web-App; API-URL MUSS absolut sein (WebView-Origin tauri://localhost)
-$env:VITE_API_URL = "https://api.example.com/api/v1"   # lokal zum Testen: http://localhost:8080/api/v1
+# Release-Build inkl. Web-App. Standard ist serverneutral: der Client fragt die
+# Server-Adresse beim ersten Start ab und speichert sie nur lokal.
 corepack pnpm desktop:build
+
+# Optional eine feste Server-URL einbacken (eigene Auslieferung):
+# $env:VITE_API_URL = "https://api.example.com/api/v1"
 ```
 
 Artefakte (Windows, `targets: "all"`):

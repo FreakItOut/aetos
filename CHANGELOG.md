@@ -1,3 +1,14 @@
+## [1.4.0] – 2026-12-07
+
+### Geändert
+
+- **Serverneutrale Releases:** Der Desktop-Client enthält keine eingebackene
+  Server-Adresse mehr. Beim ersten Start fragt er die Adresse des eigenen
+  Servers ab (nur lokal gespeichert); veröffentlichte Artefakte enthalten damit
+  keine Infrastruktur-Angaben des Erstellers.
+- Die Release-Workflows bauen ohne `VITE_API_URL`; die früheren Variablen
+  `NEXUS_API_URL`/`VITE_API_URL` werden nicht mehr benötigt.
+
 ## [1.3.0] – 2026-12-06
 
 ### Hinzugefügt

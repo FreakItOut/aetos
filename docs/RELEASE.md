@@ -64,17 +64,16 @@ Desktop-Workflow läuft nur bei Tags oder manuell, nie auf Fork-PRs.
 ### Desktop (`desktop.yml`)
 
 1. `windows-latest`, Node.js 22, pnpm, Rust stable (MSVC).
-2. **Pflicht-URL:** `VITE_API_URL` kommt aus `vars.NEXUS_API_URL`. Tag-Builds
-   (`v*`) ohne diese Variable schlagen **vor dem Build** fehl; es entsteht kein
-   Artefakt. Bei `workflow_dispatch` gilt dasselbe, außer der Input
-   `allow_localhost=true` ist gesetzt.
-3. **URL-Prüfung:** Der Workflow akzeptiert nur absolute
-   `https://…/api/v1`-URLs (optional mit Pfadpräfix und Trailing Slash) und
-   lehnt `localhost`, `.localhost`, `127.0.0.1`, `::1` sowie Zugangsdaten in der
-   URL ab. `build.mjs` prüft zusätzlich.
-4. **Lokaler Ausnahmefall:** Mit `allow_localhost=true` und fehlender Variable
-   wird gegen `http://localhost:8080/api/v1` gebaut, mit deutlicher Warnung und
-   dem Artefakt-Namen `nexus-desktop-windows-localhost`.
+2. **Serverneutral:** Es gibt keine Pflicht-URL mehr. Release-Builds backen
+   **keine** API-Basis ein; der Client fragt die Server-Adresse beim ersten
+   Start ab (`ServerSetupGate`) und speichert sie lokal. Dadurch enthalten die
+   veröffentlichten Artefakte keine Infrastruktur-Angaben des Erstellers.
+3. **Optional feste URL:** Für eine eigene, feste Auslieferung kann beim
+   lokalen Build `VITE_API_URL` gesetzt werden (`build.mjs` prüft Format und
+   `/api/v1`). Der CI-Release-Build ignoriert die Variable bewusst.
+4. **Lokaler Ausnahmefall:** Mit `allow_localhost=true` wird gegen
+   `http://localhost:8080/api/v1` gebaut, mit deutlicher Warnung und
+   dem Artefakt-Suffix `-localhost`.
 5. Ohne Signierungs-Secrets: normaler, unsignierter Build über
    `pnpm desktop:build` (kein Fehlschlag).
 6. Mit `WINDOWS_CERTIFICATE_BASE64` + `WINDOWS_CERTIFICATE_PASSWORD`: PFX
@@ -175,9 +174,8 @@ Schritt.
 - [ ] Version in allen Dateien aus Abschnitt 2 synchron; `Cargo.lock`
       aktualisiert.
 - [ ] Release Notes / Known Issues vorbereitet.
-- [ ] Produktions-API deployed und unter `vars.NEXUS_API_URL` erreichbar
-      (absolute `https://…/api/v1`-Basis, kein `localhost`). Die Variable ist
-      für Tag-Builds **Pflicht**.
+- [ ] Produktions-API deployed und erreichbar; der Client fragt die Adresse
+      beim ersten Start ab (keine eingebackene URL im Release).
 - [ ] `PUBLIC_API_URL` der API liefert dieselbe erreichbare Basis (Clients
       leiten daraus die WebSocket-URL ab).
 - [ ] Signierungs-Secrets aktuell und nicht abgelaufen (falls signiert wird).
@@ -215,15 +213,20 @@ Schritt.
 ```powershell
 corepack pnpm install --frozen-lockfile
 
-# Produktionsnaher Release-Build:
+# Serverneutraler Release-Build (wie CI):
 $env:TAURI_RELEASE = '1'
-$env:VITE_API_URL  = 'https://nexus.example.com/api/v1'
+corepack pnpm desktop:build
+
+# Optional: feste Server-URL einbacken (nur fuer eine eigene Auslieferung):
+$env:VITE_API_URL = 'https://nexus.example.com/api/v1'
 corepack pnpm desktop:build
 ```
 
-`TAURI_RELEASE=1` erzwingt eine absolute `https://`-URL, die nicht auf
-`localhost` zeigt. Ohne `TAURI_RELEASE` baut `apps/desktop/scripts/build.mjs`
-auch lokale URLs und warnt, wenn `VITE_API_URL` fehlt.
+`TAURI_RELEASE=1` erzeugt einen serverneutralen Build (keine URL eingebacken).
+Wird zusätzlich `VITE_API_URL` gesetzt, muss sie absolut mit `https://` sein,
+auf `/api/v1` enden und darf nicht auf `localhost` zeigen. Ohne
+`TAURI_RELEASE` baut `apps/desktop/scripts/build.mjs` gegen
+`http://localhost:8080/api/v1` und warnt.
 
 ### Nur kompilieren (schnelle Verifikation, kein Installer)
 
@@ -235,21 +238,20 @@ corepack pnpm --filter "@nexus/desktop" tauri build --debug --no-bundle
 ### Über GitHub Actions
 
 ```powershell
-# Manueller Lauf (NEXUS_API_URL ist Pflicht):
+# Manueller Lauf (serverneutral):
 gh workflow run desktop.yml
 
 # Nur für lokale Tests: erzeugt ein Artefakt mit Suffix "-localhost".
 gh workflow run desktop.yml -f allow_localhost=true
 
-# Release-Lauf über Tag (NEXUS_API_URL ist Pflicht):
+# Release-Lauf über Tag (serverneutral):
 git tag -a v0.2.0 -m "Nexus 0.2.0"
 git push origin v0.2.0
 ```
 
-Für Tag-Builds (`v*`) ist `vars.NEXUS_API_URL` zwingend. Fehlt sie, bricht der
-Job in „API-Basis-URL prüfen“ mit einer `::error`-Meldung ab, bevor Rust/pnpm
-oder der Tauri-Build starten. Ein `workflow_dispatch` ohne URL ist ebenfalls ein
-Fehler, außer `allow_localhost=true` wurde explizit gewählt.
+Tag-Builds (`v*`) und manuelle Läufe erzeugen denselben serverneutralen Build:
+keine API-Basis, kein `localhost`. Nur `allow_localhost=true` baut bewusst gegen
+`http://localhost:8080/api/v1` (Testartefakt mit Suffix `-localhost`).
 
 Der Workflow lädt ein Artefakt `nexus-desktop-windows` (bzw.
 `nexus-desktop-windows-localhost` im lokalen Ausnahmefall) mit folgender Struktur
@@ -316,7 +318,6 @@ Repository → Settings → Secrets and variables → Actions:
 
 | Name                                 | Typ                    | Pflicht                                                  | Inhalt                                                                       |
 | ------------------------------------ | ---------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `NEXUS_API_URL`                      | **Variable** (`vars.`) | **ja** (Tag/Release; Dispatch nur mit `allow_localhost`) | Absolute API-Basis inkl. `/api/v1`, z. B. `https://nexus.example.com/api/v1` |
 | `NEXUS_UPDATE_PUBLIC_KEY`            | **Variable** (`vars.`) | **ja** für Manager-Release                               | 32-Byte-Ed25519-Public-Key (base64) für den Update-Feed                      |
 | `WINDOWS_CERTIFICATE_BASE64`         | Secret                 | nein                                                     | Base64 des PFX                                                               |
 | `WINDOWS_CERTIFICATE_PASSWORD`       | Secret                 | nein                                                     | PFX-Passwort                                                                 |
@@ -328,13 +329,12 @@ Repository → Settings → Secrets and variables → Actions:
 $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\secure\nexus-codesign.pfx'))
 $base64 | gh secret set WINDOWS_CERTIFICATE_BASE64
 gh secret set WINDOWS_CERTIFICATE_PASSWORD
-
-gh variable set NEXUS_API_URL --body "https://nexus.example.com/api/v1"
 ```
 
-Der Workflow prüft die URL selbst per Regex (`^https://…/api/v1/?$`) und
-zusätzlich per `Uri`-Parsing. Ein `workflow_dispatch` **ohne** `NEXUS_API_URL`
-mit `allow_localhost=true` ist die **einzige** Ausnahme und erzeugt ein Artefakt
+Eine API-URL-Variable ist **nicht** nötig: Release-Builds sind serverneutral.
+
+Der Workflow bäckt bewusst keine API-Basis ein. Ein `workflow_dispatch` mit
+`allow_localhost=true` ist die **einzige** Ausnahme und erzeugt ein Artefakt
 mit dem Suffix `-localhost`; dieser Build ist nicht für die Auslieferung
 bestimmt.
 
@@ -711,10 +711,12 @@ die Produktionsreife der Secrets (dafür ist `deploy:check` zuständig).
 8. **Signierung ist optional.** Ohne Secrets bleibt der Build unsigniert; das
    ist beabsichtigt und kein Fehler.
 9. **Nur Windows x64.** Andere Targets sind nicht konfiguriert.
-10. **`VITE_API_URL` muss `/api/v1` enthalten**, weil der Client die Basis
-    direkt verwendet (kein automatisches Anhängen). Tag-Builds ohne
-    `vars.NEXUS_API_URL` schlagen fehl; der Localhost-Fallback ist ausschließlich
-    über `workflow_dispatch` + `allow_localhost=true` erreichbar.
+10. **Release-Builds sind serverneutral.** Sie enthalten keine API-Basis; der
+    Client fragt die Server-Adresse beim ersten Start ab und speichert sie
+    lokal. Eine eingebackene `VITE_API_URL` ist nur für eigene, feste
+    Auslieferungen gedacht und wird im CI-Release nicht verwendet. Der
+    Localhost-Build ist ausschließlich über `workflow_dispatch` +
+    `allow_localhost=true` erreichbar.
 11. **Prod-Compose-Validierung** prüft die Compose-Syntax und
     Variablenauflösung mit `.env.production.example`, nicht die Produktionsreife
     der Secrets. Dafür ist `deploy:check` zuständig.

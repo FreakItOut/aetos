@@ -93,9 +93,12 @@ Das API-Image (`apps/api/Dockerfile`, Kontext = Repo-Root) baut die API und die
 Migration (`dist/migrate.js`) und deployt nur Prod-Dependencies (`pnpm deploy`).
 Non-root (`uid 1001`), `HEALTHCHECK` auf `/healthz`.
 
-Für den **Desktop-Release** gilt zusätzlich: `VITE_API_URL` muss auf `/api/v1`
-enden (z. B. `https://app.<domain>/api/v1`); `apps/desktop/scripts/build.mjs`
-bricht sonst ab (Trailing Slash erlaubt, lokal `http://localhost:8080/api/v1`).
+Für den **Desktop-Release** gilt: Der Build ist **serverneutral** und enthält
+keine API-Basis. Der Client fragt die Server-Adresse beim ersten Start ab
+(`ServerSetupGate`) und speichert sie lokal. Optional lässt sich für eine eigene,
+feste Auslieferung `VITE_API_URL` auf `…/api/v1` setzen (z. B.
+`https://app.<domain>/api/v1`); `apps/desktop/scripts/build.mjs` prüft das
+Format (Trailing Slash erlaubt, lokal `http://localhost:8080/api/v1`).
 
 ## 5. Start & Migrationen
 
