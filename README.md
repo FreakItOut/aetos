@@ -1,4 +1,4 @@
-# Nexus — Chat- & Kommunikationsplattform
+# Aetos — Chat- & Kommunikationsplattform
 
 Sichere Echtzeit-Kommunikation: Ende-zu-Ende-verschlüsselte Nachrichten und
 Dateien, hochwertiger Sprachchat mit KI-Rauschunterdrückung, Screen-Sharing —
@@ -8,7 +8,7 @@ Web-App **und** Desktop-App (Tauri 2).
 > Auth/Devices, E2EE-Text & Dateien, Gruppen (Sender Keys), Sprachchat/Screen-Sharing
 > (LiveKit, inkl. **SFrame-Media-E2EE** mit über den Chat-Ratchet verteiltem Call-Key),
 > **verschlüsseltes Key-Backup für den Geräte-Umzug**, der Desktop-Client und das
-> **Nexus Server Control Center** (Selbst-Hosting per Assistent) laufen Ende-zu-Ende.
+> **Aetos Control Center** (Selbst-Hosting per Assistent) laufen Ende-zu-Ende.
 > Qualität: **679 Unit-Tests**,
 > **57 Integrationstests** (echte Postgres/Redis), **7 Browser-E2E** — ein Kommando:
 > `corepack pnpm verify:all` (Details: **[docs/TESTING.md](docs/TESTING.md)**).
