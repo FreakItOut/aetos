@@ -41,11 +41,18 @@ export const RNNOISE_ASSET_FILES = {
   simd: 'rnnoise_simd.wasm',
 } as const;
 
+/** Entfernt alle abschließenden `/` — ohne Regex, daher kein ReDoS-Risiko. */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47 /* '/' */) end -= 1;
+  return value.slice(0, end);
+}
+
 /** Konventionelle Asset-Dateinamen unter einer Basis-URL. */
 export function resolveRnnoiseAssets(options: NoiseSuppressedMicrophoneOptions = {}): RnnoiseAssets | null {
   if (options.assets) return { ...options.assets };
   if (options.assetsUrl) {
-    const base = options.assetsUrl.replace(/\/+$/, '');
+    const base = stripTrailingSlashes(options.assetsUrl);
     return {
       workletUrl: `${base}/${RNNOISE_ASSET_FILES.worklet}`,
       wasmUrl: `${base}/${RNNOISE_ASSET_FILES.wasm}`,

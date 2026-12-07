@@ -107,6 +107,12 @@ describe('Einladungscodes', () => {
     }
   });
 
+  it('respektiert eine explizite Länge und bleibt im Alphabet', () => {
+    const code = generateInviteCode(32);
+    expect(code).toHaveLength(32);
+    for (const char of code) expect(INVITE_ALPHABET).toContain(char);
+  });
+
   it('erzeugt praktisch eindeutige Codes', () => {
     const codes = new Set(Array.from({ length: 200 }, () => generateInviteCode()));
     expect(codes.size).toBe(200);

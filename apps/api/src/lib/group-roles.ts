@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import {
   CONVERSATION_INVITE_CODE_LENGTH,
   isConversationAdminRole,
@@ -60,11 +60,11 @@ export function wouldLeaveGroupWithoutAdmin(input: {
 
 /** Zufälliger Code aus dem Crockford-Alphabet (kryptografisch sicher). */
 export function generateInviteCode(length: number = CONVERSATION_INVITE_CODE_LENGTH): string {
-  const bytes = randomBytes(length);
   let code = '';
   for (let index = 0; index < length; index += 1) {
-    const byte = bytes[index] ?? 0;
-    code += INVITE_ALPHABET.charAt(byte % INVITE_ALPHABET.length);
+    // `randomInt` liefert bereits uniforme Werte im Bereich [0, length) —
+    // kein Modulo-Bias durch Reste von 256.
+    code += INVITE_ALPHABET.charAt(randomInt(INVITE_ALPHABET.length));
   }
   return code;
 }
