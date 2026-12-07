@@ -6,8 +6,10 @@ name: Release
 # Benoetigte Repository-Secrets (Settings -> Secrets and variables -> Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           Inhalt von %USERPROFILE%\.nexus\updater\key
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  Passwort dazu
-# Optional:
-#   VITE_API_URL                        Standard: Tailnet-URL des Servers
+#
+# Die Builds sind SERVERNEUTRAL: es wird keine API-Basis eingebacken. Der Client
+# fragt die Serveradresse beim ersten Start ab. Damit enthalten die
+# veroeffentlichten Artefakte keine Infrastruktur-Angaben des Erstellers.
 
 on:
   push:
@@ -25,7 +27,6 @@ concurrency:
 env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
   TURBO_TELEMETRY_DISABLED: '1'
-  VITE_API_URL: ${{ vars.VITE_API_URL || 'https://chat.example.com:8443/api/v1' }}
 
 jobs:
   windows:
@@ -72,6 +73,7 @@ jobs:
       - name: Desktop-Client bauen
         run: pnpm desktop:build
         env:
+          TAURI_RELEASE: '1'
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 

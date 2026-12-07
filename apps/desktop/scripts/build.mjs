@@ -1,19 +1,24 @@
 #!/usr/bin/env node
 /**
- * Desktop-Release-Build mit erzwungener API-Basis-URL.
+ * Desktop-Build des Clients.
  *
- * Im gebündelten Tauri-Build läuft die Web-App unter `tauri://localhost` —
- * relative `/api`-Pfade brechen dort. Deshalb wird `VITE_API_URL` (absolut) an
- * den Web-Build (`beforeBuildCommand`) durchgereicht.
+ * **Release-Builds sind serverneutral:** Es wird keine API-Basis eingebacken
+ * (`VITE_API_URL` bleibt leer). Der Client fragt die Server-Adresse beim ersten
+ * Start ab (Sperrseite `ServerSetupGate`) und speichert sie nur lokal. Dadurch
+ * enthalten die veröffentlichten Artefakte keine Infrastruktur-Angaben des
+ * Erstellers. Im gebündelten Tauri-Build läuft die Web-App unter
+ * `tauri://localhost`; relative `/api`-Pfade funktionieren dort erst, wenn eine
+ * Server-URL gesetzt ist — genau das erzwingt die Sperrseite.
  *
  *   corepack pnpm desktop:build
- *     → lokaler Default http://localhost:8080/api/v1 (mit deutlicher Warnung)
+ *     → lokaler Build gegen http://localhost:8080/api/v1 (nur außerhalb des
+ *       Release-Modus, mit deutlicher Warnung)
  *
- *   $env:VITE_API_URL="https://nexus.example.com/api/v1"; corepack pnpm desktop:build
- *     → Release-URL
+ *   $env:VITE_API_URL="https://…/api/v1"; corepack pnpm desktop:build
+ *     → feste Server-URL einbacken (z. B. für eine eigene, private Auslieferung)
  *
- *   $env:TAURI_RELEASE="1"; $env:VITE_API_URL="https://…/api/v1"; corepack pnpm desktop:build
- *     → strikter Release-Modus (ohne echte URL → Fail-fast)
+ *   $env:TAURI_RELEASE="1"; corepack pnpm desktop:build
+ *     → Release-Build ohne eingebackene URL (Erststart-Eingabe)
  *
  * Zusätzliche Argumente werden an `tauri build` durchgereicht
  * (z. B. `-- --debug --no-bundle`).
@@ -40,21 +45,24 @@ function isLocalHost(hostname) {
 }
 
 const configured = process.env.VITE_API_URL?.trim();
-let apiUrl;
 
 if (!configured) {
   if (strictRelease) {
-    fail(
-      'VITE_API_URL fehlt. Im Release (TAURI_RELEASE=1/NODE_ENV=production) ist eine absolute ' +
-        'API-Basis Pflicht, z. B. VITE_API_URL="https://nexus.example.com/api/v1".',
+    // Bewusst KEINE URL setzen: der Client fragt sie beim ersten Start ab.
+    delete process.env.VITE_API_URL;
+    console.log(
+      '[desktop:build] Serverneutraler Release-Build: keine API-Basis eingebacken.\n' +
+        '    Der Client fragt die Server-Adresse beim ersten Start ab.',
+    );
+  } else {
+    process.env.VITE_API_URL = DEFAULT_API_URL;
+    console.warn(
+      `\n[desktop:build] WARNUNG: VITE_API_URL nicht gesetzt — baue mit lokalem Default\n` +
+        `    ${DEFAULT_API_URL}\n` +
+        `    Ein Release-Build (TAURI_RELEASE=1) ist serverneutral; für eine feste\n` +
+        `    Auslieferung VITE_API_URL="https://<host>/api/v1" setzen.\n`,
     );
   }
-  apiUrl = DEFAULT_API_URL;
-  console.warn(
-    `\n[desktop:build] WARNUNG: VITE_API_URL nicht gesetzt — baue mit lokalem Default\n` +
-      `    ${DEFAULT_API_URL}\n` +
-      `    Für einen echten Release: VITE_API_URL="https://<host>/api/v1" setzen.\n`,
-  );
 } else {
   let parsed;
   try {
@@ -85,14 +93,13 @@ if (!configured) {
       fail('Im Release darf VITE_API_URL nicht auf localhost zeigen.');
     }
   }
-  apiUrl = configured;
+  process.env.VITE_API_URL = configured;
+  console.log('[desktop:build] Feste Server-URL eingebacken (aus VITE_API_URL).');
 }
 
-process.env.VITE_API_URL = apiUrl;
-console.log(`[desktop:build] VITE_API_URL=${apiUrl}`);
 console.log(
-  `[desktop:build] Hinweis: Die API muss unter derselben erreichbaren Server-URL laufen ` +
-    `(PUBLIC_API_URL dient Clients für WS-Ableitung).`,
+  '[desktop:build] Hinweis: Die API muss unter derselben erreichbaren Server-URL laufen ' +
+    '(PUBLIC_API_URL dient Clients für WS-Ableitung).',
 );
 
 const result = spawnSync('tauri', ['build', ...process.argv.slice(2)], {

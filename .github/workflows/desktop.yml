@@ -27,7 +27,6 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
-      NEXUS_API_URL: ${{ vars.NEXUS_API_URL }}
       ALLOW_LOCALHOST: ${{ inputs.allow_localhost }}
     defaults:
       run:
@@ -36,56 +35,31 @@ jobs:
       - name: Repository auschecken
         uses: actions/checkout@v4
 
-      # Release-Konfiguration: Tag-Builds benötigen zwingend eine echte
-      # Produktions-API. Nur ein manueller Dispatch darf mit allow_localhost
-      # bewusst ein lokales Testartefakt erzeugen.
-      - name: API-Basis-URL prüfen
+      # Build-Modus: Release-Builds sind serverneutral — es wird KEINE API-Basis
+      # eingebacken. Der Client fragt die Server-Adresse beim ersten Start ab
+      # (`ServerSetupGate`), damit veröffentlichte Artefakte keine Infrastruktur-
+      # Angaben des Erstellers enthalten. Nur ein manueller Dispatch mit
+      # allow_localhost baut bewusst gegen localhost (reines Testartefakt).
+      - name: Build-Modus bestimmen
         id: api
         run: |
           $isVersionTag = $env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF -like 'refs/tags/v*'
           $allowLocalhost = $env:ALLOW_LOCALHOST -eq 'true'
-          $url = $env:NEXUS_API_URL
           $artifactSuffix = ''
+          $strict = '0'
 
-          if ([string]::IsNullOrWhiteSpace($url)) {
-            if ($isVersionTag) {
-              Write-Output "::error title=NEXUS_API_URL fehlt::Tag-Build $env:GITHUB_REF benötigt vars.NEXUS_API_URL (https://<host>/api/v1). Es wird kein Artefakt erzeugt."
-              exit 1
-            }
-            if (-not $allowLocalhost) {
-              Write-Output "::error title=NEXUS_API_URL fehlt::vars.NEXUS_API_URL ist nicht gesetzt. Setze die Repository-Variable oder starte den Workflow mit allow_localhost=true für ein lokales Testartefakt."
-              exit 1
-            }
+          if ($allowLocalhost) {
             $url = 'http://localhost:8080/api/v1'
-            $strict = '0'
+            "VITE_API_URL=$url" >> $env:GITHUB_ENV
             $artifactSuffix = '-localhost'
             Write-Output "::warning title=Lokales Testartefakt::allow_localhost=true: Es wird gegen $url gebaut. Dieses Artefakt ist NICHT für die Auslieferung geeignet."
           } else {
-            $url = $url.Trim()
-            if ($url -notmatch '^https://[^/\s]+(?:/[^/\s]+)*/api/v1/?$') {
-              Write-Output "::error title=Ungültige NEXUS_API_URL::Die URL muss absolut, HTTPS und auf /api/v1 enden, z. B. https://nexus.example.com/api/v1 (erhalten: $url)."
-              exit 1
-            }
-            try {
-              $uri = [Uri]$url
-            } catch {
-              Write-Output "::error title=Ungültige NEXUS_API_URL::Die URL ist nicht parsebar: $url"
-              exit 1
-            }
-            $isLocalhost = $uri.Host -in @('localhost', '127.0.0.1', '::1', '[::1]') -or $uri.Host.EndsWith('.localhost')
-            if ($isLocalhost -or -not [string]::IsNullOrEmpty($uri.UserInfo)) {
-              Write-Output "::error title=Ungültige NEXUS_API_URL::localhost und Zugangsdaten in der URL sind für ein Release nicht zulässig. Für lokale Tests: workflow_dispatch mit allow_localhost=true."
-              exit 1
-            }
-            $url = $url.TrimEnd('/')
-            $strict = '1'
+            Write-Output 'Serverneutraler Build: keine VITE_API_URL eingebacken (Server-Adresse wird beim ersten Start abgefragt).'
           }
 
-          "api_url=$url" >> $env:GITHUB_OUTPUT
-          "artifact_suffix=$artifactSuffix" >> $env:GITHUB_OUTPUT
-          "VITE_API_URL=$url" >> $env:GITHUB_ENV
+          if ($isVersionTag) { $strict = '1' }
           "TAURI_RELEASE=$strict" >> $env:GITHUB_ENV
-          Write-Output "VITE_API_URL=$url (TAURI_RELEASE=$strict, Artefakt-Suffix='$artifactSuffix')"
+          "artifact_suffix=$artifactSuffix" >> $env:GITHUB_OUTPUT
 
       - name: pnpm bereitstellen (Version aus packageManager)
         uses: pnpm/action-setup@v4
@@ -165,7 +139,6 @@ jobs:
       - name: Desktop-Build (unsigniert)
         if: steps.signing.outputs.enabled != 'true'
         env:
-          VITE_API_URL: ${{ steps.api.outputs.api_url }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm desktop:build
@@ -175,7 +148,6 @@ jobs:
       - name: Desktop-Build (Authenticode-signiert)
         if: steps.signing.outputs.enabled == 'true'
         env:
-          VITE_API_URL: ${{ steps.api.outputs.api_url }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm --filter @nexus/desktop exec node scripts/build.mjs --config "$env:TAURI_AUTHENTICODE_CONFIG"
