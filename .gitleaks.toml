@@ -26,3 +26,18 @@ targetRules = ["generic-api-key"]
 paths = ['''(^|/)apps/web/src/chat/safetyVerification\.ts$''']
 regexTarget = "line"
 regexes = ['''SAFETY_VERIFIED_STORAGE_NAMESPACE\s*=\s*['"]nexus\.safety\.verified\.v2['"]''']
+
+# Test-Fixtures (keine echten Secrets): Diese Dateien enthalten absichtlich
+# offensichtliche Dummy-Werte (z. B. '0123456789abcdef...',
+# 'prod-secret-at-least-32-characters-long'), damit Tests Signatur-/Key-Pfade
+# pruefen koennen. Nur die Regel `generic-api-key` und nur diese Testdateien.
+[[allowlists]]
+description = "Test-Fixtures mit offensichtlichen Dummy-Werten"
+targetRules = ["generic-api-key"]
+paths = [
+  '''(^|/)apps/web/test/keyTransferCode\.test\.ts$''',
+  '''(^|/)apps/web/test/keyTransfer\.test\.tsx$''',
+  '''(^|/)apps/api/test/unit/config\.test\.ts$''',
+  '''(^|/)packages/protocol/test/schemas\.test\.ts$''',
+  '''(^|/)packages/sdk/test/api-client\.test\.ts$''',
+]
