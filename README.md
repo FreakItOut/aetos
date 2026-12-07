@@ -387,3 +387,7 @@ mit optionalem Code-Signing: **[docs/RELEASE.md](docs/RELEASE.md)** und
   (keine Cookies/Bearer-Tokens, keine Nachrichteninhalte — die gibt es hier ohnehin nicht).
 - Rate-Limits pro IP und Route (Login 10/5 min, Register 5/h, global 300/min) über Redis.
 - In Produktion sind `JWT_*` und `SECRETS_ENCRYPTION_KEY` Pflicht; der Start schlägt sonst fehl.
+
+## Lizenz
+
+MIT — siehe [LICENSE](LICENSE). Copyright (c) 2026 FreakItOut.
