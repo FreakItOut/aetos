@@ -49,6 +49,22 @@ describe('resolveRnnoiseAssets', () => {
     });
   });
 
+  it('entfernt alle abschließenden Schrägstriche der Basis-URL', () => {
+    const withAssets = (assetsUrl: string) =>
+      resolveRnnoiseAssets({ assetsUrl });
+
+    // "/" wird zu "" → Dateinamen beginnen direkt mit dem Trenner.
+    expect(withAssets('/')).toEqual({
+      workletUrl: '/rnnoiseWorklet.js',
+      wasmUrl: '/rnnoise.wasm',
+      simdUrl: '/rnnoise_simd.wasm',
+    });
+    expect(withAssets('a//')?.workletUrl).toBe('a/rnnoiseWorklet.js');
+    expect(withAssets('a')?.workletUrl).toBe('a/rnnoiseWorklet.js');
+    // Leerer String bleibt wie bisher ein "keine Assets"-Fall (falsy).
+    expect(withAssets('')).toBeNull();
+  });
+
   it('ohne Assets null', () => {
     expect(resolveRnnoiseAssets({})).toBeNull();
   });

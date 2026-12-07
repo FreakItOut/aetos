@@ -30,6 +30,13 @@ const sessionBundle = {
 const profile = { user: USER, email: null, totpEnabled: false, passkeyCount: 0 };
 
 describe('ApiClient', () => {
+  it('entfernt abschließende Schrägstriche aus baseUrl', () => {
+    expect(new ApiClient({ baseUrl: '/' }).baseUrl).toBe('');
+    expect(new ApiClient({ baseUrl: 'a//' }).baseUrl).toBe('a');
+    expect(new ApiClient({ baseUrl: 'a' }).baseUrl).toBe('a');
+    expect(new ApiClient({ baseUrl: '' }).baseUrl).toBe('');
+  });
+
   it('übernimmt den Access-Token nach Login und sendet ihn als Bearer', async () => {
     const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {

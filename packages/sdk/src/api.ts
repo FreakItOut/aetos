@@ -131,6 +131,13 @@ export interface ApiClientOptions {
 /** Anmeldedaten im Speicher halten; Refresh läuft über das HttpOnly-Cookie. */
 const REFRESH_MARGIN_MS = 30_000;
 
+/** Entfernt alle abschließenden `/` — ohne Regex, daher kein ReDoS-Risiko. */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47 /* '/' */) end -= 1;
+  return value.slice(0, end);
+}
+
 export class ApiClient {
   readonly baseUrl: string;
   #fetch: typeof fetch;
@@ -145,7 +152,7 @@ export class ApiClient {
   #currentDevice: Device | null = null;
 
   constructor(options: ApiClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? '/api/v1').replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(options.baseUrl ?? '/api/v1');
     this.#fetch = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     this.#deviceName = options.deviceName ?? null;
     this.#devicePlatform = options.devicePlatform ?? 'unknown';
