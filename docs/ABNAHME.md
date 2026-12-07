@@ -496,7 +496,7 @@ Fern-Anrufe ueber PC/Laptop.
   Neue Nutzer nur noch ueber den Manager anlegen.
 - **Push-Alarmierung aktiv:** ntfy-Topic in `alert.json` (Thema nur lokal, nicht im
   Repo). Testnachricht wurde zugestellt (`alert.log`: "Alarm versendet").
-- **Git-Remote:** privates Repo `FreakItOut/nexus-chat`, Branch `main` gepusht.
+- **Git-Remote:** privates Repo `FreakItOut/aetos`, Branch `main` gepusht.
   GitHub-CI laeuft bei jedem Push.
 - **Ops-Skripte versioniert:** `scripts/ops/` (Watchdog, Zertifikat, Backup,
   Off-site, Restore-Drill, Alert, Autostart-Wrapper).
