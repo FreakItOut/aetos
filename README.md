@@ -375,6 +375,12 @@ CI (Lint/Typecheck/Unit/Integration, nächtliches E2E) und der Windows-Release
 mit optionalem Code-Signing: **[docs/RELEASE.md](docs/RELEASE.md)** und
 `.github/workflows/`.
 
+## Sicherheit
+
+Schwachstellen bitte **privat** über GitHub-Advisories melden – Ablauf und
+Geltungsbereich: [SECURITY.md](SECURITY.md). Keine öffentlichen Issues für
+Sicherheitslücken.
+
 ## Sicherheitsnotizen (Phase 1)
 
 - Access-Token: EdDSA-JWT, 10 min, **nur im Speicher** des Clients.
