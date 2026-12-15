@@ -1,3 +1,15 @@
+## [1.4.1] – 2026-12-15
+
+### Behoben (Sicherheit)
+
+- **Control Center:** `zip` 2.6.1 → 9.9.0 (6 Advisories) und
+  `ed25519-dalek` 2 → 3 mit `curve25519-dalek` 4.1.3 → 5.1.0
+  (1 Advisory). Update-Signaturen und ZIP-Formate bleiben kompatibel.
+- **Beide Apps:** `serde_json` 1.0.154 → 1.0.157 (3 Advisories).
+- CI: neuer Workflow `Rust Audit` (`cargo audit` für beide Cargo.lock).
+- Tests: `MaintenancePanel`-Test nutzt relative Zeitstempel statt fester
+  Daten (war zeitabhängig fehlgeschlagen).
+
 ## [1.4.0] – 2026-12-07
 
 ### Geändert
