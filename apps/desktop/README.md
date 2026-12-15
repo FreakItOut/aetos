@@ -70,16 +70,21 @@ corepack pnpm desktop:build
 ```
 
 `beforeBuildCommand` baut zuerst die Web-App (`pnpm --filter @nexus/web build`,
-`cwd: ../..`) und bettet `../../web/dist` ein. **Wichtig:** Für den Release-Build
-muss `VITE_API_URL` gesetzt sein (siehe unten), sonst nutzt die App den lokalen
-Fallback `http://localhost:8080/api/v1`.
+`cwd: ../..`) und bettet `../../web/dist` ein. Release-Builds sind
+**serverneutral**: `VITE_API_URL` wird nicht gesetzt; der Client fragt die
+Server-Adresse beim ersten Start über die Sperrseite `ServerSetupGate` ab und
+speichert sie nur lokal (`localStorage`). Ohne `TAURI_RELEASE` nutzt ein lokaler
+Build den Fallback `http://localhost:8080/api/v1`.
 
 ### Release-Artefakte & Installation
 
 ```powershell
-# Echter Release (erzwingt eine absolute, nicht-lokale HTTPS-API-URL):
+# Serverneutraler Release-Build (Standard, wie CI):
 $env:TAURI_RELEASE = "1"
-$env:VITE_API_URL  = "https://nexus.example.com/api/v1"
+corepack pnpm desktop:build
+
+# Optional: feste Server-URL einbacken (nur eigene Auslieferung):
+$env:VITE_API_URL = "https://nexus.example.com/api/v1"
 corepack pnpm desktop:build
 
 # Lokaler Installer (bewusst gegen localhost; ohne TAURI_RELEASE):
@@ -87,24 +92,25 @@ $env:VITE_API_URL = "http://localhost:8080/api/v1"
 corepack pnpm desktop:build
 ```
 
-`app:build` (`scripts/build.mjs`) prüft/übernimmt `VITE_API_URL` und gibt sie an
-den Web-Build weiter. Ohne gesetzte URL baut ein lokaler Build mit
-`http://localhost:8080/api/v1` und **loggt eine deutliche Warnung**; im
-Release-Modus (`TAURI_RELEASE=1` oder `NODE_ENV=production`) bricht der Build mit
-klarer Meldung ab, wenn die URL fehlt, nicht `https://` ist oder auf localhost
-zeigt. Die API muss unter derselben erreichbaren Basis laufen; `PUBLIC_API_URL`
-muss die passende Server-URL liefern (Clients leiten daraus die WS-URL ab).
+`app:build` (`scripts/build.mjs`) übernimmt `VITE_API_URL` nur, wenn sie gesetzt
+ist. Im Release-Modus (`TAURI_RELEASE=1` oder `NODE_ENV=production`) bleibt sie
+leer → serverneutraler Build (kein Abbruch mehr). Wird zusätzlich `VITE_API_URL`
+gesetzt, muss sie absolut mit `https://` sein, auf `/api/v1` enden und darf
+nicht auf localhost zeigen. Ohne `TAURI_RELEASE` baut ein lokaler Build gegen
+`http://localhost:8080/api/v1` und **loggt eine deutliche Warnung**. Die API
+muss unter derselben erreichbaren Basis laufen; `PUBLIC_API_URL` muss die
+passende Server-URL liefern (Clients leiten daraus die WS-URL ab).
 
 Erzeugt (Windows, `targets: "all"`):
 
 | Artefakt       | Pfad                                                             | Größe (Beispiel) |
 | -------------- | ---------------------------------------------------------------- | ---------------- |
 | Portable EXE   | `src-tauri/target/release/nexus-desktop.exe`                     | ~5,0 MiB         |
-| NSIS-Installer | `src-tauri/target/release/bundle/nsis/Nexus_0.1.0_x64-setup.exe` | ~3,1 MiB         |
-| MSI (WiX)      | `src-tauri/target/release/bundle/msi/Nexus_0.1.0_x64_en-US.msi`  | ~3,6 MiB         |
+| NSIS-Installer | `src-tauri/target/release/bundle/nsis/Aetos_<version>_x64-setup.exe` | ~3,9 MiB |
+| MSI (WiX)      | `src-tauri/target/release/bundle/msi/Aetos_<version>_x64_en-US.msi`  | ~4,4 MiB |
 
 Die portable `.exe` startet ohne Dev-Server (eingebetteter Web-Build, Fenster
-„Nexus", lädt `http://tauri.localhost/`). NSIS/WiX lädt Tauri einmalig von
+„Aetos", lädt `http://tauri.localhost/`). NSIS/WiX lädt Tauri einmalig von
 GitHub. **Code-Signing** (Authenticode-Zertifikat, SmartScreen) ist nicht
 konfiguriert und für eine öffentliche Auslieferung erforderlich: Tauri
 unterstützt es über `bundle.windows.certificateThumbprint`/`signCommand`
@@ -128,8 +134,11 @@ Ohne Signierungs-Secrets baut der Job **unsigniert** und erfolgreich.
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` werden durchgereicht, sofern gesetzt.
   Ohne aktivierten Updater (`createUpdaterArtifacts`/`plugins.updater`) entstehen
   keine `.sig`-Dateien.
-- **API-URL:** `VITE_API_URL` kommt aus `vars.NEXUS_API_URL`; ohne Variable baut
-  der Workflow mit einer Warnung gegen `http://localhost:8080/api/v1`.
+- **Serverneutral:** Es wird keine API-Basis eingebacken (die frühere Variable
+  `vars.NEXUS_API_URL` ist entfallen); der Client fragt die Server-Adresse beim
+  ersten Start ab. Ein `workflow_dispatch` mit `allow_localhost=true` baut
+  bewusst gegen `http://localhost:8080/api/v1` (Testartefakt mit Suffix
+  `-localhost`).
 
 Lokaler Test mit selbstsigniertem Zertifikat (ohne gekauftes Zertifikat):
 `node scripts/sign-windows.mjs <exe/msi>` mit `WINDOWS_CERTIFICATE_PATH` +
@@ -166,27 +175,28 @@ ausreicht): in `lib.rs` via Wry/WebView2 `PermissionRequested` behandeln und
 Code in `apps/desktop`; aktuell **nicht** umgesetzt, da WebView2-Standardprompt
 greift. Für natives Capture bleibt später Windows Graphics Capture geplant.
 
-## Produktions-API-URL (wichtig)
+## Server-Adresse (Erststart)
 
 Im gebündelten Build lädt die WebView die App von `tauri://localhost`
 (bzw. `http://tauri.localhost`). **Relative `/api`-Pfade funktionieren dort
 nicht** — sie würden gegen die WebView-Origin statt gegen die API gehen.
-Für Release muss der Frontend-Build deshalb eine **absolute** API-Basis
-erhalten, z. B.:
+Release-Builds sind deshalb **serverneutral**: Ohne gespeicherte Adresse zeigt
+der Client beim ersten Start die Sperrseite `ServerSetupGate`; die eingegebene
+Adresse wird nur lokal (`localStorage`) gespeichert. Optional lässt sich eine
+feste Basis einbacken:
 
 ```powershell
-$env:VITE_API_URL = "https://api.example.com"
+$env:VITE_API_URL = "https://api.example.com/api/v1"
 corepack pnpm desktop:build
 ```
 
 Im Dev-Betrieb ist das unkritisch: die App läuft unter `http://localhost:5173`,
-und der Vite-Proxy greift. Die Code-Änderung für die absolute API-URL liegt
-beim Frontend (`apps/web`), nicht in dieser Shell.
+und der Vite-Proxy greift; Dev-Builds zeigen keine Sperrseite.
 
 ## Eigener Server / Server wechseln
 
 Der Client ist nicht an die beim Build eingebettete API gebunden: Web und Desktop
-können zur Laufzeit auf **jeden selbst gehosteten Nexus-Server** zeigen.
+können zur Laufzeit auf **jeden selbst gehosteten Aetos-Server** zeigen.
 
 **In der App**
 

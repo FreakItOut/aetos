@@ -9,8 +9,8 @@ Web-App **und** Desktop-App (Tauri 2).
 > (LiveKit, inkl. **SFrame-Media-E2EE** mit über den Chat-Ratchet verteiltem Call-Key),
 > **verschlüsseltes Key-Backup für den Geräte-Umzug**, der Desktop-Client und das
 > **Aetos Control Center** (Selbst-Hosting per Assistent) laufen Ende-zu-Ende.
-> Qualität: **679 Unit-Tests**,
-> **57 Integrationstests** (echte Postgres/Redis), **7 Browser-E2E** — ein Kommando:
+> Qualität: **1399 Unit-Tests**,
+> **94 Integrationstests** (echte Postgres/Redis), **90 Browser-E2E-Tests** (28 Specs) — ein Kommando:
 > `corepack pnpm verify:all` (Details: **[docs/TESTING.md](docs/TESTING.md)**).
 > Spezifikation: **[docs/PROTOCOL.md](docs/PROTOCOL.md)**, Architektur:
 > **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
@@ -28,7 +28,7 @@ Web-App **und** Desktop-App (Tauri 2).
 | `apps/desktop`      | Tauri 2 Shell (Windows): lädt den Web-Build, Server-Adresse beim ersten Start (optional fest via `VITE_API_URL`), NSIS/MSI/portable Release                                                                                                                                                                                                                                                                                                                                        |
 | `apps/api`          | Fastify 5: Auth (Argon2id, Passkeys, TOTP), Geräte-/Sitzungsverwaltung mit **stabiler Geräteidentität (Install-ID)**, Prekey-Verteilung mit **atomarem OPK-Verbrauch**, **DM-/Gruppenräume mit Schlüsselepoche**, **Nachrichten-Pipeline (geräteweise Envelopes, Gruppen-Payloads, Idempotenz via clientId)**, **presigned S3-Uploads mit Größenprüfung**, WS-Push (`msg.new`, Typing, Lesestand, Konversationsereignisse), Rate-Limits, Audit-Log |
 | Echtzeit            | Redis Pub/Sub-Fanout über ein `nexus:gateway`-Event (Nachrichten-Zustellung pro Gerät, Subscription-geprüft), Einmal-Tickets, Präsenz, Sofort-Trennung bei Sitzungswiderruf                                                                                                                                                                                                                                                                        |
-| Tests               | **679 Unit-Tests** + **57 Integrationstests** + **7 Browser-E2E** (echte X3DH-Sessions, DM/Gruppen, Datei-Upload/Download via presigned URLs/SeaweedFS, Zugriffsschutz, Idempotenz, Mitgliederwechsel, RTC-Token, Cookies, Call inkl. **Owner-Leave-Key-Rotation**, **Key-Backup auf ein neues Gerät inkl. Weiter-Senden**, **Server-Händler**). `corepack pnpm verify:all`; Details in **[docs/TESTING.md](docs/TESTING.md)**                     |
+| Tests               | **1399 Unit-Tests** + **94 Integrationstests** + **90 Browser-E2E-Tests** (28 Specs; echte X3DH-Sessions, DM/Gruppen, Datei-Upload/Download via presigned URLs/SeaweedFS, Zugriffsschutz, Idempotenz, Mitgliederwechsel, RTC-Token, Cookies, Call inkl. **Owner-Leave-Key-Rotation**, **Key-Backup auf ein neues Gerät inkl. Weiter-Senden**, **Server-Händler**). `corepack pnpm verify:all`; Details in **[docs/TESTING.md](docs/TESTING.md)**                     |
 
 ## Schnellstart
 
@@ -104,7 +104,7 @@ corepack pnpm --filter @nexus/crypto test
 apps/api                 Fastify: REST + WS-Gateway
 apps/web                 Vite + React + Tailwind (SPA)
 apps/desktop             Tauri 2 (lädt den Web-Build)
-apps/manager             Nexus Server Control Center (Tauri 2, Windows) — Server einrichten/steuern
+apps/manager             Aetos Control Center (Tauri 2, Windows) — Server einrichten/steuern
 packages/protocol        Zod-Schemas & Typen (geteilter Vertrag)
 packages/crypto          E2EE-Kern (X3DH, Double Ratchet, Sender Keys, Datei-Krypto, Key-Store)
 packages/sdk             Client-SDK für Web & Desktop
@@ -256,18 +256,20 @@ Artefakte (Windows, `targets: "all"`):
 
 ```
 apps/desktop/src-tauri/target/release/nexus-desktop.exe                     # portable, ohne Installer
-apps/desktop/src-tauri/target/release/bundle/nsis/Nexus_0.1.0_x64-setup.exe # NSIS-Installer (~3,1 MiB)
-apps/desktop/src-tauri/target/release/bundle/msi/Nexus_0.1.0_x64_en-US.msi  # MSI (~3,6 MiB)
+apps/desktop/src-tauri/target/release/bundle/nsis/Aetos_<version>_x64-setup.exe # NSIS-Installer
+apps/desktop/src-tauri/target/release/bundle/msi/Aetos_<version>_x64_en-US.msi  # MSI
 ```
 
 Die portable `.exe` startet ohne Dev-Server (eingebetteter Web-Build, Fenster
-„Nexus", WebView2). Der Build lädt NSIS/WiX einmalig von GitHub. **Code-Signing**
+„Aetos", WebView2). Der Build lädt NSIS/WiX einmalig von GitHub. **Code-Signing**
 ist für die auslieferbare App nötig (Windows SmartScreen/Zertifikat) und hier
 nicht konfiguriert — siehe `apps/desktop/README.md`.
 
-Zur Laufzeit kann der Client auf **jeden selbst gehosteten Nexus-Server** zeigen
-(Login → „Server", Einstellungen → „Server", oder Deep-Link
-`nexus://server?url=…`): siehe
+Zur Laufzeit kann der Client auf **jeden selbst gehosteten Aetos-Server** zeigen.
+Ein serverneutraler Build (Standard) zeigt beim ersten Start die Seite
+„Mit Server verbinden" und speichert die Adresse nur lokal; danach änderbar
+über Login → „Server", Einstellungen → „Server", oder Deep-Link
+`nexus://server?url=…`: siehe
 **[apps/desktop/README.md → Eigener Server / Server wechseln](apps/desktop/README.md#eigener-server--server-wechseln)**.
 
 **WebView2-Medien/Screen-Share (Befund):** In WebView2 158 sind
@@ -279,7 +281,7 @@ WebView2-Pipeline kann Capture. Ohne Fake-Flags zeigt WebView2 seinen eigenen
 Berechtigungsdialog (Tauri setzt keinen eigenen Permission-Handler); das
 tatsächliche Prompt-Verhalten ist separat zu prüfen.
 
-## Nexus Server Control Center (Selbst-Hosting per Assistent)
+## Aetos Control Center (Selbst-Hosting per Assistent)
 
 `apps/manager` ist eine **Tauri-2-App für Windows**, die den Server komplett
 einrichtet und steuert — ohne Terminal:
@@ -343,12 +345,12 @@ corepack pnpm manager:bundle     # Server-Bundle nach apps/manager/server/
 corepack pnpm --filter @nexus/manager tauri build   # NSIS-Installer
 ```
 
-Artefakte: `apps/manager/src-tauri/target/release/nexus-manager.exe` (portable,
-5,31 MiB) und
-`apps/manager/src-tauri/target/release/bundle/nsis/Nexus Server Control Center_0.4.0_x64-setup.exe`
-(9,79 MiB, inkl. nativer API-Runtime).
+Artefakte: `apps/manager/src-tauri/target/release/nexus-manager.exe` (portable) und
+`apps/manager/src-tauri/target/release/bundle/nsis/Aetos Control Center_<version>_x64-setup.exe`
+(inkl. nativer API-Runtime).
 
-Daten liegen unter `%ProgramData%\Nexus` (Secrets mit Benutzer-ACL). Der Händler
+Daten liegen unter `%ProgramData%\Nexus` (Secrets mit Benutzer-ACL; interner
+Projektname „Nexus" bleibt in IDs und Pfaden erhalten). Der Händler
 öffnet **keinen** Netzwerk-Port. Grenzen (M1): Docker Desktop/WSL2 (~2 GB RAM),
 UAC, unsigniert; Benutzer-/Backup-/Update-Verwaltung folgt in M2.
 Details: **[apps/manager/README.md](apps/manager/README.md)**.
