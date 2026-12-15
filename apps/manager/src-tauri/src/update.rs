@@ -753,7 +753,10 @@ pub fn extract_zip(bytes: &[u8], target: &Path) -> Result<(), String> {
         if total > MAX_UNPACKED_BYTES {
             return Err("ZIP überschreitet die entpackte Maximalgröße (2 GiB).".into());
         }
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|error| format!("ZIP-Eintrag: {error}"))?
+            .to_string();
         validate_zip_name(&name)?;
         let out_path = target.join(&name);
         if !out_path.starts_with(target) {
