@@ -42,8 +42,11 @@ jobs:
         with:
           tool: cargo-audit
 
+      # Nur echte Vulnerabilities lassen den Job fehlschlagen (Exit-Code von
+      # cargo-audit). Warnungen (unmaintained/yanked, v. a. Linux-only-
+      # Transitives wie glib/zbus) stehen im Log, blockieren aber nicht.
       - name: Cargo.lock (Desktop-Client)
-        run: cargo audit --file apps/desktop/src-tauri/Cargo.lock --deny warnings
+        run: cargo audit --file apps/desktop/src-tauri/Cargo.lock
 
       - name: Cargo.lock (Control Center)
-        run: cargo audit --file apps/manager/src-tauri/Cargo.lock --deny warnings
+        run: cargo audit --file apps/manager/src-tauri/Cargo.lock
