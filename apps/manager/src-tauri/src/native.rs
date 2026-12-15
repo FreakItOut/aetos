@@ -637,7 +637,10 @@ pub fn extract_zip(archive: &Path, target: &Path) -> Result<(), String> {
         let mut entry = zip
             .by_index(index)
             .map_err(|error| format!("ZIP-Eintrag: {error}"))?;
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|error| format!("ZIP-Eintrag: {error}"))?
+            .to_string();
         crate::update::validate_zip_name(&name)?;
         if entry
             .unix_mode()

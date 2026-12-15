@@ -501,7 +501,10 @@ fn random_hex(length: usize) -> String {
 }
 
 fn generate_private_jwk() -> String {
-    let signing = SigningKey::generate(&mut OsRng);
+    // 32 zufällige Bytes vom OS (Ed25519-Seed), dann identisch zu SigningKey::generate.
+    let mut seed = [0u8; 32];
+    OsRng.fill_bytes(&mut seed);
+    let signing = SigningKey::from_bytes(&seed);
     let public = signing.verifying_key().to_bytes();
     let private = signing.to_bytes();
     format!(

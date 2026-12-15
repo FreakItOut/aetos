@@ -16,14 +16,21 @@ vi.mock('../lib/ipc', () => ipc);
 import { MaintenancePanel } from './MaintenancePanel';
 import type { MaintenanceReport } from '../lib/ipc';
 
+// Zeitstempel relativ zur Testlaufzeit, damit Alters-Schwellen nicht mit der Kalenderzeit kippen.
+const NOW = Date.now();
+
+function hoursAgo(hours: number): string {
+  return new Date(NOW - hours * 3_600_000).toISOString();
+}
+
 const REPORT: MaintenanceReport = {
-  checkedAt: '2026-12-06T12:00:00Z',
+  checkedAt: new Date(NOW).toISOString(),
   retention: {
     id: 'retention',
     logPath: 'C:\\ProgramData\\Nexus\\retention.log',
     present: true,
-    lastRunAt: '2026-12-06T04:15:00Z',
-    lastFinishedAt: '2026-12-06T04:35:00Z',
+    lastRunAt: hoursAgo(8.33),
+    lastFinishedAt: hoursAgo(8),
     outcome: 'ok',
     summary: 'lokal:8/20; audit:3 geloescht',
     error: null,
@@ -42,8 +49,8 @@ const REPORT: MaintenanceReport = {
     id: 'storageReport',
     logPath: 'C:\\ProgramData\\Nexus\\storage-report.log',
     present: true,
-    lastRunAt: '2026-12-01T06:00:00Z',
-    lastFinishedAt: '2026-12-01T06:00:03Z',
+    lastRunAt: hoursAgo(72),
+    lastFinishedAt: hoursAgo(72),
     outcome: 'dry-run',
     summary: 'Dateisystem: 9 Dateien',
     error: null,
@@ -51,7 +58,7 @@ const REPORT: MaintenanceReport = {
   restoreDrill: {
     logPath: 'C:\\ProgramData\\Nexus\\restore-drill.log',
     present: true,
-    lastSuccessAt: '2026-12-01T05:00:00Z',
+    lastSuccessAt: hoursAgo(14 * 24),
     durationSeconds: 225,
     archive: 'nexus-20261201T020001Z.tar.gz.enc',
     error: null,

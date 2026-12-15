@@ -1,0 +1,52 @@
+name: Rust Audit
+
+# Gegenstueck zu CodeQL fuer die Rust-Teile (Tauri-Shell, Control Center):
+# prueft die Cargo.lock-Dateien gegen die RustSec-Advisory-Datenbank.
+# CodeQL deckt Rust nicht ab; cargo-audit findet bekannte Schwachstellen in
+# Abhaengigkeiten (nicht im eigenen Code).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/src-tauri/Cargo.toml'
+      - 'apps/desktop/src-tauri/Cargo.lock'
+      - 'apps/manager/src-tauri/Cargo.toml'
+      - 'apps/manager/src-tauri/Cargo.lock'
+      - '.github/workflows/rust-audit.yml'
+  pull_request:
+    paths:
+      - 'apps/desktop/src-tauri/Cargo.toml'
+      - 'apps/desktop/src-tauri/Cargo.lock'
+      - 'apps/manager/src-tauri/Cargo.toml'
+      - 'apps/manager/src-tauri/Cargo.lock'
+      - '.github/workflows/rust-audit.yml'
+  schedule:
+    # Woechentlich, damit neue Advisories auch ohne Codeaenderung auffallen.
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # Vorgebautes Binary statt `cargo install` (spart mehrere Minuten).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # Nur echte Vulnerabilities lassen den Job fehlschlagen (Exit-Code von
+      # cargo-audit). Warnungen (unmaintained/yanked, v. a. Linux-only-
+      # Transitives wie glib/zbus) stehen im Log, blockieren aber nicht.
+      - name: Cargo.lock (Desktop-Client)
+        run: cargo audit --file apps/desktop/src-tauri/Cargo.lock
+
+      - name: Cargo.lock (Control Center)
+        run: cargo audit --file apps/manager/src-tauri/Cargo.lock
