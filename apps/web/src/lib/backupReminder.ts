@@ -9,6 +9,8 @@
 export const BACKUP_REMINDER_KEY = 'nexus.onboarding.backupReminder';
 export const BACKUP_REMINDER_PENDING = 'show';
 export const BACKUP_REMINDER_DISMISSED = 'dismissed';
+/** Wird nach Änderungen am Legacy-Hinweis gefeuert (gleicher Tab). */
+export const BACKUP_REMINDER_CHANGED_EVENT = 'nexus:backup-reminder-changed';
 
 function storage(): Storage | null {
   try {
@@ -19,6 +21,15 @@ function storage(): Storage | null {
   }
 }
 
+function emitChanged(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new Event(BACKUP_REMINDER_CHANGED_EVENT));
+  } catch {
+    // Kein Event-System (z. B. Test-Harness) → Aufrufer liest neu.
+  }
+}
+
 /** Nach neuem Setup einmalig zur Sicherung erinnern. */
 export function markBackupReminderPending(): void {
   try {
@@ -26,6 +37,7 @@ export function markBackupReminderPending(): void {
   } catch {
     // Ignorieren — Erinnerung ist optional.
   }
+  emitChanged();
 }
 
 export function dismissBackupReminder(): void {
@@ -34,6 +46,7 @@ export function dismissBackupReminder(): void {
   } catch {
     // Ignorieren.
   }
+  emitChanged();
 }
 
 export function isBackupReminderPending(): boolean {

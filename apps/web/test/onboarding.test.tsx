@@ -24,6 +24,7 @@ import {
   BACKUP_REMINDER_KEY,
   BACKUP_REMINDER_PENDING,
   BackupReminder,
+  markBackupReminderPending,
 } from '../src/chat/BackupReminder';
 
 const authMocks = vi.hoisted(() => ({
@@ -75,6 +76,30 @@ function renderRegister(): void {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<div data-testid="home" />} />
         </Routes>
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+}
+
+function renderCoachWithReminder(options: {
+  conversationsReady?: boolean;
+  hasConversations?: boolean;
+  onOpenNewConversation?: () => void;
+} = {}): void {
+  const {
+    conversationsReady = true,
+    hasConversations = false,
+    onOpenNewConversation = vi.fn(),
+  } = options;
+  render(
+    <MemoryRouter>
+      <I18nProvider>
+        <BackupReminder />
+        <OnboardingCoach
+          conversationsReady={conversationsReady}
+          hasConversations={hasConversations}
+          onOpenNewConversation={onOpenNewConversation}
+        />
       </I18nProvider>
     </MemoryRouter>,
   );
@@ -249,7 +274,83 @@ describe('Onboarding nach der ersten Anmeldung', () => {
     expect(screen.queryByTestId('onboarding-backup')).toBeNull();
     expect(screen.queryByTestId('onboarding-ready')).toBeNull();
     expect(readOnboardingState()?.completedAt).not.toBeNull();
-    // Auch die ältere Inline-Erinnerung wird beim Auto-Abschluss aufgelöst.
+    expect(readOnboardingState()?.backup).toBe('pending');
+    // Der Legacy-Schlüssel bleibt für die kompakte Leiste auf pending.
+    expect(localStorage.getItem(BACKUP_REMINDER_KEY)).toBe(BACKUP_REMINDER_PENDING);
+  });
+
+  it('frisch mit vorhandener Konversation: kompakte Backup-Leiste erscheint reaktiv', async () => {
+    startOnboarding();
+    renderCoachWithReminder({ hasConversations: true });
+
+    expect(screen.queryByTestId('onboarding-backup')).toBeNull();
+    expect(await screen.findByTestId('backup-reminder')).toBeTruthy();
+    expect(screen.getByTestId('backup-reminder-body').className).toContain('line-clamp-2');
+    expect(readOnboardingState()?.completedAt).not.toBeNull();
+    expect(readOnboardingState()?.backup).toBe('pending');
+    expect(localStorage.getItem(BACKUP_REMINDER_KEY)).toBe(BACKUP_REMINDER_PENDING);
+  });
+
+  it('kompakte Backup-Leiste verschwindet nach Schließen dauerhaft', async () => {
+    startOnboarding();
+    renderCoachWithReminder({ hasConversations: true });
+    await screen.findByTestId('backup-reminder');
+
+    fireEvent.click(screen.getByTestId('backup-reminder-dismiss'));
+
+    expect(screen.queryByTestId('backup-reminder')).toBeNull();
+    expect(readOnboardingState()?.backup).toBe('skipped');
+    expect(localStorage.getItem(BACKUP_REMINDER_KEY)).not.toBe(BACKUP_REMINDER_PENDING);
+
+    cleanup();
+    render(
+      <MemoryRouter>
+        <I18nProvider>
+          <BackupReminder />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('backup-reminder')).toBeNull();
+  });
+
+  it('kompakte Backup-Leiste verschwindet nach erstelltem Backup dauerhaft', async () => {
+    startOnboarding();
+    renderCoachWithReminder({ hasConversations: true });
+    await screen.findByTestId('backup-reminder');
+
+    act(() => {
+      markKeyBackupCreated();
+    });
+
+    expect(screen.queryByTestId('backup-reminder')).toBeNull();
+    expect(readOnboardingState()?.backup).toBe('done');
+
+    cleanup();
+    render(
+      <MemoryRouter>
+        <I18nProvider>
+          <BackupReminder />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('backup-reminder')).toBeNull();
+  });
+
+  it('zweiter Nutzer sieht nicht die Legacy-Leiste des ersten Nutzers', () => {
+    // Nutzer A schließt still ab; seine Legacy-Leiste bleibt pending.
+    startOnboarding();
+    completeOnboarding();
+    markBackupReminderPending();
+    expect(localStorage.getItem(BACKUP_REMINDER_KEY)).toBe(BACKUP_REMINDER_PENDING);
+
+    // Nutzer B meldet sich auf demselben Browser an.
+    setAccountScope({ server: '/api/v1', userId: 'user-b', handle: 'bob' });
+    const stateB = beginOnboardingAfterLogin();
+    expect(stateB.backup).toBe('pending');
+
+    renderCoachWithReminder();
+    expect(screen.getByTestId('onboarding-backup')).toBeTruthy();
+    expect(screen.queryByTestId('backup-reminder')).toBeNull();
     expect(localStorage.getItem(BACKUP_REMINDER_KEY)).not.toBe(BACKUP_REMINDER_PENDING);
   });
 
@@ -290,6 +391,7 @@ describe('Onboarding nach der ersten Anmeldung', () => {
 
   it('versteckt die ältere BackupReminder-Leiste auch nach abgeschlossenem Onboarding', () => {
     startOnboarding();
+    markOnboardingBackupResolved('skipped');
     completeOnboarding();
     localStorage.setItem(BACKUP_REMINDER_KEY, BACKUP_REMINDER_PENDING);
     render(
