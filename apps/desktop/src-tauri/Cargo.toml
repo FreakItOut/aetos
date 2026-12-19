@@ -1,6 +1,6 @@
 [package]
 name = "nexus-desktop"
-version = "1.5.0"
+version = "1.5.1"
 description = "Nexus Desktop-Client (Tauri 2)"
 license = "MIT"
 edition = "2021"

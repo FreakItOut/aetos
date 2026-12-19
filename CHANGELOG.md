@@ -1,3 +1,14 @@
+## [1.5.1] - 2026-12-19
+
+### Behoben
+
+- **Backup-Hinweis nach still abgeschlossenem Onboarding:** Ein frisch
+  registrierter Nutzer mit bereits vorhandener Konversation sah keinen
+  Backup-Hinweis mehr. Die kompakte Leiste bleibt jetzt sichtbar, solange das
+  Backup offen ist (`backup: pending`), reagiert auf Onboarding-/Backup-Events
+  und verschwindet dauerhaft nach Erledigen oder Überspringen.
+- Dependabot-Commit-Präfix ohne doppelten Scope (`chore(deps): ...`).
+
 ## [1.5.0] - 2026-12-19
 
 ### Neu
