@@ -19,7 +19,10 @@ import {
   readOnboardingState,
   type OnboardingState,
 } from '../lib/onboarding';
-import { dismissBackupReminder } from '../chat/BackupReminder';
+import {
+  dismissBackupReminder,
+  markBackupReminderPending,
+} from '../chat/BackupReminder';
 
 export interface OnboardingCoachProps {
   /** Konversationsliste geladen (ohne Fehler)? Sonst noch nichts entscheiden. */
@@ -65,13 +68,19 @@ export function OnboardingCoach({
   }, []);
 
   // Bestandsnutzer mit vorhandenen Chats: still abschließen, nichts anzeigen.
+  // Ergebnis direkt übernehmen (nicht neu aus localStorage lesen): Wenn der
+  // Write scheitert (z. B. Quota), bleibt der lokale Zustand trotzdem final
+  // und der Effekt läuft nicht in einer Schleife.
   useEffect(() => {
     if (!active || !conversationsReady || !hasConversations) return;
-    // Ergebnis direkt übernehmen (nicht neu aus localStorage lesen): Wenn der
-    // Write scheitert (z. B. Quota), bleibt der lokale Zustand trotzdem final
-    // und der Effekt läuft nicht in einer Schleife.
     const next = completeOnboarding();
-    dismissBackupReminder();
+    // Bei still abgeschlossenem Onboarding mit offenem Backup übernimmt die
+    // kompakte Legacy-Leiste den Hinweis (statt ihn zu unterdrücken).
+    if (next?.backup === 'pending') {
+      markBackupReminderPending();
+    } else {
+      dismissBackupReminder();
+    }
     setState(next);
   }, [active, conversationsReady, hasConversations]);
 

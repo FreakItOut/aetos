@@ -19,6 +19,8 @@ import { readLastKeyBackupForAccount } from './securityDashboard';
 
 export const ONBOARDING_STORAGE_KEY = 'nexus.onboarding.v2';
 export const ONBOARDING_VERSION = 2;
+/** Wird nach jeder erfolgreichen Änderung des Onboarding-Zustands gefeuert. */
+export const ONBOARDING_CHANGED_EVENT = 'nexus:onboarding-changed';
 
 export type OnboardingBackupState = 'pending' | 'done' | 'skipped';
 
@@ -91,11 +93,24 @@ function readStore(): OnboardingStore {
   }
 }
 
-function writeStore(store: OnboardingStore): void {
+function emitChanged(): void {
+  if (typeof window === 'undefined') return;
   try {
-    storage()?.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(store));
+    window.dispatchEvent(new Event(ONBOARDING_CHANGED_EVENT));
+  } catch {
+    // Kein Event-System (z. B. Test-Harness) → Aufrufer liest neu.
+  }
+}
+
+function writeStore(store: OnboardingStore): boolean {
+  try {
+    const target = storage();
+    if (target === null) return false;
+    target.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(store));
+    return true;
   } catch {
     // Privater Modus/blockierter Speicher: Onboarding gilt nur für die Sitzung.
+    return false;
   }
 }
 
@@ -104,7 +119,9 @@ function writeAccountState(state: OnboardingState): void {
   if (scope === null) return;
   const store = readStore();
   store.accounts[scope] = state;
-  writeStore(store);
+  // Nur bei erfolgreicher Persistenz eventen, damit Listener bei
+  // Quota-/Storage-Fehlern keine Schleife auslösen.
+  if (writeStore(store)) emitChanged();
 }
 
 /** Gespeicherten Zustand des aktuellen Kontos lesen; ungültige Versionen werden ignoriert. */
@@ -162,8 +179,10 @@ export function markOnboardingBackupResolved(
   outcome: Exclude<OnboardingBackupState, 'pending'>,
 ): OnboardingState | null {
   const existing = readOnboardingState();
-  if (existing === null || existing.completedAt !== null) return existing;
-  if (existing.backup === outcome) return existing;
+  if (existing === null || existing.backup === outcome) return existing;
+  // Auch ein still abgeschlossenes Onboarding (Bestandsnutzer/frisch mit
+  // vorhandenen Chats) kann den offenen Backup-Hinweis noch auflösen.
+  if (existing.backup !== 'pending') return existing;
   const next: OnboardingState = { ...existing, backup: outcome };
   writeAccountState(next);
   return next;
