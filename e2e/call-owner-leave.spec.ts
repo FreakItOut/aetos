@@ -58,26 +58,36 @@ test.describe('Owner-Leave + SFrame-Rotation', () => {
       await openConversation(carol.page, groupTitle);
       await openConversation(dave.page, groupTitle);
 
-      // Alice lädt ein, Bob nimmt an. Carol tritt danach dem aktiven Call bei;
-      // Dave joint später als echter Late-Join.
-      await startCallAndAccept(alice, bob);
-      await expect(alice.page.getByTestId('call-overlay')).toContainText('Verbunden', {
+      // Key-Owner ist der niedrigste Rang unter den Teilnehmern, die den Key
+      // ERZEUGEN (Late-Join übernimmt nur den bestehenden Key, ohne Rotation).
+      // Deshalb den per DB ermittelten Owner von Anfang an in den Call holen:
+      // Owner + ein Verbliebener starten, der zweite Verbliebene joint später.
+      const callUsers = [alice, bob, carol];
+      const ids = fetchUserIds(callUsers.map((user) => user.handle));
+      const owner = ownerByLowestUserId(callUsers, ids);
+      const remaining = callUsers.filter((user) => user !== owner);
+      const firstRemaining = remaining[0] as TestUser;
+      const lateJoiner = remaining[1] as TestUser;
+
+      await startCallAndAccept(owner, firstRemaining);
+      await expect(owner.page.getByTestId('call-overlay')).toContainText('Verbunden', {
         timeout: 45_000,
       });
-      await expect(bob.page.getByTestId('call-overlay')).toContainText('Verbunden', {
+      await expect(firstRemaining.page.getByTestId('call-overlay')).toContainText('Verbunden', {
         timeout: 45_000,
       });
-      // Klingel-Karte von Carol schließt mit dem ersten answer.
-      await expect(carol.page.getByTestId('incoming-call')).toHaveCount(0, { timeout: 45_000 });
-      await joinActiveCall(carol);
-      for (const user of [alice, bob, carol]) {
+      // Klingel-Karte des Spät-Joiners schließt mit dem ersten answer.
+      await expect(lateJoiner.page.getByTestId('incoming-call')).toHaveCount(0, {
+        timeout: 45_000,
+      });
+      await joinActiveCall(lateJoiner);
+      for (const user of callUsers) {
         await expect(user.page.getByTestId('call-overlay')).toBeVisible({ timeout: 45_000 });
         await expect(user.page.getByTestId('call-overlay')).toContainText('Verbunden', {
           timeout: 45_000,
         });
       }
 
-      const callUsers = [alice, bob, carol];
       for (const user of callUsers) {
         await expectParticipantCount(user.page, 3, user.handle);
         await expectSFrame(user.page);
@@ -86,11 +96,6 @@ test.describe('Owner-Leave + SFrame-Rotation', () => {
         Object.fromEntries(callUsers.map((user) => [user.handle, user.page])),
         10_000,
       );
-
-      // Owner = niedrigste User-ID unter den aktuellen Call-Teilnehmern.
-      const ids = fetchUserIds(callUsers.map((user) => user.handle));
-      const owner = ownerByLowestUserId(callUsers, ids);
-      const remaining = callUsers.filter((user) => user !== owner);
 
       // Owner verlässt die Gruppe: nur sein Gerät trennt sich, die
       // Verbliebenen bleiben im Call und müssen den Key rotieren.

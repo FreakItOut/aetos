@@ -250,9 +250,11 @@ Screen-Share-Publish und -Preview abgedeckt.
   vier** anlegen; alle öffnen sie.
 - Alice/Bob/Carol starten den Call: 3 Teilnehmer, `call-sframe` auf allen,
   FP-Agreement.
-- **Owner-Ermittlung**: niedrigste User-ID unter den aktuellen
-  Call-Teilnehmern, direkt aus der E2E-DB gelesen
-  (`select id from users where handle = …`).
+- **Owner-Ermittlung**: niedrigste User-ID unter den Call-Teilnehmern, direkt
+  aus der E2E-DB gelesen (`select id from users where handle = …`). Der Owner
+  startet den Call mit einem weiteren Mitglied, damit er tatsächlich den
+  ersten Key erzeugt (ein reiner Late-Join übernimmt den bestehenden Key ohne
+  Rotation und wäre nicht der Key-Owner).
 - Der Owner verlässt den Call. Die beiden Verbliebenen warten auf
   2 Teilnehmer, einen **neuen `call-key-fp`** (Rotation, `notEqualTo` dem alten
   Key) und weiterhin sichtbares `call-sframe`. Die **Rekey-Election** unter den
