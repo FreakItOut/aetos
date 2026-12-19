@@ -24,15 +24,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: pnpm bereitstellen (Version aus packageManager)
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Node.js 22 bereitstellen
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -64,15 +64,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: pnpm bereitstellen (Version aus packageManager)
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Node.js 22 bereitstellen
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -137,15 +137,15 @@ jobs:
       NEXUS_TEST_REDIS_URL: redis://localhost:6379
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: pnpm bereitstellen (Version aus packageManager)
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Node.js 22 bereitstellen
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -168,7 +168,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: docker compose config
         run: docker compose -f infra/docker-compose.yml config --quiet
@@ -177,7 +177,7 @@ jobs:
         run: docker compose --env-file .env.production.example -f infra/docker-compose.prod.yml config --quiet
 
       - name: Node.js 22 bereitstellen
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
