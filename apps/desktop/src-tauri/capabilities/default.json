@@ -3,5 +3,11 @@
   "identifier": "default",
   "description": "Basis-Fähigkeiten der Nexus-Desktop-App (Core, Deep-Link-Events).",
   "windows": ["main"],
-  "permissions": ["core:default", "deep-link:default"]
+  "permissions": [
+    "core:default",
+    "deep-link:default",
+    "updater:allow-check",
+    "updater:allow-download-and-install",
+    "process:allow-restart"
+  ]
 }

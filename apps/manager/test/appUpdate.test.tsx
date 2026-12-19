@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const plugins = vi.hoisted(() => ({ check: vi.fn(), relaunch: vi.fn(async () => undefined) }));
 
@@ -80,5 +80,63 @@ describe('AppUpdateCard', () => {
       expect(screen.getByText(/App-Updates nur in der installierten Version/)).toBeTruthy(),
     );
     expect(screen.getByText(/Updater nicht verfügbar/)).toBeTruthy();
+  });
+
+  it('kumuliert den Download-Fortschritt über mehrere Progress-Events', async () => {
+    let releaseFinished!: () => void;
+    const finishedGate = new Promise<void>((resolve) => {
+      releaseFinished = resolve;
+    });
+    const next = {
+      version: '9.9.9',
+      body: '',
+      downloadAndInstall: vi.fn(async (onEvent?: (event: unknown) => void) => {
+        onEvent?.({ event: 'Started', data: { contentLength: 200 } });
+        onEvent?.({ event: 'Progress', data: { chunkLength: 60 } });
+        onEvent?.({ event: 'Progress', data: { chunkLength: 60 } });
+        await finishedGate;
+        onEvent?.({ event: 'Finished' });
+      }),
+    };
+    plugins.check.mockResolvedValueOnce(next);
+    render(<AppUpdateCard />);
+
+    fireEvent.click(screen.getByTestId('app-update-check'));
+    await screen.findByTestId('app-update-install');
+    fireEvent.click(screen.getByTestId('app-update-install'));
+    fireEvent.click(screen.getByTestId('app-update-confirm'));
+
+    await waitFor(() =>
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('60'),
+    );
+
+    await act(async () => {
+      releaseFinished();
+      await finishedGate;
+    });
+    await waitFor(() => expect(plugins.relaunch).toHaveBeenCalledTimes(1));
+  });
+
+  it('deaktiviert die manuelle Suche während der Bestätigung und lässt den Dialog stabil', async () => {
+    const next = update();
+    plugins.check.mockResolvedValueOnce(next);
+    render(<AppUpdateCard />);
+
+    fireEvent.click(screen.getByTestId('app-update-check'));
+    await screen.findByTestId('app-update-install');
+    fireEvent.click(screen.getByTestId('app-update-install'));
+
+    const checkButton = screen.getByTestId('app-update-check') as HTMLButtonElement;
+    expect(checkButton.disabled).toBe(true);
+    fireEvent.click(checkButton);
+
+    expect(plugins.check).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('app-update-confirm')).toBeTruthy();
+    expect(screen.getByText(/App wird geschlossen und neu gestartet/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Abbrechen'));
+    expect(screen.queryByText(/App wird geschlossen und neu gestartet/)).toBeNull();
+    expect((screen.getByTestId('app-update-check') as HTMLButtonElement).disabled).toBe(false);
+    expect(next.downloadAndInstall).not.toHaveBeenCalled();
   });
 });

@@ -91,6 +91,7 @@ jobs:
           $d = "apps/desktop/src-tauri/target/release"
           $m = "apps/manager/src-tauri/target/release"
           Copy-Item "$d/bundle/nsis/*.exe" $out -ErrorAction SilentlyContinue
+          Copy-Item "$d/bundle/nsis/*.sig" $out -ErrorAction SilentlyContinue
           Copy-Item "$d/bundle/msi/*.msi" $out -ErrorAction SilentlyContinue
           Copy-Item "$d/nexus-desktop.exe" "$out/Aetos-Client-portable.exe" -ErrorAction SilentlyContinue
           Copy-Item "$m/bundle/nsis/*.exe" $out -ErrorAction SilentlyContinue
@@ -98,6 +99,7 @@ jobs:
           Copy-Item "$m/nexus-manager.exe" "$out/Aetos-Control-portable.exe" -ErrorAction SilentlyContinue
           Copy-Item "$m/nexus-setup.exe" "$out/aetos-setup.exe" -ErrorAction SilentlyContinue
           Move-Item "$out/Aetos_*_x64-setup.exe" "$out/Aetos-Client-Setup.exe" -ErrorAction SilentlyContinue
+          Move-Item "$out/Aetos_*_x64-setup.exe.sig" "$out/Aetos-Client-Setup.exe.sig" -ErrorAction SilentlyContinue
           Move-Item "$out/Aetos_*_x64_en-US.msi" "$out/Aetos-Client.msi" -ErrorAction SilentlyContinue
           Move-Item "$out/Aetos Control Center_*.exe" "$out/Aetos-Control-Setup.exe" -ErrorAction SilentlyContinue
           Move-Item "$out/Aetos Control Center_*.sig" "$out/Aetos-Control-Setup.exe.sig" -ErrorAction SilentlyContinue
@@ -107,12 +109,86 @@ jobs:
             Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
           Get-ChildItem $out | Select-Object Name, Length
 
+      - name: Updater-Feeds und Release-Notizen erzeugen
+        if: startsWith(github.ref, 'refs/tags/')
+        id: feed
+        shell: pwsh
+        run: |
+          # Tauri-Updater-Feeds fuer Control Center (latest.json) und Desktop-Client
+          # (latest-client.json). Die URLs zeigen auf die Assets DIESES Releases;
+          # die Endpoints in den tauri.conf.json-Dateien lauten
+          # .../releases/latest/download/latest*.json und loesen immer auf das
+          # neueste (nicht-Pre-)Release auf.
+          $version = (Get-Content 'apps/manager/src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
+          $clientVersion = (Get-Content 'apps/desktop/src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -ne "v$version") {
+            throw "Tag $tag passt nicht zur Version $version in apps/manager/src-tauri/tauri.conf.json. Erst mit scripts/bump-version.mjs bumpen und committen."
+          }
+          if ($clientVersion -ne $version) {
+            throw "Client-Version ($clientVersion) und Control-Center-Version ($version) weichen voneinander ab."
+          }
+
+          # Release-Notizen aus der CHANGELOG-Sektion dieser Version.
+          $notes = ''
+          if (Test-Path 'CHANGELOG.md') {
+            $lines = Get-Content 'CHANGELOG.md' -Encoding utf8
+            $start = $null
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match "^## \[$([regex]::Escape($version))\]") { $start = $i + 1; break }
+            }
+            if ($null -ne $start) {
+              $collected = New-Object System.Collections.Generic.List[string]
+              for ($i = $start; $i -lt $lines.Count; $i++) {
+                if ($lines[$i] -match '^## \[') { break }
+                $collected.Add($lines[$i])
+              }
+              $notes = ($collected -join "`n").Trim()
+            }
+          }
+          if ([string]::IsNullOrWhiteSpace($notes)) { $notes = "Aetos $version" }
+
+          function New-UpdaterFeed([string]$appVersion, [string]$assetName) {
+            $sigPath = "release/$assetName.sig"
+            if (-not (Test-Path -LiteralPath $sigPath)) { throw "Updater-Signatur fehlt: $sigPath" }
+            $signature = (Get-Content -LiteralPath $sigPath -Raw).Trim()
+            return [ordered]@{
+              version = $appVersion
+              notes = $notes
+              pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+              platforms = [ordered]@{
+                'windows-x86_64' = [ordered]@{
+                  signature = $signature
+                  url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$assetName"
+                }
+              }
+            }
+          }
+
+          [IO.File]::WriteAllText('release/latest.json', ((New-UpdaterFeed $version 'Aetos-Control-Setup.exe') | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+          [IO.File]::WriteAllText('release/latest-client.json', ((New-UpdaterFeed $clientVersion 'Aetos-Client-Setup.exe') | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+
+          # SHA256SUMS inklusive der Feeds neu schreiben.
+          $sums = Get-ChildItem 'release' -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          [IO.File]::WriteAllLines('release/SHA256SUMS.txt', $sums, [Text.UTF8Encoding]::new($false))
+
+          $marker = "aetos_notes_$([IO.Path]::GetRandomFileName())"
+          "notes<<$marker" >> $env:GITHUB_OUTPUT
+          $notes >> $env:GITHUB_OUTPUT
+          $marker >> $env:GITHUB_OUTPUT
+          Get-Content -LiteralPath 'release/latest.json'
+          Get-Content -LiteralPath 'release/latest-client.json'
+
       - name: Release veroeffentlichen
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: release/*
-          generate_release_notes: true
+          body: ${{ steps.feed.outputs.notes }}
+          generate_release_notes: false
           fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

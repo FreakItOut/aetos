@@ -25,6 +25,9 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const DEFAULT_API_URL = 'http://localhost:8080/api/v1';
 const strictRelease = process.env.TAURI_RELEASE === '1' || process.env.NODE_ENV === 'production';
@@ -102,10 +105,92 @@ console.log(
     '(PUBLIC_API_URL dient Clients für WS-Ableitung).',
 );
 
-const result = spawnSync('tauri', ['build', ...process.argv.slice(2)], {
+/**
+ * Signierte Updater-Artefakte (`createUpdaterArtifacts: true` in
+ * tauri.conf.json) brauchen TAURI_SIGNING_PRIVATE_KEY und
+ * TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Ohne Schlüssel bricht `tauri build` ab.
+ * - Release-Build (TAURI_RELEASE=1 / NODE_ENV=production): Pflicht -> Fehler.
+ * - Lokaler Build/Workflow ohne Secrets: Updater-Artefakte per --config
+ *   abschalten, damit der Build wie dokumentiert durchläuft.
+ */
+function hasUpdaterSigning() {
+  return (
+    (process.env.TAURI_SIGNING_PRIVATE_KEY ?? '').trim() !== '' &&
+    (process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '').trim() !== ''
+  );
+}
+
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function deepMerge(target, source) {
+  for (const [key, value] of Object.entries(source)) {
+    if (isPlainObject(value) && isPlainObject(target[key])) {
+      deepMerge(target[key], value);
+    } else {
+      target[key] = value;
+    }
+  }
+  return target;
+}
+
+function loadConfigValue(value) {
+  const trimmed = value.trim();
+  try {
+    const json = trimmed.startsWith('{') ? trimmed : readFileSync(trimmed, 'utf8');
+    return JSON.parse(json);
+  } catch (cause) {
+    fail(`--config "${value}" konnte nicht gelesen werden: ${cause.message}`);
+  }
+}
+
+let tauriArgs = process.argv.slice(2);
+let tempConfigDir = null;
+
+if (!hasUpdaterSigning()) {
+  if (strictRelease) {
+    fail(
+      'TAURI_SIGNING_PRIVATE_KEY und TAURI_SIGNING_PRIVATE_KEY_PASSWORD sind für ' +
+        'Release-Builds Pflicht (signierte Updater-Artefakte für latest.json/latest-client.json).',
+    );
+  }
+  console.warn(
+    '\n[desktop:build] WARNUNG: Keine Updater-Signaturschlüssel gesetzt ' +
+      '(TAURI_SIGNING_PRIVATE_KEY/_PASSWORD) — Build ohne Updater-Artefakte (.sig).\n',
+  );
+  const merged = { bundle: { createUpdaterArtifacts: false } };
+  const rest = [];
+  for (let i = 0; i < tauriArgs.length; i += 1) {
+    const arg = tauriArgs[i];
+    let value = null;
+    if (arg === '--config' || arg === '-c') {
+      value = tauriArgs[i + 1];
+      i += 1;
+      if (value === undefined) fail(`${arg} ohne Wert.`);
+    } else if (arg.startsWith('--config=')) {
+      value = arg.slice('--config='.length);
+    } else {
+      rest.push(arg);
+      continue;
+    }
+    deepMerge(merged, loadConfigValue(value));
+  }
+  merged.bundle = isPlainObject(merged.bundle) ? merged.bundle : {};
+  merged.bundle.createUpdaterArtifacts = false;
+  tempConfigDir = mkdtempSync(join(tmpdir(), 'aetos-build-'));
+  const configPath = join(tempConfigDir, 'tauri-config.json');
+  writeFileSync(configPath, JSON.stringify(merged), 'utf8');
+  tauriArgs = [...rest, '--config', /\s/.test(configPath) ? `"${configPath}"` : configPath];
+}
+
+const result = spawnSync('tauri', ['build', ...tauriArgs], {
   stdio: 'inherit',
   env: process.env,
   shell: true,
 });
+if (tempConfigDir !== null) {
+  rmSync(tempConfigDir, { recursive: true, force: true });
+}
 if (result.error) fail(`tauri build konnte nicht gestartet werden: ${result.error.message}`);
 process.exit(result.status ?? 1);

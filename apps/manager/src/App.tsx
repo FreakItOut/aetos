@@ -9,6 +9,8 @@ import {
 } from './lib/ipc';
 import { Alert, Button, Card } from './components/ui';
 import { Icon, type IconName } from './components/icons';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
+import { APP_UPDATE_CARD_ID, AppUpdateProvider } from './lib/appUpdate';
 import { usePreferences } from './lib/preferences';
 import { playStatusTone } from './lib/sound';
 import { Wizard } from './pages/Wizard';
@@ -45,6 +47,14 @@ function NavIcon({ name }: { name: IconName }): ReactNode {
 }
 
 export function App(): ReactNode {
+  return (
+    <AppUpdateProvider>
+      <AppShell />
+    </AppUpdateProvider>
+  );
+}
+
+function AppShell(): ReactNode {
   const { preferences } = usePreferences();
   const [env, setEnv] = useState<EnvProbe | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +62,7 @@ export function App(): ReactNode {
   const [page, setPage] = useState<Page>('dashboard');
   const [mode, setMode] = useState<Mode | null>(null);
   const [nativeRunning, setNativeRunning] = useState(false);
+  const [focusUpdateCard, setFocusUpdateCard] = useState(false);
   const previousRunning = useRef<boolean | null>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
@@ -96,6 +107,19 @@ export function App(): ReactNode {
     refreshNative();
     return subscribeEvent('native:changed', refreshNative);
   }, [mode]);
+
+  // „Details“ im Update-Banner: zur bestehenden Karte in den Einstellungen
+  // wechseln, dorthin scrollen und sie für Tastatur/Screenreader fokussieren.
+  useEffect(() => {
+    if (!focusUpdateCard || page !== 'settings') return;
+    const target = document.getElementById(APP_UPDATE_CARD_ID);
+    if (target === null) return;
+    setFocusUpdateCard(false);
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    target.focus();
+  }, [focusUpdateCard, page]);
 
   const running = mode === 'native' ? nativeRunning : (env?.server.running ?? false);
 
@@ -185,6 +209,12 @@ export function App(): ReactNode {
         </div>
       </aside>
       <main className="main">
+        <AppUpdateBanner
+          onOpenDetails={() => {
+            setPage('settings');
+            setFocusUpdateCard(true);
+          }}
+        />
         {page === 'dashboard' ? (
           <Dashboard mode={mode} onOpenSettings={() => setPage('settings')} />
         ) : null}

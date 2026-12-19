@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Card, Switch } from './ui';
+import { ClientUpdateSettings } from './ClientUpdateSettings';
 import { useT } from '../i18n/I18nProvider';
 import {
   getClientAutostart,
@@ -153,6 +154,8 @@ function DesktopSettingsCard(): ReactNode {
           label={t('settings.desktop.closeToTray.title')}
           description={t('settings.desktop.closeToTray.body')}
         />
+
+        <ClientUpdateSettings />
 
         <p className="pt-1 text-xs leading-relaxed text-nx-muted">{t('settings.desktop.note')}</p>
       </div>

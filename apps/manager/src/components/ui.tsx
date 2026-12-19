@@ -30,15 +30,19 @@ export function Card({
   actions,
   children,
   className = '',
+  id,
+  tabIndex,
 }: {
   title?: string | undefined;
   description?: string | undefined;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
+  id?: string | undefined;
+  tabIndex?: number | undefined;
 }): ReactNode {
   return (
-    <section className={`card ${className}`}>
+    <section id={id} tabIndex={tabIndex} className={`card ${className}`}>
       {title !== undefined || description !== undefined || actions !== undefined ? (
         <header className="card-header">
           <div className="card-heading">

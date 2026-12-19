@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Nexus Server Control Center — nur Core-Rechte (kein Netzwerk-Listener).",
   "windows": ["main"],
-  "permissions": ["core:default", "updater:default", "process:allow-restart"]
+  "permissions": ["core:default", "updater:allow-check", "updater:allow-download-and-install", "process:allow-restart"]
 }

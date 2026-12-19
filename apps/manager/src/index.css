@@ -490,6 +490,81 @@ button {
   animation: content-in 180ms ease-out;
 }
 
+/* Globaler Hinweis bei verfügbarem Control-Center-Update (AppUpdateBanner). */
+.app-update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto 16px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid rgba(var(--nx-accent-rgb), 0.36);
+  border-radius: var(--nx-radius-control);
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+  font-size: calc(12.4px * var(--nx-font-scale));
+  line-height: 1.45;
+  box-shadow: var(--nx-shadow-card);
+}
+
+.app-update-banner-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(var(--nx-accent-rgb), 0.32);
+  border-radius: 8px;
+  background: rgba(var(--nx-accent-rgb), 0.14);
+  color: var(--nx-accent);
+}
+
+.app-update-banner-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.app-update-banner-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+}
+
+.app-update-banner-text strong {
+  font-weight: 650;
+}
+
+.app-update-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.app-update-banner-actions .btn {
+  min-height: 32px;
+  padding: 6px 11px;
+  font-size: calc(12px * var(--nx-font-scale));
+}
+
+.app-update-banner-actions .btn-secondary {
+  border-color: rgba(var(--nx-accent-rgb), 0.4);
+  background: rgba(var(--nx-accent-rgb), 0.14);
+  color: var(--nx-text);
+}
+
+.app-update-banner-actions .btn-secondary:hover:not(:disabled) {
+  border-color: rgba(var(--nx-accent-rgb), 0.6);
+  background: rgba(var(--nx-accent-rgb), 0.22);
+}
+
+.card[tabindex='-1'] {
+  scroll-margin-top: 20px;
+}
+
 @keyframes content-in {
   from {
     opacity: 0;
