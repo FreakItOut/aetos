@@ -32,6 +32,7 @@ import { matchingMessageIds } from '../chat/messageSearch';
 import { unreadMentionCountFor, useMentionSeqMap } from '../chat/mentionStore';
 import { formatMessageTime } from '../chat/timeFormat';
 import { BackupReminder } from '../chat/BackupReminder';
+import { OnboardingCoach } from '../onboarding/OnboardingCoach';
 import { Composer } from '../chat/Composer';
 import { OutboxNotice } from '../chat/OutboxNotice';
 import { EditHistoryDialog } from '../chat/EditHistoryDialog';
@@ -607,6 +608,15 @@ function ChatShell(): ReactNode {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <BackupReminder />
+          <OnboardingCoach
+            conversationsReady={
+              chat.conversationsLoaded &&
+              !chat.conversationsLoading &&
+              chat.conversationsError === null
+            }
+            hasConversations={chat.conversations.length > 0}
+            onOpenNewConversation={() => setCreating(true)}
+          />
           {conversation !== null ? (
             <>
               <ConversationHeader

@@ -2,37 +2,23 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n/I18nProvider';
 import { CloseIcon, DownloadIcon } from '../components/icons';
+import { readOnboardingState } from '../lib/onboarding';
+import {
+  BACKUP_REMINDER_DISMISSED,
+  BACKUP_REMINDER_KEY,
+  BACKUP_REMINDER_PENDING,
+  dismissBackupReminder,
+  isBackupReminderPending,
+  markBackupReminderPending,
+} from '../lib/backupReminder';
 
-/** Wird nach einem frisch eingerichteten E2EE-Setup gesetzt. */
-export const BACKUP_REMINDER_KEY = 'nexus.onboarding.backupReminder';
-export const BACKUP_REMINDER_PENDING = 'show';
-export const BACKUP_REMINDER_DISMISSED = 'dismissed';
-
-function storage(): Storage | null {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
-
-/** Nach neuem Setup einmalig zur Sicherung erinnern. */
-export function markBackupReminderPending(): void {
-  try {
-    storage()?.setItem(BACKUP_REMINDER_KEY, BACKUP_REMINDER_PENDING);
-  } catch {
-    // Ignorieren — Erinnerung ist optional.
-  }
-}
-
-export function dismissBackupReminder(): void {
-  try {
-    storage()?.setItem(BACKUP_REMINDER_KEY, BACKUP_REMINDER_DISMISSED);
-  } catch {
-    // Ignorieren.
-  }
-}
+export {
+  BACKUP_REMINDER_DISMISSED,
+  BACKUP_REMINDER_KEY,
+  BACKUP_REMINDER_PENDING,
+  dismissBackupReminder,
+  markBackupReminderPending,
+};
 
 /**
  * Dezenter, dismissbarer Hinweis nach dem ersten Setup: ein Backup kann nur
@@ -41,11 +27,12 @@ export function dismissBackupReminder(): void {
 export function BackupReminder(): ReactNode {
   const t = useT();
   const [visible, setVisible] = useState(() => {
-    try {
-      return storage()?.getItem(BACKUP_REMINDER_KEY) === BACKUP_REMINDER_PENDING;
-    } catch {
-      return false;
-    }
+    // Sobald für das aktuelle Konto ein Onboarding-Zustand existiert (aktiv
+    // oder abgeschlossen), übernimmt dieses den Backup-Hinweis. Die alte
+    // Leiste darf danach auch bei einem erneuten Chat-Betreten nicht
+    // wieder auftauchen.
+    if (readOnboardingState() !== null) return false;
+    return isBackupReminderPending();
   });
 
   if (!visible) return null;

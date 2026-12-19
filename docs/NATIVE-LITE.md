@@ -595,7 +595,9 @@ ps`) ist read-only ohne Compose-Lock und auf 2 s begrenzt. Auch
   die Manager-App selbst bleibt beim Installer. Docker-Update unverändert.
 - Garnet-Persistenz/Checkpoint-Wiederanlauf, Upgrade-Strategie und
   Langzeitstabilität sind nicht produktionsgeprüft.
-- LiveKit-TURN/Relay ist im Native-Modus deaktiviert; Mehrbenutzer-Last offen.
+- LiveKit-TURN/Relay ist im Native-Modus standardmäßig deaktiviert (außer im
+  Manager-Modus `tailscale`; optionales Opt-in im Tailnet: siehe
+  `docs/TURN-TAILNET.md`); Mehrbenutzer-Last offen.
   Ab M5b-2 sind LAN/Tailscale/Public mit scoped Firewall-Regeln möglich
   (siehe unten); local bleibt Loopback mit 17881/TCP-Block.
 - Der Vite-Proxy wird im Native-Modus **nicht** benötigt; Caddy ist im Einsatz.

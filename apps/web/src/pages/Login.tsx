@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { Alert, Button, Card, Input } from '../components/ui';
 import { BrandLockup } from '../components/Brand';
 import { ServerSettings } from '../components/ServerSettings';
+import { OnboardingSteps } from '../components/OnboardingSteps';
 import { useT } from '../i18n/I18nProvider';
 
 export function LoginPage(): ReactNode {
@@ -155,6 +156,8 @@ export function LoginPage(): ReactNode {
             </form>
           )}
         </Card>
+
+        <OnboardingSteps variant="login" />
 
         <ServerSettings variant="login" />
 

@@ -9,11 +9,14 @@
  * Fehlt ein Wert, bleibt er `null` — es wird bewusst nichts geschätzt.
  * Die Daten liegen in `localStorage` und verlassen das Gerät nie.
  */
+import { accountScopeId } from './accountScope';
 
 /** `{ fingerprint, firstSeenAt }` der zuerst gesehenen lokalen Identität. */
 export const IDENTITY_FIRST_SEEN_KEY = 'nexus.e2ee.identity.firstSeen';
 /** ISO-Zeitstempel der letzten Key-Sicherung. */
 export const LAST_KEY_BACKUP_KEY = 'nexus.security.lastKeyBackupAt';
+/** Kontogebundene Zuordnung `scope → ISO-Zeitstempel` der letzten Key-Sicherung. */
+export const LAST_KEY_BACKUP_SCOPES_KEY = 'nexus.security.lastKeyBackupByScope.v1';
 /** ISO-Zeitstempel der letzten vom Client ausgelösten Key-Rotation. */
 export const LAST_KEY_ROTATION_KEY = 'nexus.security.lastKeyRotationAt';
 
@@ -127,12 +130,48 @@ export function readIdentityFirstSeen(fingerprint: string | null): string | null
 /** Sicherung erfolgreich erstellt (Download der lokalen Backup-Datei). */
 export function markKeyBackupCreated(now: Date = new Date()): string {
   const iso = now.toISOString();
+  // Zusätzlich kontogebunden ablegen, damit andere Nutzer auf demselben
+  // Browser die Sicherung nicht als ihre eigene werten. Vor dem Event schreiben,
+  // damit Listener sofort den passenden Konto-Stand sehen.
+  const scope = accountScopeId();
+  if (scope !== null) {
+    try {
+      const raw = storage()?.getItem(LAST_KEY_BACKUP_SCOPES_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      const map: Record<string, string> =
+        typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+          ? { ...(parsed as Record<string, string>) }
+          : {};
+      map[scope] = iso;
+      storage()?.setItem(LAST_KEY_BACKUP_SCOPES_KEY, JSON.stringify(map));
+    } catch {
+      // Nicht persistierbar → nur der globale Dashboard-Zeitstempel bleibt.
+    }
+  }
   writeStoredIso(LAST_KEY_BACKUP_KEY, iso);
   return iso;
 }
 
 export function readLastKeyBackup(): string | null {
   return readStoredIso(LAST_KEY_BACKUP_KEY);
+}
+
+/** Letzte Key-Sicherung des aktuellen Kontos/Server-Scopes; `null` ohne Scope. */
+export function readLastKeyBackupForAccount(
+  scope: string | null = accountScopeId(),
+): string | null {
+  if (scope === null) return null;
+  try {
+    const raw = storage()?.getItem(LAST_KEY_BACKUP_SCOPES_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    const value = (parsed as Record<string, unknown>)[scope];
+    if (typeof value !== 'string') return null;
+    return Number.isFinite(Date.parse(value)) ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -185,6 +224,7 @@ export function resetSecurityMetaForTests(): void {
     const store = storage();
     store?.removeItem(IDENTITY_FIRST_SEEN_KEY);
     store?.removeItem(LAST_KEY_BACKUP_KEY);
+    store?.removeItem(LAST_KEY_BACKUP_SCOPES_KEY);
     store?.removeItem(LAST_KEY_ROTATION_KEY);
   } catch {
     // egal

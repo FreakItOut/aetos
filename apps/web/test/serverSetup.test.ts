@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isServerSetupRequired, setServerUrl } from '../src/lib/server-url';
+import {
+  isServerConfigured,
+  isServerSetupRequired,
+  setServerUrl,
+} from '../src/lib/server-url';
 
 /** Setzt/entfernt einen Tauri-Marker genau so, wie die Erkennung ihn sucht. */
 function setTauriMarker(name: '__TAURI_INTERNALS__' | '__TAURI__', present: boolean): void {
@@ -62,5 +66,33 @@ describe('isServerSetupRequired', () => {
     vi.stubEnv('DEV', true);
 
     expect(isServerSetupRequired()).toBe(false);
+  });
+});
+
+describe('isServerConfigured', () => {
+  it('Web-Laufzeit: same-origin gilt als konfiguriert', () => {
+    expect(isServerConfigured()).toBe(true);
+  });
+
+  it('Desktop-Release ohne URL: nicht konfiguriert', () => {
+    setTauriMarker('__TAURI_INTERNALS__', true);
+    expect(isServerConfigured()).toBe(false);
+  });
+
+  it('Desktop mit gespeicherter URL oder Build-Default: konfiguriert', () => {
+    setTauriMarker('__TAURI_INTERNALS__', true);
+    setServerUrl('https://chat.example.com');
+    expect(isServerConfigured()).toBe(true);
+
+    window.localStorage.clear();
+    vi.stubEnv('VITE_API_URL', 'https://build.example.com');
+    expect(isServerConfigured()).toBe(true);
+  });
+
+  it('Desktop-Dev-Modus: wie isServerSetupRequired konfiguriert', () => {
+    setTauriMarker('__TAURI_INTERNALS__', true);
+    vi.stubEnv('DEV', true);
+    expect(isServerSetupRequired()).toBe(false);
+    expect(isServerConfigured()).toBe(true);
   });
 });

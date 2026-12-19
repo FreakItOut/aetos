@@ -13,7 +13,16 @@ test.describe('Suchfilter', () => {
       await openDm(bob.page, alice.displayName);
 
       await sendMessage(bob.page, 'Nachricht von Bob für die Suche');
+      // Erst wenn Alice Bobs Nachricht entschlüsselt hat, antwortet sie: sonst
+      // starten beide Seiten gleichzeitig eine neue X3DH-Session (App-Race,
+      // siehe Bericht) und die Folge-Nachrichten sind nicht entschlüsselbar.
+      await expect(
+        alice.page.getByText('Nachricht von Bob für die Suche', { exact: true }),
+      ).toBeVisible({ timeout: 45_000 });
       await sendMessage(alice.page, 'Antwort von Alice für die Suche');
+      await expect(
+        bob.page.getByText('Antwort von Alice für die Suche', { exact: true }),
+      ).toBeVisible({ timeout: 45_000 });
       await bob.page.getByTestId('message-attach-input').setInputFiles({
         name: 'filter-datei.txt',
         mimeType: 'text/plain',

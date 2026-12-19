@@ -1,0 +1,72 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie erwartet (kein Sicherheitsproblem)
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Wichtig:** Sicherheitslücken bitte **nicht** hier melden, sondern privat über
+        die [Security Policy](../security/policy) (GitHub-Advisory).
+        Bitte keine Nachrichteninhalte, Schlüssel, Passphrasen, Tokens oder
+        persönlichen Server-Adressen/private IPs in Issues oder Logs posten – Zugangsdaten
+        und persönliche Adressen unkenntlich machen.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: Was ist passiert?
+      description: Kurze Beschreibung des Fehlers und was du erwartet hättest.
+      placeholder: Beim Senden einer Sprachnachricht …
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zur Reproduktion
+      placeholder: |
+        1. Anmelden als …
+        2. Konversation öffnen …
+        3. Auf … klicken
+        4. Fehler: …
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Betroffene Komponente
+      multiple: true
+      options:
+        - Aetos Client (Desktop/Windows)
+        - Aetos Web-App (Browser)
+        - Aetos Control Center (Server-Verwaltung)
+        - Server/API (native oder Docker)
+        - Sitzung/Synchronisation
+        - Anrufe/Sprachnachrichten
+        - Dateien
+        - Sonstiges
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: App-Version (z. B. Client 1.4.1, Control Center 1.4.1, Server-Bundle)
+      placeholder: "1.4.1"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Umgebung
+      description: Betriebssystem, Browser/WebView-Version, Anbindung (LAN/Tailnet/Web)
+      placeholder: Windows 11 24H2 · WebView2 … · Desktop-Client
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots (bereinigt)
+      description: Relevante Ausschnitte – ohne Secrets, Tokens, Schlüssel, Passphrasen oder persönliche Adressen.
+      render: text
+    validations:
+      required: false

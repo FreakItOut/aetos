@@ -403,9 +403,20 @@ export async function openConversation(page: Page, title: string): Promise<void>
 async function runMessageAction(page: Page, body: string, actionTestId: string): Promise<void> {
   const row = page.locator('main li').filter({ hasText: body }).first();
   await expect(row).toBeVisible({ timeout: 45_000 });
+  // Optimistische Nachrichten wechseln beim Server-Ack ihre ID
+  // (`local:<clientId>` → Server-UUID) und werden dabei neu gemountet. Ein
+  // offenes Touch-Menü würde mitten im Klick verschwinden; deshalb erst auf
+  // die bestätigte Server-Nachricht warten.
+  await expect
+    .poll(
+      async () => ((await row.getAttribute('data-message-id')) ?? '').startsWith('local:'),
+      { timeout: 45_000 },
+    )
+    .toBe(false);
   const mobile = (page.viewportSize()?.width ?? 1280) < 1024;
   if (mobile) {
     await row.getByTestId('message-actions-trigger').click();
+    await expect(page.getByTestId('message-actions-menu')).toBeVisible();
     await page.getByTestId(actionTestId).click();
   } else {
     await row.getByText(body, { exact: true }).hover();
@@ -454,8 +465,14 @@ export async function joinActiveCall(user: TestUser): Promise<void> {
 
 export async function sendMessage(page: Page, body: string): Promise<void> {
   await page.getByTestId('message-input').fill(body);
-  await page.getByTestId('message-send').click();
+  const sendButton = page.getByTestId('message-send');
+  await sendButton.click();
   await expect(page.getByText(body, { exact: true })).toBeVisible({ timeout: 30_000 });
+  // Die optimistische Nachricht erscheint vor dem Server-Ack. Erst wenn der
+  // Sende-Button nicht mehr `aria-busy` ist, ist der Sendevorgang abgeschlossen
+  // (Nachricht serverbestätigt bzw. in der Outbox gelandet). So folgt keine
+  // Aktion (Pin-Menü, Datei-Upload) mehr während eines Remounts/Encrypt-Races.
+  await expect(sendButton).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
 }
 
 /**

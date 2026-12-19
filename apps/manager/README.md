@@ -491,8 +491,11 @@ wird mitgetauscht.
 `tauri-plugin-process`; UI-Karte „Händler-App“ (Über/Einstellungen) prüft,
 zeigt die Version und installiert **nur nach Bestätigung**; danach Relaunch.
 Public Key: `plugins.updater.pubkey` in `tauri.conf.json` (privater Key liegt
-unter `%USERPROFILE%\.nexus\updater\key`, nie im Repo). Endpoint-Default
-`https://updates.example.com/manager/latest.json`; `latest.json` liefert
+unter `%USERPROFILE%\.nexus\updater\key`, nie im Repo). Endpoint
+`https://github.com/FreakItOut/aetos/releases/latest/download/latest.json`;
+der Release-Workflow erzeugt `latest.json` aus der NSIS-`.sig` und den
+CHANGELOG-Notizen. Beim Start prüft die App still und zeigt bei verfügbarem
+Update ein Banner („Details“ → Update-Karte). `latest.json` liefert
 `platforms["windows-x86_64"]{signature,url}` zur NSIS-`.sig`.
 `dangerousInsecureTransportProtocol` nur in lokalen Testbuilds. CI signiert
 nach Authenticode neu und lädt `.sig`+`latest.json` hoch; ohne

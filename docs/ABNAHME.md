@@ -161,7 +161,7 @@ Konsolen-/CSP-Fehler; „Über" 0.4.0.
 - **Native-Modus (M5b):** integriert für **Lokal, LAN, Tailscale, Öffentlich** — 6 gepinnte Dienste (Node, PostgreSQL, SeaweedFS, LiveKit, **Garnet MIT**, **Caddy SHA-512**), Chat/Datei/Call grün; UI-Stop **0,5 s**, Dashboard **1,2 s**, Firewall-Gate + netzabhängige Regeln, **Autostart**, **native Backups** (Marker-Restore/Rollback) und **native Updates** (0.4.0→0.4.1→Rollback, Health-Fehler → Auto-Rollback), **App-Updater** (signiert, installiert 0.4.1, manipulierter Feed blockiert). Offen: LAN-RTC-Beleg von einem zweiten Gerät, Public-TURN, HTTPS-Update-Feed-Hosting. Details: `docs/NATIVE-LITE.md`.
 - **Native-Lite-Spike:** Node/Postgres/SeaweedFS/LiveKit nativ; **Garnet 2.2.14 (MIT)** ersetzt Redis (GETDEL/EVALSHA/WS/Call verifiziert), ~430–470 MB idle, Call/Datei/Chat grün. **Caddy 2.11.9 ist SHA-512-verifiziert** (der frühere „Hash-Konflikt" war SHA-256 vs. SHA-512). Der Spike ist in M5a als lokaler Modus integriert; offen bleiben Dienste/Autostart, LAN/Tailscale/Public und native Backups/Updates.
 
-- **App-Updater (M6):** Tauri-Updater mit eigenem Keypair (Public Key eingebettet, Private Key außerhalb des Repos); lokaler E2E: NSIS 0.4.0 → 0.4.1 installiert, manipulierte Feed-Signatur blockiert; CI signiert und erzeugt `.sig`/`latest.json`. Ein produktiver HTTPS-Feed muss noch gehostet werden.
+- **App-Updater (M6):** Tauri-Updater mit eigenem Keypair (Public Key eingebettet, Private Key außerhalb des Repos); lokaler E2E: NSIS 0.4.0 → 0.4.1 installiert, manipulierte Feed-Signatur blockiert; CI signiert und erzeugt `.sig`/`latest.json`/`latest-client.json`; die Feeds werden über GitHub-Releases bereitgestellt.
 
 ### 4.4 LAN-RTC-Beleg von zweiten Hosts (WSL2 + Handy)
 
@@ -591,7 +591,7 @@ Fern-Anrufe ueber PC/Laptop.
 - **API:** Migration 0010 (conversation_pins, conversation_favorites,
   archived_at), Pins-/Favoriten-/Archiv-Endpunkte + WS-Event.
 - **Ops:** echter Restore (temporaere DB), neue Alarm-Schwellen, unsichtbare
-  Tasks via run-hidden.vbs, E2E-Smoke-CI, Renovate/Gitleaks.
+  Tasks via run-hidden.vbs, E2E-Smoke-CI, Dependabot/Gitleaks.
 - **Verifikation:** Web 444 Tests, Manager 161, API 153 + 77 Integration,
   Protocol 57; Clients/Manager installiert, `readyz` 200.
 ### 10.19 Rebranding FreakItOut (04.12.2026)

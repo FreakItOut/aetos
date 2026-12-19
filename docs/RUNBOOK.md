@@ -36,8 +36,9 @@ abgebrochen – kein halb gestarteter Server.
 
 - Key-Expiry ist deaktiviert; bei `NeedsLogin` neu anmelden.
 - Nach jedem Tailscale-Update/Neustart den Dienst nicht unnötig neu starten.
-- Handy-Anrufe funktionieren **nur im WLAN** (Android-WebRTC erreicht das Tailnet
-  nicht). Fern-Anrufe über den Windows-Client.
+- Handy-Anrufe funktionieren **im WLAN**; ohne optionales Tailnet-TURN (siehe
+  [TURN-TAILNET.md](TURN-TAILNET.md)) nur dort. Fern-Anrufe über den Windows-Client
+  (im Tailnet) bzw. mit Tailscale-App auf dem Handy und Tailnet-TURN.
 
 ## 4. TLS-Zertifikat
 
@@ -168,11 +169,21 @@ Konsolenfenster aufblitzt. Nach einem Manager-Update/Neuinstall der Tasks
 & $setup --dir C:\ProgramData\Nexus update-rollback
 ```
 
-Kein öffentlicher Update-Feed, kein Code-Signing: Updates werden manuell aus
-`Desktop\Nexus-Apps` installiert. Immer `SHA256SUMS.txt` prüfen:
+**App-Updates (signiert):** Control Center und Desktop-Client prüfen den
+jeweiligen GitHub-Feed (`latest.json` / `latest-client.json` unter
+`https://github.com/FreakItOut/aetos/releases/latest/download/`, Ed25519,
+Pubkey eingebettet). Das Control Center zeigt beim Start ein Banner, wenn ein
+Update verfügbar ist („Details“ führt zur Update-Karte, wo auch manuell
+„Nach App-Update suchen“ geht). Der Client hat die manuelle Suche in den
+Einstellungen. Installation immer erst nach Bestätigung mit Neustart – kein
+stilles Apply. Server-Bundle-Updates laufen weiter über
+`update-check`/`update-apply`.
+
+Kein Code-Signing: Installer manuell aus `Desktop\Aetos-Apps` installieren,
+immer `SHA256SUMS.txt` prüfen:
 
 ```powershell
-Get-FileHash .\Nexus-Client-0.2.0-Setup.exe -Algorithm SHA256
+Get-FileHash .\Aetos-Client-Setup.exe -Algorithm SHA256
 ```
 
 ## 10. Häufige Störungen
@@ -181,7 +192,7 @@ Get-FileHash .\Nexus-Client-0.2.0-Setup.exe -Algorithm SHA256
 |---|---|
 | Seite lädt nicht, `readyz` timeout | Tailscale nicht `Running` → `tailscale up`, dann Autostart-Task starten |
 | `ERR_CONNECTION_ABORTED` beim Laden | UDP 8443 fehlt (HTTP/3) oder Zertifikat abgelaufen |
-| Handy-Anruf scheitert | Handy nicht im WLAN, oder Tailnet-ACL blockt 51000–51100/50101–50200 |
+| Handy-Anruf scheitert | Handy nicht im WLAN (oder ohne Tailnet-TURN nicht erreichbar, siehe [TURN-TAILNET.md](TURN-TAILNET.md)); Tailnet-ACL blockt 51000–51100/50101–50200 bzw. 3478/UDP (TURN) |
 | Neues Gerät sieht alten Verlauf nicht | E2EE: Backup auf altem Gerät erstellen und auf neuem einspielen |
 | `Passphrase falsch` und kein Zugang | Auf dem Unlock-Screen „Lokale E2EE-Daten zurücksetzen“ (Verlauf bleibt nur als Ciphertext) |
 
@@ -329,11 +340,17 @@ Geprüft und verworfen, um die Heim-IP nicht zu exponieren:
   auf die 100.x-Adresse auf und ist für Android-WebRTC unerreichbar. Öffentliches
   TURN bräuchte DDNS + eigenes Let's-Encrypt-Zertifikat + Relay-Ports.
 
-Entscheidung: **keine öffentliche Freigabe.** Handy-Anrufe nur im WLAN,
-Fern-Anrufe über den Windows-Client. Bei Bedarf später:
+Entscheidung: **keine öffentliche Freigabe.** Ohne optionales Tailnet-TURN
+(siehe unten) Handy-Anrufe nur im WLAN, Fern-Anrufe über den Windows-Client.
+Bei Bedarf später:
 - Option A: Router-Freigaben 3478/UDP, 443/TCP, 50101–50200/UDP + DuckDNS + DNS-01.
 - Option B: kleiner TURN-VPS (statische IP, kein Heim-Risiko), empfohlen falls
   sich die Anforderung ändert.
+
+**Ohne öffentliche Freigabe:** Ein optionales TURN **innerhalb des Tailnets**
+(Geräte mit Tailscale-App, z. B. Handy unterwegs) ist als Opt-in dokumentiert –
+siehe **[TURN-TAILNET.md](TURN-TAILNET.md)** (LiveKit-eingebettetes TURN, nur
+Tailnet-Firewallregeln, Test- und Rollback-Schritte; keine öffentlichen Ports).
 
 ## 17. CI, E2E-Smoke und Supply Chain
 
@@ -349,10 +366,11 @@ Fern-Anrufe über den Windows-Client. Bei Bedarf später:
 - **Secret Scan** (`.github/workflows/gitleaks.yml`): gitleaks auf Push und PR
   (volle Historie). Ein Fund blockiert den Workflow – Token/Passwort rotieren
   und den Fund bereinigen, nicht die Regel abschalten.
-- **Renovate** (`renovate.json`): wöchentlich (Montag vor 06:00
-  Europe/Berlin), gruppiert nach pnpm minor/patch, TypeScript-Typen und
-  GitHub Actions. Major-Updates brauchen eine manuelle Freigabe im
-  Dependency-Dashboard. pnpm-Lockfile wird mit `pnpmDedupe` aktualisiert.
+- **Dependabot** (`.github/dependabot.yml`): wöchentlich (montags ab 05:00
+  Europe/Berlin) für npm/pnpm (Repo-Root), Cargo (beide Tauri-Apps),
+  GitHub Actions und das Docker-Basisimage der API. Minor/Patch wird je
+  Ökosystem in einem PR gebündelt (`chore(deps)`), Major-Updates erscheinen
+  als einzelne PRs zur manuellen Prüfung.
 
 Lokale Entsprechung des Smoke-Laufs:
 

@@ -255,6 +255,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(PendingServerUrl::default())
         .invoke_handler(tauri::generate_handler![
             take_pending_server_url,

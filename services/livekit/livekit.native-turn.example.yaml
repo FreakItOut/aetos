@@ -1,0 +1,79 @@
+# Nexus — LiveKit SFU, nativer Windows-Stack, OPTIONAL mit eingebettetem TURN im Tailnet
+#
+# ⚠️  BEISPIEL / VORLAGE — Platzhalter in spitzen Klammern ersetzen.
+#     Niemals echte Secrets, Hostnamen oder IP-Adressen aus dem Produktivsystem
+#     in dieses Repository einchecken!
+#
+# Ablage im nativen Stack (nur als Vorlage, nicht ungeprüft kopieren):
+#   %ProgramData%\Nexus\native\config\livekit.yaml
+#
+# Voraussetzungen:
+#   - Tailscale auf dem Server und auf den Mobilgeräten im selben Tailnet
+#   - <TAILNET_HOST> ist der Tailnet-Hostname des Servers (MagicDNS, z. B.
+#     server.<tailnet>.ts.net) und löst auf die Tailnet-IP auf.
+#   - <TAILNET_IP> ist die Tailscale-IPv4 des Servers (100.64.0.0/10).
+#   - Keine öffentliche Freigabe, kein Port-Forwarding im Router.
+#
+# Hinweis zur Verwaltung durch das Aetos Control Center: Der Manager schreibt
+# native/config/livekit.yaml bei jedem Stack-Start neu (write_configs in
+# native.rs). In aktuellen Versionen erzeugt er im native-Modus "tailscale"
+# den TURN-Block selbst; manuelle Änderungen an dieser Datei werden dann beim
+# nächsten Start überschrieben. Details: docs/TURN-TAILNET.md.
+#
+# Validiert gegen livekit-server 1.13.11 (Windows x64, `help-verbose`):
+#   turn.enabled, turn.domain, turn.udp_port, turn.relay_range_start,
+#   turn.relay_range_end, turn.ttl_seconds, turn.tls_port, turn.cert_file,
+#   turn.key_file, turn.external_tls, turn.per_user_relay_allocation_limit.
+#   Keys kommen über `keys:` (oder --keys/LIVEKIT_KEYS), nicht über turn.
+
+port: 17880
+bind_addresses:
+  - 127.0.0.1
+
+rtc:
+  # Native RTC-Ports (siehe docs/NATIVE-LITE.md / native.rs).
+  tcp_port: 17881
+  port_range_start: 51000
+  port_range_end: 51100
+  # Keine öffentliche IP ermitteln (Server ist nicht öffentlich erreichbar).
+  use_external_ip: false
+  ips:
+    includes:
+      - "<TAILNET_IP>/32"
+      # Optional, nur falls das Handy im heimischen LAN zusätzlich direkt
+      # verbinden soll (dann LAN-IPv4 des Servers eintragen):
+      # - "<LAN_IP>/32"
+  enable_loopback_candidate: true
+  # Optional: explizite Tailnet-IP bewerben. Ohne node_ip wählt LiveKit eine
+  # IP aus rtc.ips.includes; bei Tailnet + LAN bleiben beide Kandidaten.
+  # node_ip: "<TAILNET_IP>"
+
+# Opt-in: eingebettetes TURN von LiveKit, nur im Tailnet erreichbar.
+# Ohne diesen Block (oder mit enabled: false) bleibt TURN aus.
+turn:
+  enabled: true
+  # Tailnet-Hostname des Servers (MagicDNS); muss für TURN/TLS zum Zertifikat
+  # passen. Kein öffentlicher DNS-Eintrag nötig.
+  domain: "<TAILNET_HOST>"
+  # TURN/UDP; Firewall nur für 100.64.0.0/10 (Tailscale-Interface) öffnen.
+  udp_port: 3478
+  # Relay-Allocations: nicht überschneidend mit RTC 51000-51100.
+  # LiveKit-Default wäre 30000-40000; 50101-50200 entspricht dem Manager.
+  relay_range_start: 50101
+  relay_range_end: 50200
+  ttl_seconds: 300
+  # Optional TURN/TLS (nur nötig, wenn UDP im Mobilfunknetz blockiert ist).
+  # Zertifikat z. B. per `tailscale cert <TAILNET_HOST>` bzw. Manager
+  # (native\..\certs\cert.pem + key.pem). Port 443 ist Pflicht, weil
+  # LiveKit 1.13.11 im Join-Response turns:<domain>:443 bewirbt.
+  # tls_port: 443
+  # cert_file: "C:/ProgramData/Nexus/certs/cert.pem"
+  # key_file: "C:/ProgramData/Nexus/certs/key.pem"
+
+# LiveKit-Key/Secret: muss mit LIVEKIT_API_KEY / LIVEKIT_API_SECRET der API
+# (native/config/native.env) übereinstimmen. Secret ≥ 32 Zeichen, geheim halten.
+keys:
+  "<LIVEKIT_KEY>": "<LIVEKIT_SECRET>"
+
+logging:
+  level: info

@@ -9,6 +9,9 @@ import {
 } from 'react';
 import type { LoginRequest, MyProfile, RegisterRequest } from '@nexus/protocol';
 import { apiClient, SESSION_EXPIRED_EVENT } from '../lib/client';
+import { getServerUrl } from '../lib/server-url';
+import { clearAccountScope, setAccountScope } from '../lib/accountScope';
+import { beginOnboardingAfterLogin, startOnboarding } from '../lib/onboarding';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -31,6 +34,13 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
 
   const applyAuthenticated = useCallback(async (): Promise<void> => {
     const next = await apiClient.me();
+    // Konto-/Server-Scope für lokale Onboarding- und Backup-Metadaten setzen,
+    // bevor die Auth-Methode zurückkehrt (Login/MFA/Passkey/Registrierung).
+    setAccountScope({
+      server: getServerUrl(),
+      userId: next.user.id,
+      handle: next.user.handle,
+    });
     setProfile(next);
     setStatus('authenticated');
   }, []);
@@ -43,10 +53,16 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
         await apiClient.refresh();
         const next = await apiClient.me();
         if (cancelled) return;
+        setAccountScope({
+          server: getServerUrl(),
+          userId: next.user.id,
+          handle: next.user.handle,
+        });
         setProfile(next);
         setStatus('authenticated');
       } catch {
         if (cancelled) return;
+        clearAccountScope();
         setProfile(null);
         setStatus('unauthenticated');
       }
@@ -58,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
 
   useEffect(() => {
     const onExpired = (): void => {
+      clearAccountScope();
       setProfile(null);
       setStatus('unauthenticated');
     };
@@ -73,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
         const result = await apiClient.login(input);
         if (result.status === 'ok') {
           await applyAuthenticated();
+          beginOnboardingAfterLogin();
           return 'ok';
         }
         return 'mfa_required';
@@ -80,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
       async completeMfa(mfaToken, code) {
         await apiClient.completeMfa({ mfaToken, code });
         await applyAuthenticated();
+        beginOnboardingAfterLogin();
       },
       async signInWithPasskey(handle) {
         const { challengeId, options } = await apiClient.passkeyLoginOptions(handle);
@@ -87,15 +106,19 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
         const response = await startAuthentication({ optionsJSON: options as never });
         await apiClient.passkeyLoginVerify(challengeId, response);
         await applyAuthenticated();
+        beginOnboardingAfterLogin();
       },
       async signUp(input) {
         await apiClient.register(input);
         await applyAuthenticated();
+        // Frisches Konto → Erststart-Onboarding (Backup-Hinweis + „Alles bereit“).
+        startOnboarding();
       },
       async signOut() {
         try {
           await apiClient.logout();
         } finally {
+          clearAccountScope();
           setProfile(null);
           setStatus('unauthenticated');
         }
