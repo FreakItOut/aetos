@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke melden (privat)
+    url: https://github.com/FreakItOut/aetos/security/advisories/new
+    about: Bitte Schwachstellen vertraulich über GitHub-Advisories melden – nicht als öffentliches Issue. Siehe SECURITY.md.
+  - name: Aktuelle Version herunterladen
+    url: https://github.com/FreakItOut/aetos/releases/latest
+    about: Installer, portable Versionen und Prüfsummen des neuesten Releases.
+  - name: Betrieb & Einrichtung (Runbook)
+    url: https://github.com/FreakItOut/aetos/blob/main/docs/RUNBOOK.md
+    about: Einrichtung, Betrieb, Backups und Wiederherstellung des eigenen Servers.

@@ -1,4 +1,57 @@
-## [1.4.1] – 2026-12-15
+## [1.5.0] - 2026-12-19
+
+### Neu
+
+- **Erststart-Onboarding (Web/Desktop):** dezenter Schritt-Stepper auf
+  Anmelden/Registrieren (Server verbunden → Konto → Schlüssel-Backup),
+  Backup-Hinweis nach der ersten Anmeldung/Registrierung und einmalige
+  „Alles bereit“-Checkliste. Bestandsnutzer mit vorhandenen Chats sehen nichts.
+- **App-Updates (signiert):** Das Control Center prüft beim Start den
+  GitHub-Feed und zeigt ein Update-Banner; der Desktop-Client hat eine Karte
+  „Nach Updates suchen“ in den Einstellungen (nur in der installierten
+  Tauri-App). Installation immer erst nach Bestätigung mit Neustart.
+  Der Release-Workflow erzeugt `latest.json` (Control Center) und
+  `latest-client.json` (Client) inkl. Release-Notizen aus dem CHANGELOG.
+- **TURN im Tailnet (optional):** Anleitung `docs/TURN-TAILNET.md` plus
+  Beispielkonfiguration für Anrufe von Tailnet-Geräten ohne öffentliche
+  Portfreigabe; im Runbook verlinkt.
+- **Projektseite & Community:** statische Landingpage unter `site/`
+  (GitHub Pages, Workflow `Website`), Screenshots in `docs/screenshots/` und
+  README-Abschnitt „Eindrücke“; `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
+  Issue-Formulare und PR-Vorlage.
+- **Release-Werkzeuge:** `scripts/bump-version.mjs` setzt die Version in allen
+  Komponenten und legt den CHANGELOG-Abschnitt an.
+
+### Geändert (Sicherheit & Abhängigkeiten)
+
+- **Dependabot:** `cross-spawn` 7.0.6 → 7.1.2, `minimatch` 11.0.9 → 11.0.18,
+  `esbuild` (via drizzle-kit) 0.18.20 → 0.25.12 (enger Override in
+  `pnpm-workspace.yaml`); `pnpm audit` ohne bekannte Schwachstellen.
+  Die 2 `glib`-Alerts (Linux-only Tauri/GTK-Transitives) sind als `not_used`
+  geschlossen.
+- **Dependabot ersetzt Renovate:** nie aktivierte `renovate.json` entfernt,
+  `.github/dependabot.yml` für npm, Cargo (beide Tauri-Apps), GitHub Actions
+  und Docker eingerichtet.
+- **cargo-deny** (`deny.toml`) im Workflow `Rust Audit`: Lizenzen, Bans,
+  Quellen und Advisories für beide Tauri-Apps; `chrono`-Unmaintained-Hinweis
+  dokumentiert.
+
+### Behoben (Tests)
+
+- Nächtliches E2E stabilisiert: `call-owner-leave` bestimmt den Owner vor dem
+  Call (Key-Erzeuger = Owner, Leave-Rotation deterministisch), `visual` mobil
+  wartet auf serverbestätigte Nachrichten statt auf das Remount-Rennen der
+  optimistischen Nachricht, `search-filters` wartet auf die entschlüsselte
+  Nachricht vor der Antwort. Hinweise in `docs/TESTING.md`.
+
+### Bekannte Probleme
+
+- Gleichzeitiges Senden beider Seiten in einer frischen DM kann durch eine
+  nicht serialisierte Session-Initialisierung (Verschlüsseln vs. Entschlüsseln
+  im SDK) zu „nicht entschlüsselbar“ führen. Die E2E-Suchefilter-Spezifikation
+  umgeht das; der Fix in `packages/sdk` ist für das nächste Release vorgesehen.
+
+## [1.4.1] - 2026-12-15
 
 ### Behoben (Sicherheit)
 

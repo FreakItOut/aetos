@@ -133,8 +133,13 @@ Desktop-/Manager-Release-Artefakts.
 ### Ablauf
 
 1. Zielversion festlegen, z. B. `0.2.0`.
-2. Alle obigen Dateien anpassen. `Cargo.lock` aktualisiert sich beim nächsten
-   `cargo build`/`cargo check`; die Änderung committen.
+2. Version setzen: `node scripts/bump-version.mjs <x.y.z> [--dry-run]`
+   aktualisiert `apps/{web,desktop,manager}/package.json`, beide
+   `tauri.conf.json`, beide `Cargo.toml`/`Cargo.lock` (Workspace-Paket) und
+   legt den CHANGELOG-Abschnitt an. Danach `Cargo.lock` mit `cargo check`
+   verifizieren und die Änderung committen. Der frühere Weg (alle Dateien
+   von Hand) bleibt gültig; `apps/api/package.json` und Root-`package.json`
+   führt das Skript bewusst nicht mit.
 3. Konsistenz prüfen:
 
    ```powershell
@@ -385,39 +390,42 @@ wird nur als Secret-Umgebungsvariable an PowerShell übergeben.
 
 ### 5.6 Tauri-Updater-Signatur
 
-Das aktuelle `tauri.conf.json` enthält **keinen** Updater-Plugin-Block und kein
-`bundle.createUpdaterArtifacts`. Der Desktop-Workflow reicht die
-`TAURI_SIGNING_*`-Variablen zwar durch, erzeugt aber ohne diese Konfiguration
-**keine** `.sig`-Dateien. Das ist beabsichtigt: Das Gerüst soll keinen
-unsignierten Update-Build vortäuschen.
+Beide Tauri-Apps (Desktop-Client und Control Center) nutzen den Tauri-Updater
+mit demselben Ed25519-Schlüsselpaar:
 
-Aktivierung (separater App-Change, außerhalb dieses Release-Gerüsts):
+- `apps/desktop/src-tauri/tauri.conf.json` und
+  `apps/manager/src-tauri/tauri.conf.json` setzen
+  `bundle.createUpdaterArtifacts: true`, `plugins.updater.pubkey` und
+  `plugins.updater.endpoints`:
+  - Control Center: `https://github.com/FreakItOut/aetos/releases/latest/download/latest.json`
+  - Desktop-Client: `https://github.com/FreakItOut/aetos/releases/latest/download/latest-client.json`
+- Der Release-Workflow erzeugt beide Feeds aus den `.sig`-Dateien
+  (`Aetos-Control-Setup.exe.sig`, `Aetos-Client-Setup.exe.sig`) und dem
+  CHANGELOG und veröffentlicht sie im Release (Details Abschnitt 9).
+  Tag und Version in den `tauri.conf.json` müssen übereinstimmen, sonst bricht
+  der Workflow vor dem Veröffentlichen ab.
+- `TAURI_SIGNING_PRIVATE_KEY` (Key-Inhalt oder Pfad) und
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` müssen als Secrets gesetzt sein; ohne
+  sie bricht ein Release-Build (`TAURI_RELEASE=1`) mit klarer Meldung ab.
+  Lokale/Dispatch-Builds ohne Schlüssel schalten `createUpdaterArtifacts`
+  automatisch per `--config` ab (`apps/desktop/scripts/build.mjs`, `manager.yml`)
+  und erzeugen keine `.sig`-Dateien.
+- Der öffentliche Schlüssel steht im Repo, der private niemals.
 
-1. Schlüsselpaar erzeugen:
+Schlüsselpaar erzeugen (nur falls rotiert werden muss):
 
-   ```powershell
-   corepack pnpm --filter @nexus/desktop exec tauri signer generate -w "$env:USERPROFILE\.tauri\nexus-updater.key"
-   ```
+```powershell
+corepack pnpm --filter @nexus/desktop exec tauri signer generate -w "$env:USERPROFILE\.tauri\aetos-updater.key"
+```
 
-   Der öffentliche Schlüssel wird ausgegeben; den privaten Key offline/im
-   Secret-Store sichern.
+Rotation: Neues Schlüsselpaar erzeugen, öffentlichen Key mit einem neuen Release
+ausliefern, erst danach alte Updates einstellen. Ein verlorener privater Key
+macht den Update-Kanal unbrauchbar; ein kompromittierter Key erfordert sofortige
+Rotation und Warnung an Nutzer.
 
-2. `TAURI_SIGNING_PRIVATE_KEY` (Key-Inhalt oder Pfad) und
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` als Secrets setzen.
-3. In `apps/desktop/src-tauri/tauri.conf.json`
-   `bundle.createUpdaterArtifacts: true` und den öffentlichen Key unter
-   `plugins.updater.pubkey` eintragen; Update-Endpunkt konfigurieren.
-4. Erst danach entstehen `.sig`-Dateien. Der öffentliche Key darf im Repo
-   stehen, der private niemals.
-
-Rotation: Neues Schlüsselpaar erzeugen, öffentlichen Key mit einem neuen
-Client-Release ausliefern, erst danach alte Updates einstellen. Ein verlorener
-privater Key macht den Update-Kanal unbrauchbar; ein kompromittierter Key
-erfordert sofortige Rotation und Warnung an Nutzer.
-
-> Der **Manager** nutzt einen eigenen Ed25519-signierten Update-Feed
-> (`latest.json`, `scripts/sign-update.mjs`), nicht den Tauri-Updater des
-> Desktop-Clients. Details: Abschnitt 12.
+> Unabhängig davon nutzt das **Server-Bundle** (API/Web/Dienste im Control
+> Center) einen eigenen signierten Feed (`scripts/sign-update.mjs`); siehe
+> Abschnitt 12.
 
 ### 5.7 Lokaler Signatur-Test (ohne gekauftes Zertifikat)
 
@@ -845,9 +853,26 @@ Der Server-Update-Feed (Ed25519, `NEXUS_UPDATE_PUBLIC_KEY`) und der
 
 ### Endpoint/Schema
 - Default: `plugins.updater.endpoints =
-  ["https://updates.example.com/manager/latest.json"]`; überschreibbar per
-  Repo-Variable `NEXUS_MANAGER_UPDATE_URL` (Basis-URL) im CI bzw. per
-  `tauri build --config <json>` (nur lokale Tests).
+  ["https://github.com/FreakItOut/aetos/releases/latest/download/latest.json"]`.
+  GitHub löst `latest` auf das neueste (nicht-Pre-)Release auf. Für lokale
+  Tests überschreibbar per `tauri build --config <json>`.
+- Der **Release-Workflow** (`.github/workflows/release.yml`) erzeugt
+  `latest.json` automatisch nach dem Sammeln der Artefakte: Signatur aus
+  `Aetos-Control-Setup.exe.sig`, Notizen aus dem passenden CHANGELOG-Abschnitt,
+  Download-URL auf das Asset `Aetos-Control-Setup.exe` dieses Tags, und
+  veröffentlicht sie zusammen mit `SHA256SUMS.txt` im Release. Die Datei
+  wird zusätzlich in die Prüfsummen aufgenommen.
+- `manager.yml` (Tags/`workflow_dispatch`) erzeugt weiterhin ein eigenes
+  `latest.json` als Workflow-Artefakt (nicht veröffentlicht); maßgeblich für
+  App-Updates ist allein das GitHub-Release.
+- **Desktop-Client (ab 1.5.0):** dieselbe Mechanik mit eigenem Feed
+  `latest-client.json` (`plugins.updater.endpoints` →
+  `.../releases/latest/download/latest-client.json`, Version aus
+  `apps/desktop/src-tauri/tauri.conf.json`, Signatur
+  `Aetos-Client-Setup.exe.sig`, URL auf `Aetos-Client-Setup.exe`). Der Client
+  bietet „Nach Updates suchen“ in den Einstellungen (nur in der installierten
+  Tauri-App); Download/Installation nur nach Bestätigung mit Neustart.
+  Beide Apps nutzen denselben Updater-Pubkey.
 - `latest.json`:
   ```json
   {
@@ -857,7 +882,7 @@ Der Server-Update-Feed (Ed25519, `NEXUS_UPDATE_PUBLIC_KEY`) und der
     "platforms": {
       "windows-x86_64": {
         "signature": "<Inhalt der .exe.sig>",
-        "url": "https://updates.example.com/manager/Nexus%20…-setup.exe"
+        "url": "https://github.com/FreakItOut/aetos/releases/download/v1.4.1/Aetos-Control-Setup.exe"
       }
     }
   }

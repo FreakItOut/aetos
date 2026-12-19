@@ -9,11 +9,29 @@ Web-App **und** Desktop-App (Tauri 2).
 > (LiveKit, inkl. **SFrame-Media-E2EE** mit über den Chat-Ratchet verteiltem Call-Key),
 > **verschlüsseltes Key-Backup für den Geräte-Umzug**, der Desktop-Client und das
 > **Aetos Control Center** (Selbst-Hosting per Assistent) laufen Ende-zu-Ende.
-> Qualität: **1399 Unit-Tests**,
+> Qualität: **1443 Unit-Tests**,
 > **94 Integrationstests** (echte Postgres/Redis), **90 Browser-E2E-Tests** (28 Specs) — ein Kommando:
 > `corepack pnpm verify:all` (Details: **[docs/TESTING.md](docs/TESTING.md)**).
 > Spezifikation: **[docs/PROTOCOL.md](docs/PROTOCOL.md)**, Architektur:
 > **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+## Eindrücke
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/chat-dark.png" alt="Chat im dunklen Theme" width="420"></td>
+    <td><img src="docs/screenshots/chat-light.png" alt="Chat im hellen Theme" width="420"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/call-panel.png" alt="Sprachanruf mit Teilnehmern und Mediensteuerung" width="420"></td>
+    <td><img src="docs/screenshots/settings-dark.png" alt="Einstellungen: Theme, Akzentfarbe, Dichte, Schriftgröße" width="420"></td>
+  </tr>
+</table>
+
+Die Screenshots stammen aus den automatisierten UI-Tests (synthetische
+Testdaten). Weitere Bilder gibt es auf der
+[Projektseite](https://freakitout.github.io/aetos/), die Installer liegen unter
+**[Releases](https://github.com/FreakItOut/aetos/releases/latest)**.
 
 ## Enthalten (Phasen 0–4 + Desktop)
 
@@ -28,7 +46,7 @@ Web-App **und** Desktop-App (Tauri 2).
 | `apps/desktop`      | Tauri 2 Shell (Windows): lädt den Web-Build, Server-Adresse beim ersten Start (optional fest via `VITE_API_URL`), NSIS/MSI/portable Release                                                                                                                                                                                                                                                                                                                                        |
 | `apps/api`          | Fastify 5: Auth (Argon2id, Passkeys, TOTP), Geräte-/Sitzungsverwaltung mit **stabiler Geräteidentität (Install-ID)**, Prekey-Verteilung mit **atomarem OPK-Verbrauch**, **DM-/Gruppenräume mit Schlüsselepoche**, **Nachrichten-Pipeline (geräteweise Envelopes, Gruppen-Payloads, Idempotenz via clientId)**, **presigned S3-Uploads mit Größenprüfung**, WS-Push (`msg.new`, Typing, Lesestand, Konversationsereignisse), Rate-Limits, Audit-Log |
 | Echtzeit            | Redis Pub/Sub-Fanout über ein `nexus:gateway`-Event (Nachrichten-Zustellung pro Gerät, Subscription-geprüft), Einmal-Tickets, Präsenz, Sofort-Trennung bei Sitzungswiderruf                                                                                                                                                                                                                                                                        |
-| Tests               | **1399 Unit-Tests** + **94 Integrationstests** + **90 Browser-E2E-Tests** (28 Specs; echte X3DH-Sessions, DM/Gruppen, Datei-Upload/Download via presigned URLs/SeaweedFS, Zugriffsschutz, Idempotenz, Mitgliederwechsel, RTC-Token, Cookies, Call inkl. **Owner-Leave-Key-Rotation**, **Key-Backup auf ein neues Gerät inkl. Weiter-Senden**, **Server-Händler**). `corepack pnpm verify:all`; Details in **[docs/TESTING.md](docs/TESTING.md)**                     |
+| Tests               | **1443 Unit-Tests** + **94 Integrationstests** + **90 Browser-E2E-Tests** (28 Specs; echte X3DH-Sessions, DM/Gruppen, Datei-Upload/Download via presigned URLs/SeaweedFS, Zugriffsschutz, Idempotenz, Mitgliederwechsel, RTC-Token, Cookies, Call inkl. **Owner-Leave-Key-Rotation**, **Key-Backup auf ein neues Gerät inkl. Weiter-Senden**, **Server-Händler**). `corepack pnpm verify:all`; Details in **[docs/TESTING.md](docs/TESTING.md)**                     |
 
 ## Schnellstart
 

@@ -130,10 +130,11 @@ Ohne Signierungs-Secrets baut der Job **unsigniert** und erfolgreich.
   `scripts/sign-windows.mjs --skip-if-signed` signiert fehlende Artefakte nach,
   `scripts/verify-windows-signature.ps1` prüft EXE/NSIS/MSI
   (`signtool verify /pa /all` + `Get-AuthenticodeSignature`).
-- **Tauri-Updater:** `TAURI_SIGNING_PRIVATE_KEY` und
-  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` werden durchgereicht, sofern gesetzt.
-  Ohne aktivierten Updater (`createUpdaterArtifacts`/`plugins.updater`) entstehen
-  keine `.sig`-Dateien.
+- **Tauri-Updater:** aktiv (`bundle.createUpdaterArtifacts`, `plugins.updater`
+  → `latest-client.json` im GitHub-Release). Mit
+  `TAURI_SIGNING_PRIVATE_KEY`/`_PASSWORD` entstehen NSIS + `.sig`; fehlen sie
+  bei einem lokalen Build, schaltet `scripts/build.mjs` die Updater-Artefakte
+  automatisch ab (Release-Build mit `TAURI_RELEASE=1` bricht dann ab).
 - **Serverneutral:** Es wird keine API-Basis eingebacken (die frühere Variable
   `vars.NEXUS_API_URL` ist entfallen); der Client fragt die Server-Adresse beim
   ersten Start ab. Ein `workflow_dispatch` mit `allow_localhost=true` baut

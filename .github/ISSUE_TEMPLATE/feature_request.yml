@@ -1,0 +1,53 @@
+name: Funktionswunsch
+description: Idee oder Verbesserungsvorschlag
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für die Idee! Bitte keine vertraulichen Inhalte, Zugangsdaten oder
+        persönlichen Server-Adressen posten.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Welches Problem soll gelöst werden?
+      description: Was ist heute unpraktisch oder fehlt?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Lösungsvorschlag
+      description: Wie könntest du es dir vorstellen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativen / Umgehungen
+      description: Gibt es etwas, das du heute stattdessen tust?
+    validations:
+      required: false
+  - type: dropdown
+    id: component
+    attributes:
+      label: Betroffene Komponente
+      multiple: true
+      options:
+        - Aetos Client (Desktop/Windows)
+        - Aetos Web-App (Browser)
+        - Aetos Control Center (Server-Verwaltung)
+        - Server/API
+        - Anrufe
+        - Dateien
+        - Sonstiges
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Datenschutz-Check
+      options:
+        - label: Mein Vorschlag/Text enthält keine persönlichen Daten, Secrets oder privaten Server-Adressen.
+          required: true
