@@ -65,6 +65,30 @@ export const de = {
   'login.noAccount': 'Noch kein Konto?',
   'login.register': 'Registrieren',
 
+  'onboarding.steps.label': 'Erste Schritte',
+  'onboarding.steps.server': 'Server verbunden',
+  'onboarding.steps.serverPending': 'Server verbinden',
+  'onboarding.steps.accountLogin': 'Konto anmelden',
+  'onboarding.steps.accountRegister': 'Konto erstellen',
+  'onboarding.steps.backup': 'Schlüssel-Backup & loslegen',
+  'onboarding.steps.done': 'Erledigt',
+  'onboarding.backup.title': 'Schlüssel-Backup einrichten',
+  'onboarding.backup.body':
+    'Sichere deine Chat-Schlüssel mit einer Backup-Datei und Passphrase. Nur so kommst du bei Gerätewechsel oder Verlust wieder an deine verschlüsselten Verläufe.',
+  'onboarding.backup.action': 'Jetzt sichern',
+  'onboarding.backup.dismiss': 'Später',
+  'onboarding.backup.closeAria': 'Backup-Hinweis schließen',
+  'onboarding.ready.title': 'Alles bereit',
+  'onboarding.ready.body': 'Dein Konto ist eingerichtet. So startest du durch:',
+  'onboarding.ready.e2ee':
+    'Ende-zu-Ende-Verschlüsselung ist aktiv — nur du und deine Kontakte können Nachrichten lesen.',
+  'onboarding.ready.conversation':
+    'Starte deine erste Konversation über „Neue Konversation“.',
+  'onboarding.ready.contacts': 'Finde weitere Personen und Kontakte in der Nutzerliste.',
+  'onboarding.ready.newConversation': 'Neue Konversation',
+  'onboarding.ready.directory': 'Nutzer entdecken',
+  'onboarding.ready.done': 'Alles klar',
+
   'register.title': 'Konto erstellen',
   'register.subtitle':
     'Wähle ein Passwort (mindestens {min} Zeichen). Passkeys kannst du später zusätzlich anlegen.',
@@ -147,6 +171,26 @@ export const de = {
   'settings.desktop.note': 'Diese Einstellungen gelten nur für die installierte Desktop-App.',
   'settings.desktop.loadError': 'Desktop-Einstellungen konnten nicht geladen werden.',
   'settings.desktop.saveError': 'Einstellung konnte nicht gespeichert werden.',
+  'settings.desktop.update.title': 'App-Update',
+  'settings.desktop.update.description':
+    'Sucht nach einer neuen Version des Desktop-Clients. Installiert wird erst nach Bestätigung.',
+  'settings.desktop.update.versionLabel': 'App-Version',
+  'settings.desktop.update.check': 'Nach Updates suchen',
+  'settings.desktop.update.checking': 'Suche nach Updates …',
+  'settings.desktop.update.current': 'Aktuell – kein Update verfügbar.',
+  'settings.desktop.update.available': 'Update verfügbar:',
+  'settings.desktop.update.install': 'Installieren & neu starten',
+  'settings.desktop.update.confirm': 'App wird geschlossen und neu gestartet. Jetzt installieren?',
+  'settings.desktop.update.confirmAction': 'Jetzt installieren und neu starten',
+  'settings.desktop.update.installing': 'Update wird heruntergeladen …',
+  'settings.desktop.update.restarting': 'Update installiert — App startet neu …',
+  'settings.desktop.update.progress': 'Fortschritt: {percent} %',
+  'settings.desktop.update.progressAria': 'Update-Fortschritt',
+  'settings.desktop.update.done': 'Update installiert. Die App startet neu.',
+  'settings.desktop.update.error.check':
+    'Update-Prüfung fehlgeschlagen. Bitte später erneut versuchen.',
+  'settings.desktop.update.error.install':
+    'Update-Installation fehlgeschlagen. Bitte die App neu starten und erneut versuchen – oder den Installer manuell von der Release-Seite laden.',
   'settings.account.title': 'Konto',
   'settings.account.description': 'Profil und Serververbindung dieses Clients.',
   'settings.account.handle': 'Handle',
@@ -1068,9 +1112,9 @@ export const de = {
   'call.details': 'Details',
   'call.detailsBody':
     'Beim Screen-Share wird auch Systemaudio übertragen, sofern Browser und Betriebssystem es freigeben.',
-  'call.networkHint': 'Handy-Anrufe nur im WLAN',
+  'call.networkHint': 'Handy-Anrufe: WLAN oder Tailnet-TURN',
   'call.networkHintBody':
-    'Sprachanrufe übertragen dauerhaft Daten. Im Mobilfunknetz kann das Datenvolumen belasten — im WLAN ist es stabiler und günstiger.',
+    'Ohne optionales TURN im Tailnet funktionieren Anrufe vom Handy nur im WLAN. Mit TURN im Tailnet klappen sie auch unterwegs, solange das Handy per Tailscale im Tailnet ist — Mobilfunk belastet das Datenvolumen.',
   'call.diagnostics': 'Verbindung: {route}',
   'call.keyFingerprint': 'Key {fingerprint}',
   'call.keyFingerprintTitle': 'Call-Key-Fingerprint (SHA-256, 8 Hex)',

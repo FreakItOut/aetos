@@ -60,6 +60,8 @@ export interface ChatContextValue {
   // Konversationen
   conversations: ConversationSummary[];
   conversationsLoading: boolean;
+  /** Mindestens ein Listenabruf abgeschlossen (Erfolg oder Fehler). */
+  conversationsLoaded: boolean;
   conversationsError: string | null;
   reloadConversations(): Promise<void>;
   createConversation(input: { kind: 'dm' | 'group'; memberHandles: string[]; title?: string | undefined }): Promise<ConversationSummary>;
@@ -108,6 +110,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
   const conversationsRef = useRef<ConversationSummary[]>([]);
   conversationsRef.current = conversations;
   const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [conversationsLoaded, setConversationsLoaded] = useState(false);
   const [conversationsError, setConversationsError] = useState<string | null>(null);
 
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
@@ -304,6 +307,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       setConversationsError(cause instanceof Error ? cause.message : 'Konversationen konnten nicht geladen werden.');
     } finally {
       setConversationsLoading(false);
+      setConversationsLoaded(true);
     }
   }, []);
 
@@ -489,6 +493,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       currentDeviceId: apiClient.currentDeviceId,
       conversations,
       conversationsLoading,
+      conversationsLoaded,
       conversationsError,
       reloadConversations,
       createConversation,
@@ -517,6 +522,7 @@ export function ChatProvider({ children }: { children: ReactNode }): ReactNode {
       myProfile,
       conversations,
       conversationsLoading,
+      conversationsLoaded,
       conversationsError,
       reloadConversations,
       createConversation,

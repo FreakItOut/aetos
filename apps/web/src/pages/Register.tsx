@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Alert, Button, Card, Input } from '../components/ui';
 import { BrandLockup } from '../components/Brand';
+import { OnboardingSteps } from '../components/OnboardingSteps';
 import { MIN_REGISTRATION_PASSWORD_LENGTH, validateRegistrationPassword } from '../lib/registration';
 import { useT } from '../i18n/I18nProvider';
 
@@ -109,6 +110,8 @@ export function RegisterPage(): ReactNode {
             </Button>
           </form>
         </Card>
+
+        <OnboardingSteps variant="register" />
 
         <p className="text-center text-sm text-nx-muted">
           {t('register.haveAccount')}{' '}

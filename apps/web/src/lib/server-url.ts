@@ -127,6 +127,21 @@ export function isServerSetupRequired(): boolean {
 }
 
 /**
+ * Ist bereits eine Server-Adresse konfiguriert?
+ *
+ * Für den Onboarding-Stepper auf den Auth-Seiten: Schritt 1 gilt nur dann als
+ * erledigt, wenn der Client tatsächlich ein Ziel hat — gespeicherte Auswahl,
+ * Build-Default oder die Web-App same-origin. Ein Desktop-Client ohne beides
+ * (Sperrseite aktiv) bleibt bei Schritt 1 offen.
+ */
+export function isServerConfigured(): boolean {
+  if (import.meta.env.DEV) return true;
+  if (getStoredServerUrl() !== null) return true;
+  if (getBuildDefaultServerUrl() !== null) return true;
+  return !isDesktopRuntime();
+}
+
+/**
  * Effektive API-Basis-URL: gespeichert → Build-Default → same-origin.
  * Kann ein relativer Pfad (`/api/v1`) sein.
  */
