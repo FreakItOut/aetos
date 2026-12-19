@@ -13,6 +13,7 @@ on:
       - 'apps/desktop/src-tauri/Cargo.lock'
       - 'apps/manager/src-tauri/Cargo.toml'
       - 'apps/manager/src-tauri/Cargo.lock'
+      - 'deny.toml'
       - '.github/workflows/rust-audit.yml'
   pull_request:
     paths:
@@ -20,6 +21,7 @@ on:
       - 'apps/desktop/src-tauri/Cargo.lock'
       - 'apps/manager/src-tauri/Cargo.toml'
       - 'apps/manager/src-tauri/Cargo.lock'
+      - 'deny.toml'
       - '.github/workflows/rust-audit.yml'
   schedule:
     # Woechentlich, damit neue Advisories auch ohne Codeaenderung auffallen.
@@ -50,3 +52,26 @@ jobs:
 
       - name: Cargo.lock (Control Center)
         run: cargo audit --file apps/manager/src-tauri/Cargo.lock
+
+  # Ergaenzung zu cargo-audit: Lizenzen, doppelte Versionen, Herkunft und
+  # Advisories nach deny.toml (Repo-Root, wird von cargo-deny aus dem
+  # Repo-Root automatisch gefunden). Die eigenen Workspace-Crates tragen
+  # `license = "MIT"` in ihrer Cargo.toml; doppelte Versionen/yanked sind in
+  # deny.toml nur Warnungen.
+  deny:
+    name: cargo deny (${{ matrix.manifest }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        manifest:
+          - apps/desktop/src-tauri/Cargo.toml
+          - apps/manager/src-tauri/Cargo.toml
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: ${{ matrix.manifest }}
+          command: check licenses bans sources advisories

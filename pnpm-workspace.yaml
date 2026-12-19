@@ -2,6 +2,12 @@ packages:
   - "apps/*"
   - "packages/*"
 
+# esbuild 0.18.20 (transitiv via drizzle-kit > @esbuild-kit, gepinnt ~0.18.20)
+# ist verwundbar (GHSA-...) und hat keinen Update-Pfad im Range; eng begrenzter
+# Override nur fuer diesen Parent auf die bereits im Baum verwendete 0.25er-Linie.
+overrides:
+  "@esbuild-kit/core-utils>esbuild": "^0.25.12"
+
 # pnpm >= 10 blockt Lifecycle-Skripte von Dependencies; diese dürfen bauen.
 allowBuilds:
   esbuild: true
