@@ -5,7 +5,7 @@
 # Multi-Stage: Build (pnpm, tsup) → schlankes Runtime-Deploy via `pnpm deploy`.
 # Enthält die nativen glibc-Bindings von @node-rs/argon2 (bookworm-slim passt).
 
-FROM node:22-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     CI=true
@@ -18,7 +18,7 @@ RUN pnpm --filter @nexus/api... build
 # Isoliertes Runtime-Paket (nur Prod-Dependencies, inkl. nativer Bindings).
 RUN pnpm --filter @nexus/api deploy --prod --legacy /deploy
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
