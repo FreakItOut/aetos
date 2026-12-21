@@ -30,7 +30,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Der Public Key wird zur Build-Zeit per option_env! in den Manager
       # eingebettet. Ein Release ohne (gültigen) Key wäre nicht update-fähig.
@@ -56,12 +56,12 @@ jobs:
           Write-Output "Update-Public-Key geprüft (32 Byte Ed25519, base64)."
 
       - name: pnpm bereitstellen (Version aus packageManager)
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Node.js 22 bereitstellen
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -247,7 +247,7 @@ jobs:
           Get-Content -LiteralPath $sumsPath
 
       - name: Manager-Artefakte hochladen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nexus-manager-windows
           path: |
