@@ -33,7 +33,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Build-Modus: Release-Builds sind serverneutral — es wird KEINE API-Basis
       # eingebacken. Der Client fragt die Server-Adresse beim ersten Start ab
@@ -62,12 +62,12 @@ jobs:
           "artifact_suffix=$artifactSuffix" >> $env:GITHUB_OUTPUT
 
       - name: pnpm bereitstellen (Version aus packageManager)
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Node.js 22 bereitstellen
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -211,7 +211,7 @@ jobs:
           Get-Content -LiteralPath $sumsPath
 
       - name: Desktop-Artefakte hochladen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nexus-desktop-windows${{ steps.api.outputs.artifact_suffix }}
           path: |
