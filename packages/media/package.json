@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@sapphi-red/web-noise-suppressor": "^0.4.2",
-    "livekit-client": "^2.25.0"
+    "livekit-client": "^2.26.3"
   },
   "devDependencies": {
     "vitest": "^5.1.2"
