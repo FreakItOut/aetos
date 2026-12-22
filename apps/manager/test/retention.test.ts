@@ -28,7 +28,10 @@ function powershell(): string | null {
 const SHELL = powershell();
 const describeIfWindows = SHELL === null ? describe.skip : describe;
 
-const TEST_TIMEOUT_MS = 60_000;
+// Unter Last (Turbo/Vitest startet viele Worker parallel auf dem Windows-Runner)
+// braucht der PowerShell-Treiber teils deutlich länger als 55 s; großzügiger
+// Deckel nur gegen echte Hänger, inhaltliche Assertions bleiben unverändert.
+const TEST_TIMEOUT_MS = 180_000;
 
 const DRIVER = `
 $ErrorActionPreference = 'Stop'
@@ -122,7 +125,15 @@ function runDriver(): DriverResult {
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', DRIVER],
     { encoding: 'utf8', timeout: TEST_TIMEOUT_MS - 5_000 },
   );
-  expect(run.status, `${run.stdout ?? ''}\n${run.stderr ?? ''}`).toBe(0);
+  const details = [
+    `status=${String(run.status)}`,
+    `signal=${String(run.signal)}`,
+    `error=${run.error?.message ?? '—'}`,
+  ].join(', ');
+  expect(
+    run.status,
+    `Retention-Treiber fehlgeschlagen (${details}) – Timeout oder Prozessabbruch?\n${run.stdout ?? ''}\n${run.stderr ?? ''}`,
+  ).toBe(0);
   const stdout = (run.stdout ?? '').replace(/^\uFEFF/, '').trim();
   return JSON.parse(stdout) as DriverResult;
 }
