@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Vorgebautes Binary statt `cargo install` (spart mehrere Minuten).
       - uses: taiki-e/install-action@v2
@@ -69,7 +69,7 @@ jobs:
           - apps/desktop/src-tauri/Cargo.toml
           - apps/manager/src-tauri/Cargo.toml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
